@@ -1,7 +1,7 @@
 # BlastSafe 2.0 — Screen Coverage Tracker
 
 **Referensi:** `docs/design_reference/stitch_blastsafe_flood_emergency_app/` (112 folder desain final Google Stitch)  
-**Terakhir diperbarui:** Fase 2 (Authentication & Profile)
+**Terakhir diperbarui:** Fase 3 (Public Core)
 
 Status yang digunakan:
 - `not_started`: belum diimplementasikan untuk BlastSafe 2.0
@@ -35,43 +35,43 @@ Status yang digunakan:
 
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
-| 16 | `warga_beranda` | `features/home/home_screen.dart` | `not_started` | Legacy v1 ada, perlu rombak total |
-| 17 | `warga_peta_interaktif` | `features/map/map_screen.dart` | `not_started` | v1 hanya peta mini di modal shelter |
-| 18 | `warga_forum_warga` | `features/forum/forum_screen.dart` | `not_started` | v1 form+list digabung |
-| 19 | `warga_darurat_sos` | `features/emergency/emergency_screen.dart` | `not_started` | Legacy v1 ada (`kontak_screen.dart`) |
+| 16 | `warga_beranda` | `features/home/home_screen.dart` (`HomeScreenV2`) | `implemented` | Header lokasi + dropdown kecamatan, status banjir kecamatan, cuaca BMKG, akses cepat, observasi warga, laporan terkini (`public_core_test.dart`) |
+| 17 | `warga_peta_interaktif` | `features/map/map_screen.dart` (`MapScreenV2`) | `implemented` | `flutter_map` pan/zoom, recenter, search, filter chips, legenda, marker shelter/laporan/CCTV |
+| 18 | `warga_forum_warga` | `features/forum/forum_screen.dart` | `not_started` | Masih memakai `LaporanScreen` v1 sementara sampai Fase 4 |
+| 19 | `warga_darurat_sos` | `features/emergency/emergency_screen.dart` (`EmergencyScreenV2`) | `implemented` | Akses tanpa login & GPS, hero SOS 112, konfirmasi panggilan, bagikan lokasi (`public_core_test.dart`) |
 | 20 | `warga_profil` | `features/profile/profile_screen.dart` | `implemented` | Profil Saya 2.0 (statistik nyata, edit, laporan saya, tersimpan, pengaturan, keluar) |
-| 21 | `warga_notifikasi` | `features/notifications/notifications_screen.dart` | `not_started` | Legacy v1 ada (`notifikasi_screen.dart`) |
-| 22 | `warga_panduan_keselamatan` | `features/guides/guides_screen.dart` | `not_started` | Legacy v1 ada (`panduan_screen.dart`) |
+| 21 | `warga_notifikasi` | `features/notifications/notifications_screen.dart` | `not_started` | Legacy v1 aktif (`notifikasi_screen.dart`); dirombak 3 kategori di Fase 7 |
+| 22 | `warga_panduan_keselamatan` | `features/guides/guides_screen.dart` (`GuidesScreenV2`) | `implemented` | 3 tahap Sebelum/Saat/Setelah Banjir, akses tanpa login/GPS (`public_core_test.dart`) |
 
 ## 3. Beranda: Cuaca, Wilayah, Panduan, Notifikasi (6)
 
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
-| 23 | `b1_detail_cuaca_bmkg` | `features/weather/weather_detail_screen.dart` | `not_started` | v1 hanya bottom sheet sederhana |
-| 24 | `b1_detail_notifikasi` | `features/notifications/notification_detail_screen.dart` | `not_started` | v1 dialog sederhana |
-| 25 | `b1_detail_status_banjir_kecamatan` | `features/district_status/district_status_detail_screen.dart` | `not_started` | v1 status global (bukan per kecamatan) |
-| 26 | `b1_panduan_sebelum_banjir` | `features/guides/guides_screen.dart` (tab Persiapan) | `not_started` | Refactor dari v1 |
-| 27 | `b1_panduan_setelah_banjir` | `features/guides/guides_screen.dart` (tab Pasca Banjir) | `not_started` | Refactor dari v1 |
-| 28 | `b1_pemilihan_lokasi_kecamatan` | `features/home/widgets/district_selector_sheet.dart` | `not_started` | Belum ada di v1 |
+| 23 | `b1_detail_cuaca_bmkg` | `features/weather/weather_detail_screen.dart` | `implemented` | Detail BMKG + pemisahan data grid vs laporan warga + pilih kecamatan |
+| 24 | `b1_detail_notifikasi` | `features/notifications/notification_detail_screen.dart` | `not_started` | Dirombak pada Fase 7 |
+| 25 | `b1_detail_status_banjir_kecamatan` | `features/district_status/district_status_detail_screen.dart` | `implemented` | Detail status banjir resmi per kecamatan + rekomendasi keselamatan |
+| 26 | `b1_panduan_sebelum_banjir` | `features/guides/guides_screen.dart` | `implemented` | Tab Sebelum Banjir |
+| 27 | `b1_panduan_setelah_banjir` | `features/guides/guides_screen.dart` | `implemented` | Tab Setelah Banjir |
+| 28 | `b1_pemilihan_lokasi_kecamatan` | `features/home/home_screen.dart` (`_DistrictSelectorSheet`) | `implemented` | Searchable bottom sheet pemilihan kecamatan |
 
 ## 4. Peta, Shelter & CCTV (14)
 
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
-| 29 | `b2_cctv_buka_di_browser` | `features/cctv/widgets/cctv_browser_fallback_view.dart` | `not_started` | Wajib terhubung dari detail CCTV |
-| 30 | `b2_cctv_layar_penuh` | `features/cctv/cctv_fullscreen_screen.dart` | `not_started` | Belum ada di v1 |
-| 31 | `b2_cctv_offline_gagal` | `features/cctv/widgets/cctv_offline_state.dart` | `not_started` | Belum ada di v1 |
-| 32 | `b2_daftar_cctv_publik` | `features/cctv/cctv_list_screen.dart` | `not_started` | Belum ada di v1 |
-| 33 | `b2_daftar_shelter_evakuasi` | `features/shelters/shelter_list_screen.dart` | `not_started` | Refactor dari `shelter_screen.dart` |
-| 34 | `b2_detail_shelter` | `features/shelters/shelter_detail_screen.dart` | `not_started` | Refactor dari `_ShelterDetailSheet` |
-| 35 | `b2_detail_tayangan_cctv` | `features/cctv/cctv_detail_screen.dart` | `not_started` | Belum ada di v1 |
-| 36 | `b2_filter_lapisan_peta` | `features/map/widgets/map_layer_filter_sheet.dart` | `not_started` | Belum ada di v1 |
-| 37 | `b2_peta_cctv_terpilih` | `features/map/widgets/map_cctv_sheet.dart` | `not_started` | Belum ada di v1 |
-| 38 | `b2_peta_cuaca_lama` | `features/map/widgets/map_report_sheet.dart` (stale) | `not_started` | Belum ada di v1 |
-| 39 | `b2_peta_laporan_banjir` | `features/map/widgets/map_report_sheet.dart` | `not_started` | Belum ada di v1 |
-| 40 | `b2_peta_laporan_hujan` | `features/map/widgets/map_report_sheet.dart` | `not_started` | Belum ada di v1 |
-| 41 | `b2_peta_shelter_terpilih` | `features/map/widgets/map_shelter_sheet.dart` | `not_started` | Belum ada di v1 |
-| 42 | `b2_rute_evakuasi` | `features/shelters/evacuation_route_screen.dart` | `not_started` | v1 hanya launch external Google Maps |
+| 29 | `b2_cctv_buka_di_browser` | `features/cctv/cctv_screens.dart` (`_BrowserFallbackCard`) | `implemented` | Fallback resmi Buka di Browser (`public_core_test.dart`) |
+| 30 | `b2_cctv_layar_penuh` | `features/cctv/cctv_screens.dart` (`CctvFullscreenScreen`) | `implemented` | Fullscreen player untuk stream yang didukung |
+| 31 | `b2_cctv_offline_gagal` | `features/cctv/cctv_screens.dart` (`_OfflineCctvCard`) | `implemented` | State offline/error + tombol Coba Lagi & Portal Resmi |
+| 32 | `b2_daftar_cctv_publik` | `features/cctv/cctv_screens.dart` (`CctvListScreen`) | `implemented` | Daftar & pencarian CCTV publik + empty state jujur |
+| 33 | `b2_daftar_shelter_evakuasi` | `features/shelters/shelter_list_screen.dart` (`ShelterListScreen`) | `implemented` | KPI kanonik + pencarian + filter Semua/Tersedia/Terdekat (`public_core_test.dart`) |
+| 34 | `b2_detail_shelter` | `features/shelters/shelter_list_screen.dart` (`ShelterDetailScreen`) | `implemented` | Foto, kapasitas/terisi/sisa, konfirmasi telepon, rute |
+| 35 | `b2_detail_tayangan_cctv` | `features/cctv/cctv_screens.dart` (`CctvDetailScreen`) | `implemented` | Player in-app + fallback browser + status jujur |
+| 36 | `b2_filter_lapisan_peta` | `features/map/map_screen.dart` (`_openLayerFilterSheet`) | `implemented` | Filter layer Semua, Shelter, 6 kategori laporan, CCTV |
+| 37 | `b2_peta_cctv_terpilih` | `features/map/map_screen.dart` (`_showCctvSheet`) | `implemented` | Bottom sheet detail CCTV tanpa reset posisi peta |
+| 38 | `b2_peta_cuaca_lama` | `features/map/map_screen.dart` (`_showReportSheet`) | `implemented` | Marker abu & banner "Informasi belum diperbarui" untuk laporan >3 jam |
+| 39 | `b2_peta_laporan_banjir` | `features/map/map_screen.dart` (`_showReportSheet`) | `implemented` | Bottom sheet laporan banjir & tombol ke Forum |
+| 40 | `b2_peta_laporan_hujan` | `features/map/map_screen.dart` (`_showReportSheet`) | `implemented` | Bottom sheet observasi hujan warga |
+| 41 | `b2_peta_shelter_terpilih` | `features/map/map_screen.dart` (`_showShelterSheet`) | `implemented` | Bottom sheet shelter terpilih + Detail & Petunjuk Arah |
+| 42 | `b2_rute_evakuasi` | `features/shelters/shelter_list_screen.dart` (`EvacuationRouteScreen`) | `implemented` | Peta tujuan + disclaimer kondisi jalan + Google Maps |
 
 ## 5. Forum: Pencarian, Detail, Interaksi (5)
 
@@ -109,8 +109,8 @@ Status yang digunakan:
 
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
-| 60 | `b4_bagikan_lokasi_saat_ini` | `features/emergency/share_location_sheet.dart` | `not_started` | Dengan explicit consent |
-| 61 | `b4_konfirmasi_panggilan_darurat` | `features/emergency/call_confirm_sheet.dart` | `not_started` | Konfirmasi sebelum dialer |
+| 60 | `b4_bagikan_lokasi_saat_ini` | `features/emergency/emergency_screen.dart` (`_openShareLocationSheet`) | `implemented` | Bagikan koordinat GPS dengan explicit consent (`share_plus` + salin) |
+| 61 | `b4_konfirmasi_panggilan_darurat` | `features/emergency/emergency_screen.dart` (`_confirmCall`) | `implemented` | Bottom sheet konfirmasi sebelum membuka dialer `tel:` |
 | 62 | `b4_profil_pengguna_tamu` | `features/profile/profile_screen.dart` (`_GuestProfileView`) | `implemented` | Profil Tamu + CTA Masuk/Daftar/Google/HP + Keuntungan Akun Warga |
 | 63 | `b4_edit_profil_pribadi` | `features/profile/profile_sub_screens.dart` (`EditProfileScreen`) | `implemented` | Edit nama, username, bio terhubung ke `AuthController` |
 | 64 | `b4_riwayat_laporan_saya` | `features/profile/profile_sub_screens.dart` (`MyReportsScreen`) | `partial` | Menampilkan laporan milik pengguna; integrasi state privat AI lengkap di Fase 4–5 |

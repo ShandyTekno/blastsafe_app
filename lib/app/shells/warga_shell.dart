@@ -61,10 +61,10 @@ class WargaShell extends StatefulWidget {
   ];
 
   @override
-  State<WargaShell> createState() => _WargaShellState();
+  State<WargaShell> createState() => WargaShellState();
 }
 
-class _WargaShellState extends State<WargaShell> {
+class WargaShellState extends State<WargaShell> {
   late int _currentIndex;
 
   @override

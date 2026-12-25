@@ -1,0 +1,397 @@
+// lib/features/public_data/public_data_repository.dart
+// Sumber data kanonik publik untuk Beranda, Peta, Shelter, CCTV, Cuaca, dan Laporan Publik.
+// Memisahkan kontrak repository agar unit/widget test dapat memakai mock secara eksplisit.
+
+import 'dart:convert';
+import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../app/configuration/app_config.dart';
+import '../../core/models/blast_models.dart';
+import '../../models/app_models.dart';
+import '../../services/bmkg_service.dart';
+import '../../services/database_service.dart';
+import '../../services/location_service.dart';
+
+class PublicReportItem {
+  final String id;
+  final String description;
+  final String location;
+  final DateTime createdAt;
+  final String reporterName;
+  final String? reporterUsername;
+  final ReportCategory category;
+  final PublicationState publicationState;
+  final PublicationSource publicationSource;
+  final OfficialVerification officialVerification;
+  final String? mediaUrl;
+  final double? lat;
+  final double? lng;
+  final String? districtId;
+
+  const PublicReportItem({
+    required this.id,
+    required this.description,
+    required this.location,
+    required this.createdAt,
+    required this.reporterName,
+    this.reporterUsername,
+    this.category = ReportCategory.banjir,
+    this.publicationState = PublicationState.published,
+    this.publicationSource = PublicationSource.legacy,
+    this.officialVerification = OfficialVerification.unverified,
+    this.mediaUrl,
+    this.lat,
+    this.lng,
+    this.districtId,
+  });
+
+  bool get isPublic => publicationState.isPublic;
+
+  bool get isWeatherObservation =>
+      category == ReportCategory.hujan ||
+      category == ReportCategory.cuacaEkstrem;
+
+  bool isStaleWeather({DateTime? now}) {
+    if (!isWeatherObservation) return false;
+    final ref = now ?? DateTime.now();
+    return ref.difference(createdAt).inHours >=
+        AppConfig.staleWeatherReportHours;
+  }
+
+  factory PublicReportItem.fromLegacy(WargaReport r) {
+    final coords = _extractCoords(r.location);
+    final lower = r.description.toLowerCase();
+    ReportCategory cat = ReportCategory.banjir;
+    if (lower.contains('hujan') && lower.contains('deras')) {
+      cat = ReportCategory.cuacaEkstrem;
+    } else if (lower.contains('hujan')) {
+      cat = ReportCategory.hujan;
+    } else if (lower.contains('jalan') || lower.contains('macet')) {
+      cat = ReportCategory.gangguanJalan;
+    } else if (lower.contains('surut') || lower.contains('pulih')) {
+      cat = ReportCategory.kondisiPulih;
+    }
+
+    return PublicReportItem(
+      id: r.id,
+      description: r.description,
+      location: r.location,
+      createdAt: r.time,
+      reporterName: r.reporterName,
+      category: cat,
+      publicationState: PublicationState.published,
+      publicationSource: PublicationSource.legacy,
+      officialVerification: r.isVerified
+          ? OfficialVerification.verified
+          : OfficialVerification.unverified,
+      mediaUrl: r.imagePath,
+      lat: coords?.$1,
+      lng: coords?.$2,
+    );
+  }
+
+  static (double, double)? _extractCoords(String text) {
+    final reg = RegExp(r'(-?\d+\.\d+)\s*,\s*(?:Lng:\s*)?(-?\d+\.\d+)');
+    final match = reg.firstMatch(text);
+    if (match == null) return null;
+    final lat = double.tryParse(match.group(1) ?? '');
+    final lng = double.tryParse(match.group(2) ?? '');
+    if (lat == null || lng == null) return null;
+    return (lat, lng);
+  }
+}
+
+class WeatherFetchResult {
+  final BmkgWeather? weather;
+  final bool isFromCache;
+  final bool isUnavailable;
+  final String? errorMessage;
+
+  const WeatherFetchResult({
+    this.weather,
+    this.isFromCache = false,
+    this.isUnavailable = false,
+    this.errorMessage,
+  });
+}
+
+class GpsLocationResult {
+  final Position? position;
+  final bool permissionDenied;
+  final bool serviceDisabled;
+
+  const GpsLocationResult({
+    this.position,
+    this.permissionDenied = false,
+    this.serviceDisabled = false,
+  });
+}
+
+abstract class PublicDataRepository {
+  Future<List<DistrictInfo>> fetchDistricts();
+  Future<List<Shelter>> fetchShelters();
+  Future<List<CctvCamera>> fetchCctvCameras();
+  Future<List<PublicReportItem>> fetchPublicReports();
+  Future<List<AdminNotification>> fetchAnnouncements();
+  Future<WeatherFetchResult> fetchWeatherForAdm4(String adm4Code);
+  Future<GpsLocationResult> fetchCurrentGps();
+}
+
+class SupabasePublicDataRepository implements PublicDataRepository {
+  final DatabaseService _db;
+  final BmkgService _bmkg;
+
+  SupabasePublicDataRepository({
+    DatabaseService? db,
+    BmkgService? bmkg,
+  })  : _db = db ?? DatabaseService(),
+        _bmkg = bmkg ?? BmkgService();
+
+  SupabaseClient get _client => Supabase.instance.client;
+
+  /// Daftar master kecamatan Bandar Lampung (referensi awal sebelum tabel `districts` dimigrasikan).
+  /// Status selalu default `DistrictFloodLevel.unknown` agar tidak pernah memalsukan status Aman.
+  static const List<DistrictInfo> defaultBandarLampungDistricts = [
+    DistrictInfo(
+      id: '18.71.01',
+      name: 'Teluk Betung Selatan',
+      bmkgAdm4Code: '18.71.01.1001',
+    ),
+    DistrictInfo(
+      id: '18.71.03',
+      name: 'Tanjung Karang Barat',
+      bmkgAdm4Code: '18.71.03.1001',
+    ),
+    DistrictInfo(
+      id: '18.71.04',
+      name: 'Tanjung Karang Timur',
+      bmkgAdm4Code: '18.71.04.1001',
+    ),
+    DistrictInfo(
+      id: '18.71.05',
+      name: 'Tanjung Karang Pusat',
+      bmkgAdm4Code: '18.71.05.1001',
+    ),
+    DistrictInfo(
+      id: '18.71.08',
+      name: 'Kedaton',
+      bmkgAdm4Code: '18.71.08.1001',
+    ),
+    DistrictInfo(
+      id: '18.71.09',
+      name: 'Teluk Betung Utara',
+      bmkgAdm4Code: '18.71.09.1001',
+    ),
+    DistrictInfo(
+      id: '18.71.10',
+      name: 'Rajabasa',
+      bmkgAdm4Code: '18.71.10.1001',
+    ),
+    DistrictInfo(
+      id: '18.71.11',
+      name: 'Sukarame',
+      bmkgAdm4Code: '18.71.11.1001',
+    ),
+    DistrictInfo(
+      id: '18.71.12',
+      name: 'Panjang',
+      bmkgAdm4Code: '18.71.12.1001',
+    ),
+    DistrictInfo(
+      id: '18.71.13',
+      name: 'Way Halim',
+      bmkgAdm4Code: '18.71.13.1001',
+    ),
+  ];
+
+  @override
+  Future<List<DistrictInfo>> fetchDistricts() async {
+    final baseList = List<DistrictInfo>.from(defaultBandarLampungDistricts);
+    try {
+      final statusRows = await _client
+          .from('district_statuses')
+          .select('district_id, level, note, updated_at');
+      final byId = <String, Map<String, dynamic>>{};
+      for (final row in (statusRows as List)) {
+        final id = row['district_id']?.toString();
+        if (id != null) byId[id] = Map<String, dynamic>.from(row as Map);
+      }
+
+      if (byId.isNotEmpty) {
+        return baseList.map((d) {
+          final row = byId[d.id];
+          if (row == null) return d;
+          return d.copyWith(
+            floodLevel: DistrictFloodLevel.fromString(row['level']?.toString()),
+            statusNote: row['note']?.toString(),
+            updatedAt: DateTime.tryParse(row['updated_at']?.toString() ?? ''),
+          );
+        }).toList();
+      }
+    } catch (_) {
+      // Tabel district_statuses belum dimigrasikan; fallback ke app_status global jika ada.
+    }
+
+    try {
+      final globalStatus = await _db.getAppStatus();
+      if (globalStatus != null) {
+        final level =
+            DistrictFloodLevel.fromString(globalStatus['status']?.toString());
+        final note = globalStatus['message']?.toString();
+        final updatedAt =
+            DateTime.tryParse(globalStatus['updated_at']?.toString() ?? '');
+        return baseList
+            .map(
+              (d) => d.copyWith(
+                floodLevel: level,
+                statusNote: note,
+                updatedAt: updatedAt,
+              ),
+            )
+            .toList();
+      }
+    } catch (_) {}
+
+    return baseList;
+  }
+
+  @override
+  Future<List<Shelter>> fetchShelters() async {
+    try {
+      final list = await _db.getShelters();
+      if (list.isNotEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'cached_shelters',
+          json.encode(list.map((s) => s.toJson()).toList()),
+        );
+        return list;
+      }
+    } catch (_) {}
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cached = prefs.getString('cached_shelters');
+      if (cached != null) {
+        final decoded = json.decode(cached) as List<dynamic>;
+        return decoded
+            .map((e) => Shelter.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      }
+    } catch (_) {}
+
+    return [];
+  }
+
+  @override
+  Future<List<CctvCamera>> fetchCctvCameras() async {
+    try {
+      final res = await _client
+          .from('cctv_cameras')
+          .select()
+          .eq('is_active', true)
+          .order('name', ascending: true);
+
+      return (res as List).map((raw) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        return CctvCamera(
+          id: m['id']?.toString() ?? '',
+          name: m['name']?.toString() ?? 'Kamera Publik',
+          districtId: m['district_id']?.toString() ?? '',
+          address: m['address']?.toString() ?? '',
+          lat: double.tryParse(m['lat']?.toString() ?? '0') ?? 0,
+          lng: double.tryParse(m['lng']?.toString() ?? '0') ?? 0,
+          streamUrl: m['stream_url']?.toString(),
+          officialPortalUrl: m['official_portal_url']?.toString(),
+          providerName: m['provider_name']?.toString() ?? 'Penyedia Resmi',
+          streamType: m['stream_type']?.toString() ?? 'external',
+          isActive: m['is_active'] == true,
+          healthStatus: _parseCctvStatus(m['health_status']?.toString()),
+          lastCheckedAt:
+              DateTime.tryParse(m['last_checked_at']?.toString() ?? ''),
+        );
+      }).toList();
+    } catch (_) {
+      // Tabel cctv_cameras belum dimigrasikan atau kosong — jujur kembalikan kosong.
+      return [];
+    }
+  }
+
+  CctvStreamStatus _parseCctvStatus(String? val) {
+    switch (val?.toLowerCase()) {
+      case 'live':
+        return CctvStreamStatus.live;
+      case 'snapshot':
+        return CctvStreamStatus.snapshot;
+      case 'unsupported':
+        return CctvStreamStatus.unsupported;
+      case 'error':
+        return CctvStreamStatus.error;
+      case 'inactive':
+        return CctvStreamStatus.inactive;
+      default:
+        return CctvStreamStatus.offline;
+    }
+  }
+
+  @override
+  Future<List<PublicReportItem>> fetchPublicReports() async {
+    final reports = await _db.getReports();
+    return reports
+        .map(PublicReportItem.fromLegacy)
+        .where((r) => r.isPublic)
+        .toList();
+  }
+
+  @override
+  Future<List<AdminNotification>> fetchAnnouncements() async {
+    return _db.getNotifications();
+  }
+
+  @override
+  Future<WeatherFetchResult> fetchWeatherForAdm4(String adm4Code) async {
+    try {
+      final w = await _bmkg.fetchWeather(adm4Code, true);
+      final isUnavailable = w.description.toLowerCase().contains('tidak ada jaringan');
+      final isCache = w.description.toLowerCase().contains('(offline)');
+      if (isUnavailable) {
+        return const WeatherFetchResult(
+          isUnavailable: true,
+          errorMessage: 'Data prakiraan BMKG tidak tersedia saat offline.',
+        );
+      }
+      return WeatherFetchResult(
+        weather: w,
+        isFromCache: isCache,
+      );
+    } catch (_) {
+      return const WeatherFetchResult(
+        isUnavailable: true,
+        errorMessage: 'Gagal mengambil data cuaca BMKG.',
+      );
+    }
+  }
+
+  @override
+  Future<GpsLocationResult> fetchCurrentGps() async {
+    try {
+      final enabled = await Geolocator.isLocationServiceEnabled();
+      if (!enabled) {
+        return const GpsLocationResult(serviceDisabled: true);
+      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        return const GpsLocationResult(permissionDenied: true);
+      }
+      final pos = await LocationService.getCurrentPosition();
+      return GpsLocationResult(position: pos);
+    } catch (_) {
+      return const GpsLocationResult(permissionDenied: true);
+    }
+  }
+}

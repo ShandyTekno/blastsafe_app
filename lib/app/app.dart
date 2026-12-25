@@ -1,6 +1,5 @@
 // lib/app/app.dart
-// Root widget BlastSafe 2.0 menggunakan MultiProvider (AuthController + AppProvider),
-// BlastSafeTheme, dan AppRouter dengan role guard.
+// Root widget BlastSafe 2.0 menggunakan MultiProvider (AuthController, PublicDataController, AppProvider).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -8,13 +7,20 @@ import 'package:provider/provider.dart';
 import '../data/app_provider.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/auth/auth_repository.dart';
+import '../features/public_data/public_data_controller.dart';
+import '../features/public_data/public_data_repository.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 
 class BlastSafeApp extends StatelessWidget {
   final AuthRepository? authRepository;
+  final PublicDataRepository? publicDataRepository;
 
-  const BlastSafeApp({super.key, this.authRepository});
+  const BlastSafeApp({
+    super.key,
+    this.authRepository,
+    this.publicDataRepository,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +28,9 @@ class BlastSafeApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider<AuthController>(
           create: (_) => AuthController(repository: authRepository),
+        ),
+        ChangeNotifierProvider<PublicDataController>(
+          create: (_) => PublicDataController(repository: publicDataRepository),
         ),
         ChangeNotifierProvider<AppProvider>(
           create: (_) => AppProvider(),

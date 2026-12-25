@@ -1,0 +1,264 @@
+// lib/features/public_data/public_data_controller.dart
+// State controller tunggal untuk modul publik (Beranda, Peta, Shelter, CCTV, Cuaca).
+// Memastikan angka shelter, status kecamatan, laporan publik, dan CCTV konsisten di seluruh layar.
+
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import '../../core/models/blast_models.dart';
+import '../../models/app_models.dart';
+import '../../services/location_service.dart';
+import 'public_data_repository.dart';
+
+enum MapLayerFilter {
+  all,
+  shelter,
+  banjir,
+  hujan,
+  potensiBanjir,
+  cuacaEkstrem,
+  gangguanJalan,
+  kondisiPulih,
+  cctv;
+
+  String get label {
+    switch (this) {
+      case MapLayerFilter.all:
+        return 'Semua';
+      case MapLayerFilter.shelter:
+        return 'Shelter';
+      case MapLayerFilter.banjir:
+        return 'Banjir';
+      case MapLayerFilter.hujan:
+        return 'Hujan';
+      case MapLayerFilter.potensiBanjir:
+        return 'Potensi Banjir';
+      case MapLayerFilter.cuacaEkstrem:
+        return 'Cuaca Ekstrem';
+      case MapLayerFilter.gangguanJalan:
+        return 'Gangguan Jalan';
+      case MapLayerFilter.kondisiPulih:
+        return 'Kondisi Pulih';
+      case MapLayerFilter.cctv:
+        return 'CCTV';
+    }
+  }
+}
+
+class PublicDataController extends ChangeNotifier {
+  final PublicDataRepository _repo;
+
+  List<DistrictInfo> _districts = [];
+  String _selectedDistrictId = '18.71.05'; // Default Tanjung Karang Pusat
+
+  List<Shelter> _shelters = [];
+  List<CctvCamera> _cctvCameras = [];
+  List<PublicReportItem> _publicReports = [];
+  List<AdminNotification> _announcements = [];
+
+  BmkgWeather? _weather;
+  bool _weatherFromCache = false;
+  bool _weatherUnavailable = false;
+  String? _weatherError;
+
+  Position? _gpsPosition;
+  bool _gpsPermissionDenied = false;
+  bool _gpsServiceDisabled = false;
+
+  bool _isLoading = false;
+  String? _loadError;
+  DateTime? _lastSyncedAt;
+
+  MapLayerFilter _activeMapLayer = MapLayerFilter.all;
+
+  PublicDataController({PublicDataRepository? repository})
+      : _repo = repository ?? SupabasePublicDataRepository();
+
+  List<DistrictInfo> get districts => List.unmodifiable(_districts);
+  String get selectedDistrictId => _selectedDistrictId;
+
+  DistrictInfo get selectedDistrict {
+    if (_districts.isEmpty) {
+      return const DistrictInfo(
+        id: '18.71.05',
+        name: 'Tanjung Karang Pusat',
+        bmkgAdm4Code: '18.71.05.1001',
+        floodLevel: DistrictFloodLevel.unknown,
+      );
+    }
+    return _districts.firstWhere(
+      (d) => d.id == _selectedDistrictId,
+      orElse: () => _districts.first,
+    );
+  }
+
+  List<Shelter> get shelters => List.unmodifiable(_shelters);
+  List<CctvCamera> get cctvCameras => List.unmodifiable(_cctvCameras);
+  List<PublicReportItem> get publicReports => List.unmodifiable(_publicReports);
+  List<AdminNotification> get announcements => List.unmodifiable(_announcements);
+
+  BmkgWeather? get weather => _weather;
+  bool get weatherFromCache => _weatherFromCache;
+  bool get weatherUnavailable => _weatherUnavailable;
+  String? get weatherError => _weatherError;
+
+  Position? get gpsPosition => _gpsPosition;
+  bool get gpsPermissionDenied => _gpsPermissionDenied;
+  bool get gpsServiceDisabled => _gpsServiceDisabled;
+
+  bool get isLoading => _isLoading;
+  String? get loadError => _loadError;
+  DateTime? get lastSyncedAt => _lastSyncedAt;
+  MapLayerFilter get activeMapLayer => _activeMapLayer;
+
+  // Canonical Shelter KPIs (konsisten di Home, Peta, Daftar Shelter, & Admin)
+  int get totalShelters => _shelters.length;
+  int get availableShelters => _shelters.where((s) => s.isAvailable).length;
+  int get totalShelterCapacity =>
+      _shelters.fold<int>(0, (sum, s) => sum + s.capacity);
+  int get totalShelterOccupancy =>
+      _shelters.fold<int>(0, (sum, s) => sum + s.currentOccupancy);
+  int get remainingShelterCapacity =>
+      (totalShelterCapacity - totalShelterOccupancy).clamp(0, 999999);
+
+  int get activeCctvCount => _cctvCameras.where((c) => c.isActive).length;
+
+  int get unreadAnnouncementCount =>
+      _announcements.where((a) => !a.isRead).length;
+
+  List<EmergencyContact> get emergencyContacts => const [
+        EmergencyContact(
+          name: 'BPBD Bandar Lampung',
+          phone: '0721252741',
+          icon: '🚒',
+          description: 'Badan Penanggulangan Bencana Daerah',
+        ),
+        EmergencyContact(
+          name: 'BASARNAS (SAR Lampung)',
+          phone: '0721771002',
+          icon: '🚁',
+          description: 'Pencarian & Penyelamatan Banjir',
+        ),
+        EmergencyContact(
+          name: 'Layanan Medis PSC 119',
+          phone: '0811721119',
+          icon: '🚑',
+          description: 'Gawat Darurat Medis 24 Jam',
+        ),
+        EmergencyContact(
+          name: 'Pemadam Kebakaran',
+          phone: '113',
+          icon: '🔥',
+          description: 'Dinas Pemadam Kebakaran & Penyelamatan',
+        ),
+        EmergencyContact(
+          name: 'Polresta Bandar Lampung',
+          phone: '110',
+          icon: '👮',
+          description: 'Kepolisian Resor Kota Bandar Lampung',
+        ),
+      ];
+
+  /// Observasi warga terdekat (hujan, banjir, jalan, pulih) terpisah dari BMKG.
+  List<PublicReportItem> get nearbyCommunityObservations =>
+      _publicReports.take(5).toList();
+
+  Future<void> initialize() async {
+    await refreshAll();
+  }
+
+  Future<void> refreshAll() async {
+    _isLoading = true;
+    _loadError = null;
+    notifyListeners();
+
+    try {
+      final results = await Future.wait([
+        _repo.fetchDistricts(),
+        _repo.fetchShelters(),
+        _repo.fetchCctvCameras(),
+        _repo.fetchPublicReports(),
+        _repo.fetchAnnouncements(),
+      ]);
+
+      _districts = results[0] as List<DistrictInfo>;
+      _shelters = results[1] as List<Shelter>;
+      _cctvCameras = results[2] as List<CctvCamera>;
+      _publicReports = results[3] as List<PublicReportItem>;
+      _announcements = results[4] as List<AdminNotification>;
+      _lastSyncedAt = DateTime.now();
+
+      await refreshGpsAndWeather();
+    } catch (e) {
+      _loadError = 'Gagal memuat data publik. Periksa koneksi internet Anda.';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshGpsAndWeather() async {
+    final gps = await _repo.fetchCurrentGps();
+    _gpsPosition = gps.position;
+    _gpsPermissionDenied = gps.permissionDenied;
+    _gpsServiceDisabled = gps.serviceDisabled;
+
+    if (_gpsPosition != null) {
+      _selectedDistrictId = _resolveDistrictIdFromCoords(
+        _gpsPosition!.latitude,
+        _gpsPosition!.longitude,
+      );
+      _recalculateShelterDistances();
+    }
+
+    await fetchWeatherForSelectedDistrict();
+  }
+
+  Future<void> selectDistrict(String districtId) async {
+    if (_selectedDistrictId == districtId) return;
+    _selectedDistrictId = districtId;
+    notifyListeners();
+    await fetchWeatherForSelectedDistrict();
+  }
+
+  Future<void> fetchWeatherForSelectedDistrict() async {
+    final adm4 = selectedDistrict.bmkgAdm4Code ?? '18.71.05.1001';
+    final res = await _repo.fetchWeatherForAdm4(adm4);
+    _weather = res.weather;
+    _weatherFromCache = res.isFromCache;
+    _weatherUnavailable = res.isUnavailable;
+    _weatherError = res.errorMessage;
+    notifyListeners();
+  }
+
+  void setMapLayer(MapLayerFilter layer) {
+    if (_activeMapLayer == layer) return;
+    _activeMapLayer = layer;
+    notifyListeners();
+  }
+
+  void _recalculateShelterDistances() {
+    final pos = _gpsPosition;
+    if (pos == null) return;
+    for (final s in _shelters) {
+      s.distance = LocationService.distanceInKm(
+        fromLat: pos.latitude,
+        fromLng: pos.longitude,
+        toLat: s.lat,
+        toLng: s.lng,
+      );
+    }
+  }
+
+  String _resolveDistrictIdFromCoords(double lat, double lng) {
+    if (lat > -5.40 && lng > 105.28) return '18.71.11'; // Sukarame
+    if (lat > -5.42 && lat < -5.40 && lng > 105.26) {
+      return '18.71.04'; // Tanjung Karang Timur
+    }
+    if (lat > -5.37 && lng > 105.24 && lng < 105.26) return '18.71.10'; // Rajabasa
+    if (lat > -5.39 && lng > 105.26 && lng < 105.28) return '18.71.13'; // Way Halim
+    if (lat > -5.41 && lng > 105.25 && lng < 105.26) {
+      return '18.71.05'; // Tanjung Karang Pusat
+    }
+    return '18.71.03'; // Tanjung Karang Barat
+  }
+}
