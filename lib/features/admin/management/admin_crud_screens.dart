@@ -597,7 +597,7 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(Icons.add_a_photo_outlined,
-                            color: AppColors.textSecondary, size: 30),
+                            color: AppColors.onSurfaceSecondary, size: 30),
                         SizedBox(height: 6),
                         Text('Belum ada foto bangunan', style: AppTypography.bodyS),
                       ],

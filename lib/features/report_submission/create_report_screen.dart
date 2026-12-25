@@ -518,7 +518,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                               Text(
                                 'Mencari alamat dari koordinat GPS...',
                                 style: AppTypography.bodyS.copyWith(
-                                  color: AppColors.textSecondary,
+                                  color: AppColors.onSurfaceSecondary,
                                 ),
                               ),
                             ],

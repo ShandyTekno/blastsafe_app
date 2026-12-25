@@ -130,7 +130,7 @@ class ForumController extends ChangeNotifier {
     _savedReports = [];
     _commentsByReport.clear();
     _posts = _posts
-        .map((p) => p.copyWith(isLikedByMe: false, isSavedByMe: false))
+        .map((p) => p.copyWith(isLikedByMe: false, isBookmarkedByMe: false))
         .toList();
     _errorMessage = null;
     notifyListeners();

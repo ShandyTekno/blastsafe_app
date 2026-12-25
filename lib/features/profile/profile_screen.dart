@@ -204,7 +204,6 @@ class _GuestProfileView extends StatelessWidget {
             ),
           ],
         ),
-        ),
       ),
     );
   }
