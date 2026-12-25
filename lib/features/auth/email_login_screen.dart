@@ -257,9 +257,8 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                         onPressed: isLoading
                             ? null
                             : () async {
-                                final res = await context
-                                    .read<AuthController>()
-                                    .signInWithGoogle();
+                                final auth = context.read<AuthController>();
+                                final res = await auth.signInWithGoogle();
                                 if (!context.mounted) return;
                                 if (!res.success) {
                                   ScaffoldMessenger.of(context).showSnackBar(
@@ -269,6 +268,23 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                                             'Google Sign-In belum tersedia.',
                                       ),
                                     ),
+                                  );
+                                  return;
+                                }
+                                if (res.requiresEmailVerification) {
+                                  Navigator.of(context).pushReplacementNamed(
+                                    AppRoutes.authVerifyEmail,
+                                  );
+                                } else if (auth.session.isAdmin) {
+                                  Navigator.of(context).pushNamedAndRemoveUntil(
+                                    AppRoutes.adminRoot,
+                                    (_) => false,
+                                  );
+                                } else {
+                                  final returnRoute = auth.consumeReturnRoute();
+                                  Navigator.of(context).pushNamedAndRemoveUntil(
+                                    returnRoute ?? AppRoutes.wargaRoot,
+                                    (_) => false,
                                   );
                                 }
                               },

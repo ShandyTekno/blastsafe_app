@@ -108,6 +108,13 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
+  String? consumeReturnRoute() {
+    final route = _pendingReturnRoute;
+    _pendingReturnRoute = null;
+    _pendingActionLabel = null;
+    return route;
+  }
+
   void enterAdminWargaPreview() {
     if (!_session.isAdmin) return;
     _adminPreviewAsWarga = true;

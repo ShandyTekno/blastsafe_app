@@ -217,6 +217,45 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         isLoading: isLoading,
                         onPressed: _submit,
                       ),
+                      const SizedBox(height: 12),
+                      BlastSecondaryButton(
+                        label: 'Lanjutkan dengan Google',
+                        icon: Icons.g_mobiledata_rounded,
+                        onPressed: isLoading
+                            ? null
+                            : () async {
+                                final auth = context.read<AuthController>();
+                                final res = await auth.signInWithGoogle();
+                                if (!context.mounted) return;
+                                if (!res.success) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        res.errorMessage ??
+                                            'Google Sign-In belum tersedia.',
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                if (res.requiresEmailVerification) {
+                                  Navigator.of(context).pushReplacementNamed(
+                                    AppRoutes.authVerifyEmail,
+                                  );
+                                } else if (auth.session.isAdmin) {
+                                  Navigator.of(context).pushNamedAndRemoveUntil(
+                                    AppRoutes.adminRoot,
+                                    (_) => false,
+                                  );
+                                } else {
+                                  final returnRoute = auth.consumeReturnRoute();
+                                  Navigator.of(context).pushNamedAndRemoveUntil(
+                                    returnRoute ?? AppRoutes.wargaRoot,
+                                    (_) => false,
+                                  );
+                                }
+                              },
+                      ),
                     ],
                   ),
                 ),

@@ -31,9 +31,16 @@ class AuthGatewayScreen extends StatelessWidget {
     if (res.requiresEmailVerification) {
       Navigator.of(context).pushReplacementNamed(AppRoutes.authVerifyEmail);
     } else if (auth.session.isAdmin) {
-      Navigator.of(context).pushReplacementNamed(AppRoutes.adminRoot);
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        AppRoutes.adminRoot,
+        (_) => false,
+      );
     } else {
-      Navigator.of(context).pushReplacementNamed(AppRoutes.wargaRoot);
+      final returnRoute = auth.consumeReturnRoute();
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        returnRoute ?? AppRoutes.wargaRoot,
+        (_) => false,
+      );
     }
   }
 

@@ -3,7 +3,9 @@
 // Memisahkan kontrak auth agar unit/widget test dapat menggunakan mock repository
 // secara eksplisit tanpa mencampurkannya dengan integrasi Supabase produksi.
 
+import 'dart:async';
 import 'dart:io';
+import 'package:flutter/widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/configuration/app_config.dart';
 import '../../core/models/blast_models.dart';
@@ -309,21 +311,77 @@ class SupabaseAuthRepository implements AuthRepository {
         'Masuk dengan Google belum dikonfigurasi pada server saat ini. Gunakan masuk dengan Email atau lanjutkan sebagai Tamu.',
       );
     }
+
+    final completer = Completer<User?>();
+    StreamSubscription<AuthState>? sub;
+    _ResumeWatcher? resumeWatcher;
+
     try {
-      await _client.auth.signInWithOAuth(
+      sub = _client.auth.onAuthStateChange.listen((data) {
+        if ((data.event == AuthChangeEvent.signedIn ||
+                data.event == AuthChangeEvent.tokenRefreshed) &&
+            data.session?.user != null &&
+            !completer.isCompleted) {
+          completer.complete(data.session!.user);
+        }
+      });
+
+      resumeWatcher = _ResumeWatcher(() async {
+        // Beri waktu 2.5 detik agar deep link `blastsafe://auth-callback` selesai menukar kode PKCE.
+        await Future<void>.delayed(const Duration(milliseconds: 2500));
+        if (!completer.isCompleted) {
+          completer.complete(_client.auth.currentUser);
+        }
+      });
+      WidgetsBinding.instance.addObserver(resumeWatcher);
+
+      final launched = await _client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: 'blastsafe://auth-callback',
+        authScreenLaunchMode: LaunchMode.externalApplication,
       );
-      final session = await restoreSession();
-      if (session.isGuest) {
-        return AuthResult.fail('Autentikasi Google dibatalkan atau belum selesai.');
+      if (!launched) {
+        return AuthResult.fail(
+          'Gagal membuka browser eksternal untuk autentikasi Google.',
+        );
       }
+
+      final user = await completer.future.timeout(
+        const Duration(minutes: 3),
+        onTimeout: () => _client.auth.currentUser,
+      );
+
+      if (user == null) {
+        return AuthResult.fail(
+          'Autentikasi Google dibatalkan atau tidak selesai.',
+        );
+      }
+
+      final session = await _buildSessionFromUser(user);
+      if (session.isBlocked) {
+        await _client.auth.signOut();
+        return AuthResult.fail(
+          'Akun Anda diblokir oleh administrator. Informasi publik dan layanan darurat tetap dapat diakses dalam Mode Tamu.',
+        );
+      }
+
       return AuthResult.ok(
         session,
         requiresEmailVerification: !session.emailVerified,
+        requiresProfileCompletion:
+            session.username == null || session.username!.trim().isEmpty,
       );
+    } on AuthException catch (e) {
+      return AuthResult.fail('Autentikasi Google gagal: ${e.message}');
     } catch (_) {
-      return AuthResult.fail('Gagal memulai masuk dengan Google.');
+      return AuthResult.fail(
+        'Gagal memulai atau menyelesaikan masuk dengan Google. Periksa koneksi internet Anda.',
+      );
+    } finally {
+      await sub?.cancel();
+      if (resumeWatcher != null) {
+        WidgetsBinding.instance.removeObserver(resumeWatcher);
+      }
     }
   }
 
@@ -458,5 +516,20 @@ class SupabaseAuthRepository implements AuthRepository {
     try {
       await _client.auth.signOut();
     } catch (_) {}
+  }
+}
+
+class _ResumeWatcher with WidgetsBindingObserver {
+  final VoidCallback onResume;
+  bool _triggered = false;
+
+  _ResumeWatcher(this.onResume);
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_triggered) {
+      _triggered = true;
+      onResume();
+    }
   }
 }
