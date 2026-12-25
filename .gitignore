@@ -50,6 +50,7 @@ Password Supabase.txt
 .env.*
 !.env.example
 env.staging.json
+env.local.json
 *.jks
 *.keystore
 *.p12

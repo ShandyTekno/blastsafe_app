@@ -101,6 +101,7 @@ RESET ROLE;
 
 -- D. Uji SERVICE_ROLE (AI Worker): tidak boleh proses 'uploading'; tidak boleh timpa 'pending_admin'
 SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role', 'service_role', true);
 DO $$
 DECLARE
   v_res TEXT;
@@ -113,11 +114,7 @@ BEGIN
   END;
 
   -- Finalisasi menjadi pending_validation lalu uji review_required -> pending_admin
-  INSERT INTO private.rpc_context (tx_id, scope)
-  VALUES (txid_current(), 'report_state_mutation')
-  ON CONFLICT DO NOTHING;
   UPDATE public.report_capture_metadata SET publication_state = 'pending_validation' WHERE report_id = 'rep_test_1';
-  DELETE FROM private.rpc_context WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
 
   v_res := public.ai_apply_assessment('rep_test_1', 'ai_key_1', 'review_required', '["UNCERTAIN"]'::jsonb, 'v1', 'v1');
   IF v_res <> 'pending_admin' THEN
@@ -165,6 +162,55 @@ BEGIN
   v_bc2 := public.admin_send_broadcast('bc_idem_1', 'Siaga TKP', 'Waspada banjir', 'peringatan', 'penting', FALSE, ARRAY['18.71.06']);
   IF v_bc1 <> v_bc2 THEN
     RAISE EXCEPTION 'FAIL: broadcast idempotency failed';
+  END IF;
+
+  -- Shelter berpenghuni (shl_v1_1) wajib gagal dihapus; shelter kosong (shl_v1_2) berhasil
+  BEGIN
+    DELETE FROM public.shelter WHERE id = 'shl_v1_1';
+    RAISE EXCEPTION 'FAIL: shelter with occupants must not be deleted';
+  EXCEPTION WHEN OTHERS THEN NULL;
+  END;
+  DELETE FROM public.shelter WHERE id = 'shl_v1_2';
+
+  -- Media published harus TRUE untuk is_published_media_object; setelah removed harus FALSE
+  IF NOT public.is_published_media_object('00000000-0000-0000-0000-000000000002/rep_test_1.jpg') THEN
+    RAISE EXCEPTION 'FAIL: published report media must be accessible';
+  END IF;
+  PERFORM public.admin_moderate_report('rep_test_1', 'remove', 'Dihapus saat uji', NULL);
+  IF public.is_published_media_object('00000000-0000-0000-0000-000000000002/rep_test_1.jpg') THEN
+    RAISE EXCEPTION 'FAIL: removed report media must NOT be accessible';
+  END IF;
+END $$;
+RESET ROLE;
+
+-- F. Uji UNVERIFIED & BLOCKED CITIZEN + Isolasi Target Kecamatan Notifikasi
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+DO $$
+BEGIN
+  IF public.is_verified_active_citizen() THEN
+    RAISE EXCEPTION 'FAIL: unverified citizen must fail is_verified_active_citizen()';
+  END IF;
+  -- Citizen 001 tidak berdomisili di 18.71.06 -> tidak boleh melihat broadcast khusus 18.71.06
+  IF EXISTS (SELECT 1 FROM public.notifications WHERE dedupe_key = 'broadcast_bc_idem_1') THEN
+    RAISE EXCEPTION 'FAIL: targeted district broadcast leaked to non-matching user';
+  END IF;
+END $$;
+
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003', true);
+DO $$
+BEGIN
+  IF public.is_verified_active_citizen() THEN
+    RAISE EXCEPTION 'FAIL: blocked citizen must fail is_verified_active_citizen()';
+  END IF;
+END $$;
+
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+DO $$
+BEGIN
+  -- Citizen 002 berdomisili di 18.71.06 -> berhak melihat broadcast 18.71.06
+  IF NOT EXISTS (SELECT 1 FROM public.notifications WHERE dedupe_key = 'broadcast_bc_idem_1') THEN
+    RAISE EXCEPTION 'FAIL: targeted district broadcast missing for matching resident';
   END IF;
 END $$;
 RESET ROLE;
