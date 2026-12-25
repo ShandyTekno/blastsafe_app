@@ -73,6 +73,7 @@ class BlastSafeApp extends StatelessWidget {
       child: Consumer<AuthController>(
         builder: (context, auth, _) {
           return MaterialApp(
+            navigatorKey: AppRouter.navigatorKey,
             title: 'BlastSafe',
             debugShowCheckedModeBanner: false,
             theme: BlastSafeTheme.lightTheme,

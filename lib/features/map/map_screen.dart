@@ -353,14 +353,40 @@ class _MapScreenV2State extends State<MapScreenV2> {
         layer == MapLayerFilter.all || layer == MapLayerFilter.cctv;
 
     final markers = <Marker>[];
+    final seenCoords = <String, int>{};
+
+    LatLng deconflictPoint(double lat, double lng) {
+      final key = '${lat.toStringAsFixed(4)}_${lng.toStringAsFixed(4)}';
+      final count = seenCoords[key] ?? 0;
+      seenCoords[key] = count + 1;
+      if (count == 0) return LatLng(lat, lng);
+      // Offset deterministik ringan (~18m) agar marker bertumpuk tetap bisa ditekan.
+      const offset = 0.00018;
+      final dx = (count % 2 == 1 ? 1 : -1) * offset * ((count + 1) ~/ 2);
+      final dy = (count % 4 < 2 ? 1 : -1) * offset * ((count + 1) ~/ 2);
+      return LatLng(lat + dy, lng + dx);
+    }
 
     if (showShelters) {
       for (final s in pub.shelters) {
-        if (s.lat == 0 && s.lng == 0) continue;
-        if (query.isNotEmpty && !s.name.toLowerCase().contains(query)) continue;
+        if (s.lat.isNaN ||
+            s.lng.isNaN ||
+            (s.lat.abs() < 0.001 && s.lng.abs() < 0.001)) {
+          continue;
+        }
+        if (query.isNotEmpty &&
+            !s.name.toLowerCase().contains(query) &&
+            !s.address.toLowerCase().contains(query)) {
+          continue;
+        }
+        final shelterColor = s.statusLabel == 'Penuh'
+            ? AppColors.statusBahaya
+            : s.statusLabel == 'Hampir Penuh'
+                ? AppColors.statusWaspada
+                : AppColors.statusAman;
         markers.add(
           Marker(
-            point: LatLng(s.lat, s.lng),
+            point: deconflictPoint(s.lat, s.lng),
             width: 46,
             height: 46,
             child: GestureDetector(
@@ -371,9 +397,7 @@ class _MapScreenV2State extends State<MapScreenV2> {
                   color: Colors.white,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: s.isAvailable
-                        ? AppColors.statusAman
-                        : AppColors.statusBahaya,
+                    color: shelterColor,
                     width: 2.5,
                   ),
                   boxShadow: [
@@ -431,7 +455,7 @@ class _MapScreenV2State extends State<MapScreenV2> {
 
       markers.add(
         Marker(
-          point: LatLng(r.lat!, r.lng!),
+          point: deconflictPoint(r.lat!, r.lng!),
           width: 40,
           height: 40,
           child: GestureDetector(
@@ -466,7 +490,7 @@ class _MapScreenV2State extends State<MapScreenV2> {
         if (query.isNotEmpty && !c.name.toLowerCase().contains(query)) continue;
         markers.add(
           Marker(
-            point: LatLng(c.lat, c.lng),
+            point: deconflictPoint(c.lat, c.lng),
             width: 42,
             height: 42,
             child: GestureDetector(
@@ -612,6 +636,15 @@ class _MapScreenV2State extends State<MapScreenV2> {
             bottom: 84,
             child: Column(
               children: [
+                FloatingActionButton.small(
+                  heroTag: 'map_refresh',
+                  backgroundColor: AppColors.surfaceCard,
+                  foregroundColor: AppColors.primary,
+                  tooltip: 'Segarkan Data Peta',
+                  onPressed: () => pub.refreshAll(),
+                  child: const Icon(Icons.refresh_rounded),
+                ),
+                const SizedBox(height: 8),
                 FloatingActionButton.small(
                   heroTag: 'map_legend',
                   backgroundColor: AppColors.surfaceCard,

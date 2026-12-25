@@ -12,11 +12,41 @@ import '../../../app/theme/app_typography.dart';
 import '../../../core/widgets/app_buttons.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../auth/auth_controller.dart';
+import '../../forum/forum_controller.dart';
+import '../../notifications/notification_controller.dart';
 import '../management/admin_management_controller.dart';
 import '../moderation/admin_moderation_controller.dart';
 
-class AdminProfileScreen extends StatelessWidget {
+class AdminProfileScreen extends StatefulWidget {
   const AdminProfileScreen({super.key});
+
+  @override
+  State<AdminProfileScreen> createState() => _AdminProfileScreenState();
+}
+
+class _AdminProfileScreenState extends State<AdminProfileScreen> {
+  bool _isLoggingOut = false;
+
+  Future<void> _handleLogout() async {
+    if (_isLoggingOut) return;
+    setState(() => _isLoggingOut = true);
+    try {
+      final auth = context.read<AuthController>();
+      final session = auth.session;
+      await context.read<NotificationController>().onLogout(session);
+      if (!mounted) return;
+      context.read<ForumController>().clearSessionState();
+      context.read<AdminModerationController>().clearSessionState();
+      context.read<AdminManagementController>().clearSessionState();
+      await auth.signOut();
+      AppRouter.navigatorKey.currentState?.pushNamedAndRemoveUntil(
+        AppRoutes.wargaRoot,
+        (_) => false,
+      );
+    } finally {
+      if (mounted) setState(() => _isLoggingOut = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -135,16 +165,19 @@ class AdminProfileScreen extends StatelessWidget {
               side: const BorderSide(color: AppColors.statusBahaya),
               minimumSize: const Size(double.infinity, 48),
             ),
-            onPressed: () async {
-              await auth.signOut();
-              if (!context.mounted) return;
-              Navigator.of(context).pushNamedAndRemoveUntil(
-                AppRoutes.wargaRoot,
-                (_) => false,
-              );
-            },
-            icon: const Icon(Icons.logout_rounded),
-            label: const Text('Keluar dari Akun Admin'),
+            onPressed: (_isLoggingOut || auth.isLoading) ? null : _handleLogout,
+            icon: (_isLoggingOut || auth.isLoading)
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.logout_rounded),
+            label: Text(
+              (_isLoggingOut || auth.isLoading)
+                  ? 'Keluar...'
+                  : 'Keluar dari Akun Admin',
+            ),
           ),
         ],
       ),
@@ -449,7 +482,7 @@ class AdminActivityHistoryScreen extends StatelessWidget {
                       Text(e.reason, style: AppTypography.bodyS),
                       const SizedBox(height: 6),
                       Text(
-                        '${e.actor} · ${DateFormat('dd MMM yyyy HH:mm', 'id_ID').format(e.time)}',
+                        '${e.actor} · ${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(e.time.toUtc().add(const Duration(hours: 7)))} WIB',
                         style: AppTypography.bodyS.copyWith(
                           color: AppColors.onSurfaceSecondary,
                         ),

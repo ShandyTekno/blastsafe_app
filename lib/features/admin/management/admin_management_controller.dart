@@ -21,6 +21,15 @@ class AdminManagementController extends ChangeNotifier {
       : _repo = repository ?? SupabaseAdminManagementRepository();
 
   List<ManagedUserItem> get users => List.unmodifiable(_users);
+
+  void clearSessionState() {
+    _users = [];
+    _auditLogs = [];
+    _districtHistory.clear();
+    _errorMessage = null;
+    _isLoading = false;
+    notifyListeners();
+  }
   List<AdminAuditLogItem> get auditLogs => List.unmodifiable(_auditLogs);
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -39,8 +48,8 @@ class AdminManagementController extends ChangeNotifier {
       ]);
       _users = results[0] as List<ManagedUserItem>;
       _auditLogs = results[1] as List<AdminAuditLogItem>;
-    } catch (_) {
-      _errorMessage = 'Gagal memuat data manajemen administrator.';
+    } catch (e) {
+      _errorMessage = 'Gagal memuat data manajemen administrator: $e';
     } finally {
       _isLoading = false;
       notifyListeners();

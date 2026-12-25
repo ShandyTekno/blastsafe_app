@@ -1,8 +1,11 @@
 // lib/features/admin/management/admin_crud_screens.dart
 // Layar CRUD Shelter, CCTV (+ tes koneksi aktual), dan Manajemen Pengguna (Blokir/Buka Blokir).
 
+import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +16,7 @@ import '../../../core/models/blast_models.dart';
 import '../../../core/widgets/app_buttons.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../../models/app_models.dart';
+import '../../../services/reverse_geocoding_service.dart';
 import '../../auth/auth_controller.dart';
 import '../../public_data/public_data_controller.dart';
 import '../moderation/admin_moderation_controller.dart';
@@ -295,10 +299,16 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
   late final TextEditingController _capCtrl;
   late final TextEditingController _occCtrl;
   late final TextEditingController _phoneCtrl;
-  late final TextEditingController _imageUrlCtrl;
+  final ImagePicker _picker = ImagePicker();
+  final ReverseGeocodingService _geocoding = const ReverseGeocodingService();
+  File? _pickedImageFile;
+  String? _existingImageUrl;
   late double _lat;
   late double _lng;
   bool _saving = false;
+  bool _loadingAddress = false;
+  String? _addressError;
+  bool _userEditedAddress = false;
 
   @override
   void initState() {
@@ -312,7 +322,7 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
       text: s != null ? '${s.currentOccupancy}' : '0',
     );
     _phoneCtrl = TextEditingController(text: s?.phone ?? '');
-    _imageUrlCtrl = TextEditingController(text: s?.imageUrl ?? '');
+    _existingImageUrl = s?.imageUrl;
     _lat = s?.lat ?? -5.4294;
     _lng = s?.lng ?? 105.2619;
   }
@@ -325,8 +335,48 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
     _capCtrl.dispose();
     _occCtrl.dispose();
     _phoneCtrl.dispose();
-    _imageUrlCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 78,
+        maxWidth: 1280,
+        maxHeight: 1280,
+      );
+      if (picked == null || !mounted) return;
+      setState(() {
+        _pickedImageFile = File(picked.path);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal memilih gambar: $e')),
+      );
+    }
+  }
+
+  Future<void> _lookupAddress({bool force = false}) async {
+    if (!force && _userEditedAddress) return;
+    setState(() {
+      _loadingAddress = true;
+      _addressError = null;
+    });
+    final res = await _geocoding.lookup(lat: _lat, lng: _lng);
+    if (!mounted) return;
+    setState(() {
+      _loadingAddress = false;
+      if (res.success && res.formattedAddress.isNotEmpty) {
+        if (force || !_userEditedAddress) {
+          _addressCtrl.text = res.formattedAddress;
+          _userEditedAddress = false;
+        }
+      } else {
+        _addressError = res.errorMessage;
+      }
+    });
   }
 
   Future<void> _pickCoord() async {
@@ -343,6 +393,7 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
         _lat = picked.latitude;
         _lng = picked.longitude;
       });
+      await _lookupAddress(force: true);
     }
   }
 
@@ -366,34 +417,45 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
     }
 
     setState(() => _saving = true);
-    final shelter = Shelter(
-      id: widget.initialShelter?.id ??
-          'shl_${DateTime.now().millisecondsSinceEpoch}',
-      name: _nameCtrl.text.trim(),
-      address: _addressCtrl.text.trim(),
-      capacity: cap,
-      currentOccupancy: occ,
-      type: _typeCtrl.text.trim().isEmpty ? 'Gedung' : _typeCtrl.text.trim(),
-      lat: _lat,
-      lng: _lng,
-      phone: _phoneCtrl.text.trim(),
-      imageUrl:
-          _imageUrlCtrl.text.trim().isEmpty ? null : _imageUrlCtrl.text.trim(),
-    );
-
-    final ok = await mgmt.saveShelter(shelter: shelter, admin: admin);
-    if (ok) await pub.refreshAll();
-    if (!mounted) return;
-    setState(() => _saving = false);
-
-    if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Data shelter berhasil disimpan.')),
+    try {
+      final shelter = Shelter(
+        id: widget.initialShelter?.id ??
+            'shl_${DateTime.now().millisecondsSinceEpoch}',
+        name: _nameCtrl.text.trim(),
+        address: _addressCtrl.text.trim(),
+        capacity: cap,
+        currentOccupancy: occ,
+        type: _typeCtrl.text.trim().isEmpty ? 'Gedung' : _typeCtrl.text.trim(),
+        lat: _lat,
+        lng: _lng,
+        phone: _phoneCtrl.text.trim(),
+        imageUrl: _existingImageUrl,
       );
-      Navigator.of(context).pop();
-    } else {
+
+      final ok = await mgmt.saveShelter(
+        shelter: shelter,
+        admin: admin,
+        imageFile: _pickedImageFile,
+      );
+      if (ok) await pub.refreshAll();
+      if (!mounted) return;
+      setState(() => _saving = false);
+
+      if (ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Data shelter berhasil disimpan.')),
+        );
+        Navigator.of(context).pop();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal menyimpan shelter.')),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal menyimpan shelter.')),
+        SnackBar(content: Text('Gagal menyimpan shelter: $e')),
       );
     }
   }
@@ -401,6 +463,10 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.initialShelter != null;
+    final hasPreview =
+        _pickedImageFile != null ||
+        (_existingImageUrl != null && _existingImageUrl!.startsWith('http'));
+
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(title: Text(isEdit ? 'Edit Shelter' : 'Tambah Shelter')),
@@ -412,11 +478,47 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
             decoration: const InputDecoration(labelText: 'Nama Shelter'),
           ),
           const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _saving ? null : _pickCoord,
+            icon: const Icon(Icons.location_on_outlined),
+            label: Text(
+              'Koordinat Peta: ${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)}',
+            ),
+          ),
+          const SizedBox(height: 12),
           TextField(
             controller: _addressCtrl,
             maxLines: 2,
-            decoration: const InputDecoration(labelText: 'Alamat Lengkap'),
+            onChanged: (_) => _userEditedAddress = true,
+            decoration: InputDecoration(
+              labelText: 'Alamat Lengkap',
+              suffixIcon: IconButton(
+                tooltip: 'Cari alamat dari koordinat',
+                onPressed: _loadingAddress ? null : () => _lookupAddress(force: true),
+                icon: const Icon(Icons.my_location_rounded),
+              ),
+            ),
           ),
+          if (_loadingAddress) ...[
+            const SizedBox(height: 6),
+            const Row(
+              children: [
+                SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: 8),
+                Text('Mencari alamat dari koordinat...', style: AppTypography.bodyS),
+              ],
+            ),
+          ] else if (_addressError != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              _addressError!,
+              style: AppTypography.bodyS.copyWith(color: AppColors.statusWaspada),
+            ),
+          ],
           const SizedBox(height: 12),
           TextField(
             controller: _typeCtrl,
@@ -452,19 +554,103 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
             keyboardType: TextInputType.phone,
             decoration: const InputDecoration(labelText: 'Narahubung / Telepon'),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _imageUrlCtrl,
-            decoration: const InputDecoration(
-              labelText: 'URL Foto Bangunan (Opsional)',
+          const SizedBox(height: 16),
+          Text('Foto Bangunan Shelter', style: AppTypography.labelM),
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surfaceCard,
+              borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
+              border: Border.all(color: AppColors.outline),
             ),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _pickCoord,
-            icon: const Icon(Icons.location_on_outlined),
-            label: Text(
-              'Koordinat Peta: ${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)}',
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (hasPreview)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      height: 170,
+                      child: _pickedImageFile != null
+                          ? Image.file(_pickedImageFile!, fit: BoxFit.cover)
+                          : CachedNetworkImage(
+                              imageUrl: _existingImageUrl!,
+                              fit: BoxFit.cover,
+                              placeholder: (_, __) => const Center(
+                                child: CircularProgressIndicator(),
+                              ),
+                              errorWidget: (_, __, ___) => const Center(
+                                child: Icon(Icons.broken_image_outlined, size: 40),
+                              ),
+                            ),
+                    ),
+                  )
+                else
+                  Container(
+                    height: 110,
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_a_photo_outlined,
+                            color: AppColors.textSecondary, size: 30),
+                        SizedBox(height: 6),
+                        Text('Belum ada foto bangunan', style: AppTypography.bodyS),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _saving
+                            ? null
+                            : () => _pickImage(ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                        label: const Text('Kamera'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _saving
+                            ? null
+                            : () => _pickImage(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library_outlined, size: 18),
+                        label: const Text('Galeri'),
+                      ),
+                    ),
+                    if (hasPreview) ...[
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'Hapus Foto',
+                        onPressed: _saving
+                            ? null
+                            : () => setState(() {
+                                  _pickedImageFile = null;
+                                  _existingImageUrl = null;
+                                }),
+                        icon: const Icon(Icons.delete_outline,
+                            color: AppColors.statusBahaya),
+                      ),
+                    ],
+                  ],
+                ),
+                if (_saving && _pickedImageFile != null) ...[
+                  const SizedBox(height: 8),
+                  const LinearProgressIndicator(),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Mengunggah foto ke shelter_images...',
+                    style: AppTypography.bodyS,
+                  ),
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 20),

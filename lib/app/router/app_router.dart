@@ -81,6 +81,9 @@ class AppRoutes {
 class AppRouter {
   const AppRouter._();
 
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+
   static Route<dynamic> onGenerateRoute(
     RouteSettings settings, {
     required UserSession session,

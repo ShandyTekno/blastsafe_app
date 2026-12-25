@@ -122,7 +122,7 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                         children: [
                           Text(post.authorName, style: AppTypography.titleS),
                           Text(
-                            '@${post.authorUsername} · ${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(post.createdAt)}',
+                            '@${post.authorUsername} · ${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(post.createdAt.toUtc().add(const Duration(hours: 7)))} WIB',
                             style: AppTypography.bodyS,
                           ),
                         ],

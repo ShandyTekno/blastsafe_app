@@ -464,7 +464,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                             ),
                                           ),
                                           Text(
-                                            '${act.actor} · ${DateFormat('dd MMM HH:mm', 'id_ID').format(act.time)}',
+                                            '${act.actor} · ${DateFormat('dd MMM, HH:mm', 'id_ID').format(act.time.toUtc().add(const Duration(hours: 7)))} WIB',
                                             style:
                                                 AppTypography.bodyS.copyWith(
                                               color: AppColors.onSurfaceSecondary,

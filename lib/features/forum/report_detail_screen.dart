@@ -154,8 +154,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                   style: AppTypography.titleS,
                                 ),
                                 Text(
-                                  DateFormat('dd MMM yyyy, HH:mm', 'id_ID')
-                                      .format(currentPost.createdAt),
+                                  '${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(currentPost.createdAt.toUtc().add(const Duration(hours: 7)))} WIB',
                                   style: AppTypography.bodyS,
                                 ),
                               ],

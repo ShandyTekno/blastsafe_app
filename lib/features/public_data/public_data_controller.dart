@@ -117,8 +117,10 @@ class PublicDataController extends ChangeNotifier {
       _shelters.fold<int>(0, (sum, s) => sum + s.capacity);
   int get totalShelterOccupancy =>
       _shelters.fold<int>(0, (sum, s) => sum + s.currentOccupancy);
-  int get remainingShelterCapacity =>
-      (totalShelterCapacity - totalShelterOccupancy).clamp(0, 999999);
+  int get remainingShelterCapacity => _shelters.fold<int>(
+        0,
+        (sum, s) => sum + (s.capacity - s.currentOccupancy).clamp(0, 999999),
+      );
 
   int get activeCctvCount => _cctvCameras.where((c) => c.isActive).length;
 

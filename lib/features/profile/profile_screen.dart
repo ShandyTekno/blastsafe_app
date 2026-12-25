@@ -12,8 +12,11 @@ import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
 import '../../core/widgets/status_badges.dart';
-import '../../data/app_provider.dart';
+import '../admin/management/admin_management_controller.dart';
+import '../admin/moderation/admin_moderation_controller.dart';
 import '../auth/auth_controller.dart';
+import '../forum/forum_controller.dart';
+import '../notifications/notification_controller.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -201,28 +204,74 @@ class _GuestProfileView extends StatelessWidget {
             ),
           ],
         ),
+        ),
       ),
     );
   }
 }
 
-class _AuthenticatedProfileView extends StatelessWidget {
+class _AuthenticatedProfileView extends StatefulWidget {
   final UserSession session;
   const _AuthenticatedProfileView({required this.session});
 
   @override
+  State<_AuthenticatedProfileView> createState() =>
+      _AuthenticatedProfileViewState();
+}
+
+class _AuthenticatedProfileViewState extends State<_AuthenticatedProfileView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<ForumController>().loadMyReports(widget.session);
+    });
+  }
+
+  Future<void> _refresh() async {
+    await context.read<ForumController>().loadMyReports(widget.session);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final appProvider = context.watch<AppProvider>();
-    final myReports = appProvider.reports.where((r) {
-      final me = (session.displayName ?? '').toLowerCase();
-      return me.isNotEmpty && r.reporterName.toLowerCase() == me;
-    }).toList();
-    final verifiedCount = myReports.where((r) => r.isVerified).length;
+    final session = widget.session;
+    final forum = context.watch<ForumController>();
+    final myReports = forum.myReports;
+    final totalCount = myReports.length;
+    final pendingCount = myReports
+        .where(
+          (r) =>
+              r.publicationState == PublicationState.pendingValidation ||
+              r.publicationState == PublicationState.pendingAdmin ||
+              r.publicationState == PublicationState.reviewingAi ||
+              r.publicationState == PublicationState.uploading,
+        )
+        .length;
+    final publishedCount = myReports
+        .where((r) => r.publicationState == PublicationState.published)
+        .length;
+    final verifiedCount = myReports
+        .where(
+          (r) =>
+              r.publicationState == PublicationState.published &&
+              r.officialVerification == OfficialVerification.verified,
+        )
+        .length;
+    final rejectedCount = myReports
+        .where(
+          (r) =>
+              r.publicationState == PublicationState.rejected ||
+              r.publicationState == PublicationState.removed,
+        )
+        .length;
 
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(
-        child: ListView(
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
           children: [
             Row(
@@ -351,7 +400,7 @@ class _AuthenticatedProfileView extends StatelessWidget {
                           child: Column(
                             children: [
                               Text(
-                                '${myReports.length}',
+                                '$totalCount',
                                 style: AppTypography.headlineL,
                               ),
                               const SizedBox(height: 2),
@@ -388,6 +437,28 @@ class _AuthenticatedProfileView extends StatelessWidget {
                             ],
                           ),
                         ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      BlastBadge(
+                        label: 'Menunggu Validasi: $pendingCount',
+                        backgroundColor: AppColors.waspadaSoft,
+                        foregroundColor: AppColors.waspadaText,
+                      ),
+                      BlastBadge(
+                        label: 'Terpublikasi: $publishedCount',
+                        backgroundColor: AppColors.primaryContainer,
+                        foregroundColor: AppColors.primary,
+                      ),
+                      BlastBadge(
+                        label: 'Ditolak: $rejectedCount',
+                        backgroundColor: AppColors.bahayaSoft,
+                        foregroundColor: AppColors.bahayaText,
                       ),
                     ],
                   ),
@@ -472,9 +543,22 @@ class _AuthenticatedProfileView extends StatelessWidget {
                         isDestructive: true,
                       );
                       if (!ok || !context.mounted) return;
-                      await context.read<AuthController>().signOut();
+                      final auth = context.read<AuthController>();
+                      final session = auth.session;
+                      await context
+                          .read<NotificationController>()
+                          .onLogout(session);
                       if (!context.mounted) return;
-                      Navigator.of(context).pushNamedAndRemoveUntil(
+                      context.read<ForumController>().clearSessionState();
+                      context
+                          .read<AdminModerationController>()
+                          .clearSessionState();
+                      context
+                          .read<AdminManagementController>()
+                          .clearSessionState();
+                      await auth.signOut();
+                      AppRouter.navigatorKey.currentState
+                          ?.pushNamedAndRemoveUntil(
                         AppRoutes.wargaRoot,
                         (_) => false,
                       );
@@ -484,6 +568,7 @@ class _AuthenticatedProfileView extends StatelessWidget {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

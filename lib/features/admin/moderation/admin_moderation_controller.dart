@@ -19,6 +19,15 @@ class AdminModerationController extends ChangeNotifier {
       : _repo = repository ?? SupabaseAdminModerationRepository();
 
   List<ModerationQueueItem> get allItems => List.unmodifiable(_queue);
+
+  void clearSessionState() {
+    _queue = [];
+    _reportedComments = [];
+    _history = [];
+    _errorMessage = null;
+    _isLoading = false;
+    notifyListeners();
+  }
   List<ModerationQueueItem> get manualReviewQueue => List.unmodifiable(
         _queue.where(
           (i) =>

@@ -241,7 +241,11 @@ class AuthController extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
     try {
-      await _repo.signOut();
+      try {
+        await _repo.signOut();
+      } catch (_) {
+        // Tetap bersihkan sesi lokal meskipun signOut remote gagal/kedaluwarsa.
+      }
       _session = const UserSession.guest();
       _adminPreviewAsWarga = false;
       _pendingEmailForVerification = null;

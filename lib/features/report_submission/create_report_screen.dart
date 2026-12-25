@@ -17,6 +17,7 @@ import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
 import '../../core/widgets/status_badges.dart';
+import '../../services/reverse_geocoding_service.dart';
 import '../auth/auth_controller.dart';
 import '../forum/forum_controller.dart';
 import '../forum/forum_models.dart';
@@ -46,7 +47,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   double? _incidentLng;
   bool _isPinAdjusted = false;
   bool _loadingGps = false;
+  bool _loadingAddress = false;
+  bool _userEditedAddress = false;
   String? _gpsError;
+  String? _addressError;
+  final ReverseGeocodingService _geocoding = const ReverseGeocodingService();
 
   late final String _idempotencyKey;
   bool _isUploading = false;
@@ -92,6 +97,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       }
 
       final pos = pub.gpsPosition!;
+      final targetLat = _incidentLat ?? pos.latitude;
+      final targetLng = _incidentLng ?? pos.longitude;
       setState(() {
         _captureLat = pos.latitude;
         _captureLng = pos.longitude;
@@ -99,6 +106,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         _incidentLat ??= pos.latitude;
         _incidentLng ??= pos.longitude;
       });
+      if (!_userEditedAddress && _locationLabelCtrl.text.trim().isEmpty) {
+        await _lookupAddress(targetLat, targetLng);
+      }
     } catch (_) {
       if (mounted) {
         setState(
@@ -180,7 +190,37 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         _incidentLng = adjusted.longitude;
         _isPinAdjusted = true;
       });
+      await _lookupAddress(
+        adjusted.latitude,
+        adjusted.longitude,
+        force: true,
+      );
     }
+  }
+
+  Future<void> _lookupAddress(
+    double lat,
+    double lng, {
+    bool force = false,
+  }) async {
+    if (!force && _userEditedAddress) return;
+    setState(() {
+      _loadingAddress = true;
+      _addressError = null;
+    });
+    final res = await _geocoding.lookup(lat: lat, lng: lng);
+    if (!mounted) return;
+    setState(() {
+      _loadingAddress = false;
+      if (res.success && res.formattedAddress.isNotEmpty) {
+        if (force || !_userEditedAddress) {
+          _locationLabelCtrl.text = res.formattedAddress;
+          _userEditedAddress = false;
+        }
+      } else {
+        _addressError = res.errorMessage;
+      }
+    });
   }
 
   Future<void> _submit() async {
@@ -460,10 +500,53 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                           hint: 'Contoh: Jl. Yos Sudarso, Teluk Betung Selatan',
                           controller: _locationLabelCtrl,
                           requiredField: true,
+                          onChanged: (_) => _userEditedAddress = true,
                           validator: (v) => (v == null || v.trim().length < 3)
                               ? 'Nama lokasi wajib diisi'
                               : null,
                         ),
+                        if (_loadingAddress) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Mencari alamat dari koordinat GPS...',
+                                style: AppTypography.bodyS.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ] else if (_addressError != null) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _addressError!,
+                                  style: AppTypography.bodyS.copyWith(
+                                    color: AppColors.statusWaspada,
+                                  ),
+                                ),
+                              ),
+                              if (_incidentLat != null && _incidentLng != null)
+                                TextButton(
+                                  onPressed: () => _lookupAddress(
+                                    _incidentLat!,
+                                    _incidentLng!,
+                                    force: true,
+                                  ),
+                                  child: const Text('Coba lagi'),
+                                ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         if (_loadingGps)
                           const Text(

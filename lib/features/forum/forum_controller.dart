@@ -125,6 +125,17 @@ class ForumController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clearSessionState() {
+    _myReports = [];
+    _savedReports = [];
+    _commentsByReport.clear();
+    _posts = _posts
+        .map((p) => p.copyWith(isLikedByMe: false, isSavedByMe: false))
+        .toList();
+    _errorMessage = null;
+    notifyListeners();
+  }
+
   void setCategoryFilter(ReportCategory? category) {
     _selectedCategory = category;
     notifyListeners();
