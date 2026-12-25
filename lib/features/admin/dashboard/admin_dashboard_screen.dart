@@ -2,6 +2,7 @@
 // Dashboard Administrator BlastSafe 2.0 (admin_dashboard).
 // Seluruh statistik berasal dari sumber data kanonik (tanpa angka hardcoded).
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -101,18 +102,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               // Header Command Center
               Row(
                 children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryDark,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(
-                      Icons.shield_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: AppColors.primaryDark,
+                    backgroundImage: (session.avatarUrl != null &&
+                            session.avatarUrl!.startsWith('http'))
+                        ? CachedNetworkImageProvider(session.avatarUrl!)
+                        : null,
+                    child: (session.avatarUrl == null ||
+                            !session.avatarUrl!.startsWith('http'))
+                        ? const Icon(
+                            Icons.shield_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          )
+                        : null,
                   ),
                   const SizedBox(width: 12),
                   Expanded(

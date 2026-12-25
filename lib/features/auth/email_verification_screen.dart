@@ -24,6 +24,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   int _cooldownSeconds = 0;
   Timer? _timer;
   String? _statusMessage;
+  bool _isError = false;
 
   @override
   void dispose() {
@@ -61,10 +62,11 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     final auth = context.read<AuthController>();
     final email = auth.pendingEmailForVerification ?? auth.session.email;
     if (email == null || email.isEmpty) {
-      setState(
-        () => _statusMessage =
-            'Alamat email belum tertaut. Silakan lengkapi profil atau daftar ulang.',
-      );
+      setState(() {
+        _isError = true;
+        _statusMessage =
+            'Alamat email belum tertaut. Silakan lengkapi profil atau daftar ulang.';
+      });
       return;
     }
 
@@ -72,12 +74,16 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     if (!mounted) return;
     if (res.success) {
       _startCooldown();
-      setState(
-        () => _statusMessage =
-            'Tautan verifikasi telah dikirim ulang. Silakan periksa kotak masuk Anda.',
-      );
+      setState(() {
+        _isError = false;
+        _statusMessage =
+            'Tautan verifikasi telah dikirim ulang. Silakan periksa kotak masuk atau folder spam Anda.';
+      });
     } else {
-      setState(() => _statusMessage = res.errorMessage);
+      setState(() {
+        _isError = true;
+        _statusMessage = res.errorMessage ?? 'Gagal mengirim ulang email verifikasi.';
+      });
     }
   }
 
@@ -93,10 +99,11 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       Navigator.of(context).pushNamedAndRemoveUntil(target, (_) => false);
       return;
     }
-    setState(
-      () => _statusMessage =
-          'Email masih belum terverifikasi. Klik tautan pada email Anda lalu coba periksa lagi.',
-    );
+    setState(() {
+      _isError = true;
+      _statusMessage =
+          'Email masih belum terverifikasi. Klik tautan pada email Anda lalu coba periksa lagi.';
+    });
   }
 
   @override
@@ -108,11 +115,11 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       backgroundColor: AppColors.surface,
       appBar: const BlastAppBar(title: 'Verifikasi Email'),
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
             children: [
-              const Spacer(),
+              const SizedBox(height: 16),
               BlastCard(
                 padding: const EdgeInsets.all(24),
                 child: Column(
@@ -150,13 +157,17 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppColors.infoSoft,
+                          color: _isError
+                              ? AppColors.bahayaSoft
+                              : AppColors.infoSoft,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
                           _statusMessage!,
                           style: AppTypography.bodyS.copyWith(
-                            color: AppColors.infoText,
+                            color: _isError
+                                ? AppColors.bahayaText
+                                : AppColors.infoText,
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -210,7 +221,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                   ],
                 ),
               ),
-              const Spacer(),
+              const SizedBox(height: 16),
               TextButton(
                 onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil(
                   AppRoutes.wargaRoot,

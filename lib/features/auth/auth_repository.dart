@@ -263,9 +263,22 @@ class SupabaseAuthRepository implements AuthRepository {
         emailRedirectTo: 'blastsafe://auth-callback',
       );
       return const AuthResult(success: true);
+    } on AuthException catch (e) {
+      final msg = e.message.toLowerCase();
+      if (msg.contains('rate') || msg.contains('limit') || e.statusCode == '429') {
+        return AuthResult.fail(
+          'Batas pengiriman email tercapai (rate limit). Tunggu beberapa menit atau konfigurasi Custom SMTP di Dashboard Supabase.',
+        );
+      }
+      if (msg.contains('authorized') || msg.contains('smtp')) {
+        return AuthResult.fail(
+          'Email tidak diizinkan oleh pengirim bawaan Supabase. Konfigurasi Custom SMTP diperlukan untuk mengirim ke alamat eksternal.',
+        );
+      }
+      return AuthResult.fail('Gagal mengirim ulang email: ${e.message}');
     } catch (_) {
       return AuthResult.fail(
-        'Gagal mengirim ulang tautan verifikasi. Coba beberapa saat lagi.',
+        'Gagal mengirim ulang tautan verifikasi. Periksa koneksi internet Anda.',
       );
     }
   }
@@ -277,8 +290,15 @@ class SupabaseAuthRepository implements AuthRepository {
         email.trim(),
         redirectTo: 'blastsafe://reset-password',
       );
-      // Pesan aman: jangan bocorkan apakah email terdaftar atau tidak.
       return const AuthResult(success: true);
+    } on AuthException catch (e) {
+      final msg = e.message.toLowerCase();
+      if (msg.contains('rate') || msg.contains('limit') || e.statusCode == '429') {
+        return AuthResult.fail(
+          'Batas pengiriman email pemulihan tercapai. Tunggu beberapa menit sebelum mencoba lagi.',
+        );
+      }
+      return AuthResult.fail('Gagal mengirim email pemulihan: ${e.message}');
     } catch (_) {
       return AuthResult.fail(
         'Permintaan pemulihan kata sandi gagal diproses. Periksa koneksi internet Anda.',

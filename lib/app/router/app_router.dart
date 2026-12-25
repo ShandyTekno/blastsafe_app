@@ -89,6 +89,25 @@ class AppRouter {
     required UserSession session,
   }) {
     final name = settings.name ?? AppRoutes.splash;
+    final parsedUri = Uri.tryParse(name);
+    final isOAuthCallback = name.contains('auth-callback') ||
+        (parsedUri != null &&
+            (parsedUri.queryParameters.containsKey('code') ||
+                parsedUri.queryParameters.containsKey('access_token') ||
+                parsedUri.fragment.contains('access_token') ||
+                parsedUri.fragment.contains('code=')));
+    if (isOAuthCallback) {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const _AuthCallbackLoadingScreen(),
+      );
+    }
+    if (name.contains('reset-password')) {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ResetPasswordScreen(),
+      );
+    }
 
     // Proteksi route admin — tidak hanya menyembunyikan tombol di UI.
     if (name.startsWith('/admin') && !AuthGuard.canAccessAdmin(session)) {
@@ -324,6 +343,63 @@ class AppRouter {
         const AdminManageScreen(),
         const AdminProfileScreen(),
       ],
+    );
+  }
+}
+
+class _AuthCallbackLoadingScreen extends StatelessWidget {
+  const _AuthCallbackLoadingScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: const Icon(
+                    Icons.shield_rounded,
+                    color: Colors.white,
+                    size: 34,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                const Text(
+                  'Sedang masuk ke akun Anda...',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Memvalidasi sesi dan profil dari server BlastSafe.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.onSurfaceSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

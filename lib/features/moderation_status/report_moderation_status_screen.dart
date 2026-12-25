@@ -84,27 +84,48 @@ class ReportModerationStatusScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
                     children: [
                       BlastBadge(
                         label: post.category.label,
                         backgroundColor: AppColors.siagaSoft,
                         foregroundColor: AppColors.siagaText,
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          post.location,
-                          textAlign: TextAlign.end,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.bodyS,
-                        ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 10),
                   Text(post.description, style: AppTypography.bodyM),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 16,
+                        color: AppColors.onSurfaceSecondary,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          post.location,
+                          style: AppTypography.bodyS.copyWith(
+                            color: AppColors.onSurfaceSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (post.lat != null && post.lng != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Koordinat: ${post.lat!.toStringAsFixed(5)}, ${post.lng!.toStringAsFixed(5)}',
+                      style: AppTypography.bodyS.copyWith(
+                        color: AppColors.onSurfaceMuted,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

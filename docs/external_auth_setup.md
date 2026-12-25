@@ -17,9 +17,12 @@ AndroidManifest sudah dilengkapi intent-filter `blastsafe://auth-callback`.
 4. Pastikan **Confirm email** tetap **AKTIF** (jangan menonaktifkan verifikasi email).
 
 ### B. Konfigurasi Custom SMTP (Menghindari Limit Default 2 Email/Jam Supabase Free)
-1. Pilih penyedia SMTP resmi (misalnya **Resend**, **Brevo**, atau **Postmark**; masing-masing memiliki free tier ~100–300 email/hari untuk verifikasi domain).
+Pengirim bawaan Supabase Free (`noreply@mail.app.supabase.io`) dibatasi **2 email/jam** dan dapat membatasi pengiriman ke alamat eksternal.
+1. Pilih penyedia SMTP gratis sesuai ketersediaan domain:
+   - **Tanpa domain sendiri (uji coba/skala kecil):** **Gmail SMTP** (`smtp.gmail.com`, port `587`, menggunakan *App Password* akun Google dengan 2FA aktif) atau **Brevo** (free tier 300 email/hari, `smtp-relay.brevo.com`, port `587`).
+   - **Dengan domain sendiri (produksi):** **Resend** (free tier 100 email/hari, `smtp.resend.com`, port `465`/`587`, verifikasi DNS SPF/DKIM).
 2. Buka **Supabase Dashboard → Project Settings → Authentication → SMTP Settings**.
-3. Aktifkan **Enable Custom SMTP** lalu masukkan `Host`, `Port (587/465)`, `Username`, `Password`, dan `Sender email` langsung di Dashboard Supabase (tidak disimpan di Flutter).
+3. Aktifkan **Enable Custom SMTP** lalu masukkan `Host`, `Port`, `Username`, `Password`, dan `Sender email` langsung di Dashboard Supabase (tidak disimpan di Flutter).
 
 ---
 

@@ -2,7 +2,10 @@
 // Profil Administrator, Edit Profil, Ubah Kata Sandi, Pengaturan Keamanan (MFA jujur),
 // Riwayat Aktivitas Admin, Pratinjau Tampilan Warga, dan Logout.
 
+import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../app/router/app_router.dart';
@@ -83,11 +86,18 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                 CircleAvatar(
                   radius: 28,
                   backgroundColor: Colors.white.withValues(alpha: 0.16),
-                  child: const Icon(
-                    Icons.admin_panel_settings_rounded,
-                    color: Colors.white,
-                    size: 28,
-                  ),
+                  backgroundImage: (session.avatarUrl != null &&
+                          session.avatarUrl!.startsWith('http'))
+                      ? CachedNetworkImageProvider(session.avatarUrl!)
+                      : null,
+                  child: (session.avatarUrl == null ||
+                          !session.avatarUrl!.startsWith('http'))
+                      ? const Icon(
+                          Icons.admin_panel_settings_rounded,
+                          color: Colors.white,
+                          size: 28,
+                        )
+                      : null,
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -208,6 +218,10 @@ class AdminEditProfileScreen extends StatefulWidget {
 class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _usernameCtrl;
+  final ImagePicker _picker = ImagePicker();
+  File? _pickedAvatar;
+  String? _existingAvatarUrl;
+  bool _removeAvatar = false;
   bool _saving = false;
 
   @override
@@ -216,6 +230,7 @@ class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
     final session = context.read<AuthController>().session;
     _nameCtrl = TextEditingController(text: session.displayName ?? '');
     _usernameCtrl = TextEditingController(text: session.username ?? '');
+    _existingAvatarUrl = session.avatarUrl;
   }
 
   @override
@@ -223,6 +238,27 @@ class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
     _nameCtrl.dispose();
     _usernameCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickAvatar(ImageSource source) async {
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 78,
+        maxWidth: 800,
+        maxHeight: 800,
+      );
+      if (picked == null || !mounted) return;
+      setState(() {
+        _pickedAvatar = File(picked.path);
+        _removeAvatar = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal memilih foto profil: $e')),
+      );
+    }
   }
 
   Future<void> _save() async {
@@ -239,6 +275,8 @@ class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
     final res = await context.read<AuthController>().updateProfile(
           displayName: _nameCtrl.text.trim(),
           username: _usernameCtrl.text.trim(),
+          avatarFile: _pickedAvatar,
+          removeAvatar: _removeAvatar,
         );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -256,12 +294,75 @@ class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final hasAvatar = _pickedAvatar != null ||
+        (!_removeAvatar &&
+            _existingAvatarUrl != null &&
+            _existingAvatarUrl!.startsWith('http'));
+
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(title: const Text('Edit Profil Admin')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          Center(
+            child: CircleAvatar(
+              radius: 44,
+              backgroundColor: AppColors.primaryContainer,
+              backgroundImage: _pickedAvatar != null
+                  ? FileImage(_pickedAvatar!) as ImageProvider
+                  : (!_removeAvatar &&
+                          _existingAvatarUrl != null &&
+                          _existingAvatarUrl!.startsWith('http'))
+                      ? CachedNetworkImageProvider(_existingAvatarUrl!)
+                      : null,
+              child: !hasAvatar
+                  ? const Icon(
+                      Icons.admin_panel_settings_rounded,
+                      size: 40,
+                      color: AppColors.primary,
+                    )
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed:
+                    _saving ? null : () => _pickAvatar(ImageSource.camera),
+                icon: const Icon(Icons.camera_alt_outlined, size: 16),
+                label: const Text('Kamera'),
+              ),
+              OutlinedButton.icon(
+                onPressed:
+                    _saving ? null : () => _pickAvatar(ImageSource.gallery),
+                icon: const Icon(Icons.photo_library_outlined, size: 16),
+                label: const Text('Galeri'),
+              ),
+              if (hasAvatar)
+                TextButton.icon(
+                  onPressed: _saving
+                      ? null
+                      : () => setState(() {
+                            _pickedAvatar = null;
+                            _removeAvatar = true;
+                          }),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 16,
+                    color: AppColors.statusBahaya,
+                  ),
+                  label: const Text(
+                    'Hapus',
+                    style: TextStyle(color: AppColors.statusBahaya),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
           TextField(
             controller: _nameCtrl,
             decoration: const InputDecoration(labelText: 'Nama Tampilan'),

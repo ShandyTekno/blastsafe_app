@@ -46,7 +46,7 @@ class ReverseGeocodingService {
         'format': 'jsonv2',
         'lat': lat.toStringAsFixed(6),
         'lon': lng.toStringAsFixed(6),
-        'zoom': '18',
+        'zoom': '17',
         'addressdetails': '1',
         'accept-language': 'id',
       },
@@ -82,6 +82,7 @@ class ReverseGeocodingService {
 
       final road = _firstNonEmpty([
         addressMap['road'],
+        addressMap['street'],
         addressMap['pedestrian'],
         addressMap['footway'],
         addressMap['residential'],
