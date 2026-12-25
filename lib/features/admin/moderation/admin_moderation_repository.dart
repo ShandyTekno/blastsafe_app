@@ -60,16 +60,91 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
 
   @override
   Future<List<ModerationQueueItem>> fetchModerationQueue() async {
+    final items = <ModerationQueueItem>[];
+    try {
+      final rows = await _client
+          .from('report_capture_metadata')
+          .select()
+          .order('created_at', ascending: false);
+
+      for (final raw in (rows as List)) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final state = switch (m['publication_state']?.toString()) {
+          'draft' => PublicationState.draft,
+          'uploading' => PublicationState.uploading,
+          'reviewing_ai' => PublicationState.reviewingAi,
+          'pending_validation' => PublicationState.pendingValidation,
+          'pending_admin' => PublicationState.pendingAdmin,
+          'published' => PublicationState.published,
+          'rejected' => PublicationState.rejected,
+          'removed' => PublicationState.removed,
+          _ => PublicationState.pendingValidation,
+        };
+        if (state == PublicationState.uploading ||
+            state == PublicationState.draft) {
+          continue;
+        }
+        String? mediaUrl = m['media_object_key']?.toString();
+        if (mediaUrl != null && !mediaUrl.startsWith('http')) {
+          try {
+            mediaUrl = await _client.storage
+                .from('report_media_private')
+                .createSignedUrl(mediaUrl, 3600);
+          } catch (_) {}
+        }
+        final post = ForumPost(
+          id: m['report_id'].toString(),
+          authorId: m['author_id']?.toString(),
+          authorName: 'Warga',
+          authorUsername: 'warga',
+          authorEmailVerified: true,
+          description: m['description']?.toString() ?? '',
+          location: m['location_label']?.toString() ?? 'Bandar Lampung',
+          createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ??
+              DateTime.now(),
+          category: ReportCategory.fromString(m['category']?.toString()),
+          publicationState: state,
+          publicationSource: switch (m['publication_source']?.toString()) {
+            'ai' => PublicationSource.ai,
+            'admin' => PublicationSource.admin,
+            _ => PublicationSource.none,
+          },
+          officialVerification:
+              m['official_verification']?.toString() == 'verified'
+                  ? OfficialVerification.verified
+                  : OfficialVerification.unverified,
+          mediaUrl: mediaUrl,
+          isVideo: m['is_video'] == true,
+          lat: (m['incident_lat'] as num?)?.toDouble(),
+          lng: (m['incident_lng'] as num?)?.toDouble(),
+          districtId: m['district_id']?.toString(),
+          rejectionReason: m['rejection_reason']?.toString(),
+        );
+        items.add(
+          ModerationQueueItem(
+            post: post,
+            captureLat: (m['capture_lat'] as num?)?.toDouble(),
+            captureLng: (m['capture_lng'] as num?)?.toDouble(),
+            captureAccuracyMeters: (m['capture_accuracy_m'] as num?)?.toDouble(),
+          ),
+        );
+      }
+    } catch (_) {}
+
+    final existingIds = items.map((e) => e.post.id).toSet();
     final legacyReports = await _db.getReports();
-    return legacyReports.map((r) {
+    for (final r in legacyReports) {
+      if (existingIds.contains(r.id)) continue;
       final pubItem = PublicReportItem.fromLegacy(r);
-      final post = ForumPost.fromPublicReport(pubItem);
-      return ModerationQueueItem(
-        post: post,
-        captureLat: pubItem.lat,
-        captureLng: pubItem.lng,
+      items.add(
+        ModerationQueueItem(
+          post: ForumPost.fromPublicReport(pubItem),
+          captureLat: pubItem.lat,
+          captureLng: pubItem.lng,
+        ),
       );
-    }).toList();
+    }
+    return items;
   }
 
   @override

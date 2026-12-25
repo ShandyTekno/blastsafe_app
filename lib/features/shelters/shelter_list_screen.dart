@@ -484,7 +484,7 @@ class EvacuationRouteScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
-                      'Petunjuk arah berasal dari penyedia peta eksternal sebagai panduan. Kondisi genangan di jalan dapat berubah sewaktu-waktu; utamakan keselamatan.',
+                      'Rute perjalanan di dalam aplikasi belum tersedia (peta hanya menampilkan titik tujuan). Gunakan tombol Google Maps di bawah untuk navigasi eksternal, dan tetap waspadai kondisi genangan.',
                       style: AppTypography.bodyS.copyWith(
                         color: AppColors.waspadaText,
                       ),

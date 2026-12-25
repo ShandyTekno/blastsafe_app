@@ -308,11 +308,56 @@ class SupabasePublicDataRepository implements PublicDataRepository {
 
   @override
   Future<List<PublicReportItem>> fetchPublicReports() async {
+    final result = <PublicReportItem>[];
+    try {
+      final rows = await _client.rpc('get_public_reports', params: {'p_limit': 60});
+      for (final raw in (rows as List)) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        String? mediaUrl = m['media_object_key']?.toString();
+        if (mediaUrl != null && !mediaUrl.startsWith('http')) {
+          try {
+            mediaUrl = await _client.storage
+                .from('report_media_private')
+                .createSignedUrl(mediaUrl, 3600);
+          } catch (_) {}
+        }
+        result.add(
+          PublicReportItem(
+            id: m['report_id'].toString(),
+            description: m['description']?.toString() ?? '',
+            location: m['location_label']?.toString() ?? 'Bandar Lampung',
+            createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ??
+                DateTime.now(),
+            reporterName: 'Warga BlastSafe',
+            category: ReportCategory.fromString(m['category']?.toString()),
+            publicationState: PublicationState.published,
+            publicationSource: switch (m['publication_source']?.toString()) {
+              'ai' => PublicationSource.ai,
+              'admin' => PublicationSource.admin,
+              _ => PublicationSource.none,
+            },
+            officialVerification:
+                m['official_verification']?.toString() == 'verified'
+                    ? OfficialVerification.verified
+                    : OfficialVerification.unverified,
+            mediaUrl: mediaUrl,
+            lat: (m['incident_lat'] as num?)?.toDouble(),
+            lng: (m['incident_lng'] as num?)?.toDouble(),
+            districtId: m['district_id']?.toString(),
+          ),
+        );
+      }
+    } catch (_) {}
+
+    final existingIds = result.map((e) => e.id).toSet();
     final reports = await _db.getReports();
-    return reports
-        .map(PublicReportItem.fromLegacy)
-        .where((r) => r.isPublic)
-        .toList();
+    for (final r in reports) {
+      final item = PublicReportItem.fromLegacy(r);
+      if (item.isPublic && !existingIds.contains(item.id)) {
+        result.add(item);
+      }
+    }
+    return result;
   }
 
   @override

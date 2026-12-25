@@ -234,3 +234,45 @@ $$;
 
 REVOKE ALL ON FUNCTION public.admin_set_user_account_status(UUID, TEXT, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_set_user_account_status(UUID, TEXT, TEXT) TO authenticated, service_role;
+
+-- 5. RPC Admin-Only: Daftar Pengguna Lengkap (termasuk status verifikasi email & role)
+CREATE OR REPLACE FUNCTION public.admin_list_users()
+RETURNS TABLE (
+  user_id UUID,
+  display_name TEXT,
+  username TEXT,
+  email TEXT,
+  email_verified BOOLEAN,
+  account_status TEXT,
+  role TEXT,
+  created_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+BEGIN
+  IF NOT public.is_active_admin() THEN
+    RAISE EXCEPTION 'Forbidden: active admin required';
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    p.id AS user_id,
+    p.display_name,
+    p.username,
+    u.email::text,
+    (u.email_confirmed_at IS NOT NULL) AS email_verified,
+    p.account_status,
+    COALESCE(ur.role, 'citizen') AS role,
+    p.created_at
+  FROM public.profiles p
+  INNER JOIN auth.users u ON u.id = p.id
+  LEFT JOIN public.user_roles ur ON ur.user_id = p.id
+  ORDER BY p.created_at DESC;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_list_users() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_list_users() TO authenticated, service_role;

@@ -92,16 +92,12 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       }
 
       final pos = pub.gpsPosition!;
-      final district = pub.selectedDistrict.name;
       setState(() {
         _captureLat = pos.latitude;
         _captureLng = pos.longitude;
         _captureAccuracy = pos.accuracy;
         _incidentLat ??= pos.latitude;
         _incidentLng ??= pos.longitude;
-        if (_locationLabelCtrl.text.trim().isEmpty) {
-          _locationLabelCtrl.text = 'Kec. $district, Bandar Lampung';
-        }
       });
     } catch (_) {
       if (mounted) {

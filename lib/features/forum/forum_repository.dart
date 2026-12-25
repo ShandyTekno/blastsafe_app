@@ -46,14 +46,86 @@ class SupabaseForumRepository implements ForumRepository {
 
   SupabaseClient get _client => Supabase.instance.client;
 
+  Future<String?> _resolveMediaUrl(String? raw) async {
+    if (raw == null || raw.trim().isEmpty) return null;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+    try {
+      return await _client.storage
+          .from('report_media_private')
+          .createSignedUrl(raw, 3600);
+    } catch (_) {
+      return raw;
+    }
+  }
+
+  PublicationState _parseState(String? s) => switch (s) {
+        'draft' => PublicationState.draft,
+        'uploading' => PublicationState.uploading,
+        'reviewing_ai' => PublicationState.reviewingAi,
+        'pending_validation' => PublicationState.pendingValidation,
+        'pending_admin' => PublicationState.pendingAdmin,
+        'published' => PublicationState.published,
+        'rejected' => PublicationState.rejected,
+        'removed' => PublicationState.removed,
+        _ => PublicationState.pendingValidation,
+      };
+
+  PublicationSource _parseSource(String? s) => switch (s) {
+        'ai' => PublicationSource.ai,
+        'admin' => PublicationSource.admin,
+        'legacy' => PublicationSource.legacy,
+        _ => PublicationSource.none,
+      };
+
+  OfficialVerification _parseVerif(String? s) => s == 'verified'
+      ? OfficialVerification.verified
+      : OfficialVerification.unverified;
+
   @override
   Future<List<ForumPost>> fetchPublicFeed({String? currentUserId}) async {
+    final publicItems = <ForumPost>[];
+
+    // 1. Ambil laporan BlastSafe 2.0 yang sudah published via projection RPC
+    try {
+      final rows = await _client.rpc('get_public_reports', params: {'p_limit': 60});
+      for (final raw in (rows as List)) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final mediaUrl = await _resolveMediaUrl(m['media_object_key']?.toString());
+        publicItems.add(
+          ForumPost(
+            id: m['report_id'].toString(),
+            authorId: m['author_id']?.toString(),
+            authorName: 'Warga BlastSafe',
+            authorUsername: 'warga',
+            authorEmailVerified: true,
+            description: m['description']?.toString() ?? '',
+            location: m['location_label']?.toString() ?? 'Bandar Lampung',
+            createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ??
+                DateTime.now(),
+            category: ReportCategory.fromString(m['category']?.toString()),
+            publicationState: PublicationState.published,
+            publicationSource: _parseSource(m['publication_source']?.toString()),
+            officialVerification:
+                _parseVerif(m['official_verification']?.toString()),
+            mediaUrl: mediaUrl,
+            isVideo: m['is_video'] == true,
+            lat: (m['incident_lat'] as num?)?.toDouble(),
+            lng: (m['incident_lng'] as num?)?.toDouble(),
+            districtId: m['district_id']?.toString(),
+          ),
+        );
+      }
+    } catch (_) {}
+
+    // 2. Gabungkan laporan legacy v1 yang bersifat publik
     final reports = await _db.getReports();
-    final publicItems = reports
-        .map(PublicReportItem.fromLegacy)
-        .where((r) => r.isPublic)
-        .map(ForumPost.fromPublicReport)
-        .toList();
+    final existingIds = publicItems.map((e) => e.id).toSet();
+    for (final r in reports) {
+      final item = PublicReportItem.fromLegacy(r);
+      if (item.isPublic && !existingIds.contains(item.id)) {
+        publicItems.add(ForumPost.fromPublicReport(item));
+      }
+    }
 
     if (currentUserId == null || publicItems.isEmpty) {
       return publicItems;
@@ -92,11 +164,52 @@ class SupabaseForumRepository implements ForumRepository {
     required String userId,
     required String displayName,
   }) async {
+    final result = <ForumPost>[];
+    try {
+      final rows = await _client
+          .from('report_capture_metadata')
+          .select()
+          .eq('author_id', userId)
+          .order('created_at', ascending: false);
+      for (final raw in (rows as List)) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final mediaUrl = await _resolveMediaUrl(m['media_object_key']?.toString());
+        result.add(
+          ForumPost(
+            id: m['report_id'].toString(),
+            authorId: userId,
+            authorName: displayName,
+            authorUsername: 'saya',
+            authorEmailVerified: true,
+            description: m['description']?.toString() ?? '',
+            location: m['location_label']?.toString() ?? 'Bandar Lampung',
+            createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ??
+                DateTime.now(),
+            category: ReportCategory.fromString(m['category']?.toString()),
+            publicationState: _parseState(m['publication_state']?.toString()),
+            publicationSource: _parseSource(m['publication_source']?.toString()),
+            officialVerification:
+                _parseVerif(m['official_verification']?.toString()),
+            mediaUrl: mediaUrl,
+            isVideo: m['is_video'] == true,
+            lat: (m['incident_lat'] as num?)?.toDouble(),
+            lng: (m['incident_lng'] as num?)?.toDouble(),
+            districtId: m['district_id']?.toString(),
+            rejectionReason: m['rejection_reason']?.toString(),
+          ),
+        );
+      }
+    } catch (_) {}
+
+    final existingIds = result.map((e) => e.id).toSet();
     final all = await _db.getReports();
-    return all
-        .where((r) => r.reporterName.toLowerCase() == displayName.toLowerCase())
-        .map((r) => ForumPost.fromPublicReport(PublicReportItem.fromLegacy(r)))
-        .toList();
+    for (final r in all) {
+      if (r.reporterName.toLowerCase() == displayName.toLowerCase() &&
+          !existingIds.contains(r.id)) {
+        result.add(ForumPost.fromPublicReport(PublicReportItem.fromLegacy(r)));
+      }
+    }
+    return result;
   }
 
   @override
@@ -269,51 +382,45 @@ class SupabaseForumRepository implements ForumRepository {
           '${session.userId}/${draft.idempotencyKey}.$ext';
 
       onProgress(0.45);
-      String uploadedKeyOrUrl = objectPath;
-      try {
-        // Utamakan bucket privat jika sudah dimigrasikan, fallback ke bucket existing jika belum.
-        await _client.storage
-            .from('report_media_private')
-            .upload(objectPath, file);
-      } catch (_) {
-        await _client.storage.from('laporan_media').upload(objectPath, file);
-        uploadedKeyOrUrl =
-            _client.storage.from('laporan_media').getPublicUrl(objectPath);
-      }
+      await _client.storage
+          .from('report_media_private')
+          .upload(objectPath, file);
 
-      onProgress(0.8);
+      onProgress(0.75);
       final reportId = draft.idempotencyKey;
       final locationWithCoords =
-          '${draft.locationLabel} (Lat: ${draft.incidentLat.toStringAsFixed(6)}, Lng: ${draft.incidentLng.toStringAsFixed(6)})';
+          '${draft.locationLabel.trim()} (Lat: ${draft.incidentLat.toStringAsFixed(6)}, Lng: ${draft.incidentLng.toStringAsFixed(6)})';
 
-      // Simpan metadata capture privat (jika tabel 2.0 sudah dimigrasikan).
-      try {
-        await _client.from('report_capture_metadata').upsert({
-          'report_id': reportId,
-          'idempotency_key': draft.idempotencyKey,
-          'category': draft.category.dbValue,
-          'capture_lat': draft.captureLat,
-          'capture_lng': draft.captureLng,
-          'capture_accuracy_m': draft.captureAccuracyMeters,
-          'captured_at': draft.capturedAt.toUtc().toIso8601String(),
-          'incident_lat': draft.incidentLat,
-          'incident_lng': draft.incidentLng,
-          'is_pin_adjusted': draft.isPinAdjusted,
-          'publication_state': 'pending_validation',
-          'publication_source': 'none',
-          'official_verification': 'unverified',
-          'media_object_key': uploadedKeyOrUrl,
-          'author_id': session.userId,
-        });
-      } catch (_) {
-        // Tabel capture metadata belum dimigrasikan; tetap catat ke tabel laporan jika diizinkan.
-      }
+      await _client.from('report_capture_metadata').insert({
+        'report_id': reportId,
+        'idempotency_key': draft.idempotencyKey,
+        'category': draft.category.dbValue,
+        'description': draft.description.trim(),
+        'location_label': draft.locationLabel.trim(),
+        'capture_lat': draft.captureLat,
+        'capture_lng': draft.captureLng,
+        'capture_accuracy_m': draft.captureAccuracyMeters,
+        'captured_at': draft.capturedAt.toUtc().toIso8601String(),
+        'incident_lat': draft.incidentLat,
+        'incident_lng': draft.incidentLng,
+        'is_pin_adjusted': draft.isPinAdjusted,
+        'media_object_key': objectPath,
+        'is_video': draft.isVideo,
+        'author_id': session.userId,
+      });
 
-      // Catatan penting Fase 4: karena AI engine baru dibangun pada Fase 5
-      // (AppConfig.aiModerationEnabled == false), laporan baru TIDAK otomatis dipublikasikan
-      // ke feed publik maupun peta — statusnya adalah `pendingValidation` ("Menunggu Validasi").
+      onProgress(0.9);
+      final finalizedState = await _client.rpc(
+        'finalize_report_upload',
+        params: {
+          'p_report_id': reportId,
+          'p_media_object_key': objectPath,
+        },
+      );
+
       onProgress(1.0);
       _submittedIdempotencyKeys.add(draft.idempotencyKey);
+      final resolvedUrl = await _resolveMediaUrl(objectPath);
 
       final created = ForumPost(
         id: reportId,
@@ -325,12 +432,14 @@ class SupabaseForumRepository implements ForumRepository {
         location: locationWithCoords,
         createdAt: draft.capturedAt,
         category: draft.category,
-        publicationState: AppConfig.aiModerationEnabled
-            ? PublicationState.reviewingAi
-            : PublicationState.pendingValidation,
+        publicationState: finalizedState?.toString() == 'published'
+            ? PublicationState.published
+            : (AppConfig.aiModerationEnabled
+                ? PublicationState.reviewingAi
+                : PublicationState.pendingValidation),
         publicationSource: PublicationSource.none,
         officialVerification: OfficialVerification.unverified,
-        mediaUrl: uploadedKeyOrUrl,
+        mediaUrl: resolvedUrl ?? objectPath,
         isVideo: draft.isVideo,
         lat: draft.incidentLat,
         lng: draft.incidentLng,

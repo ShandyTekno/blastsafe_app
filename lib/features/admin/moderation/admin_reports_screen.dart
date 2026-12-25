@@ -32,10 +32,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctrl = context.read<AdminModerationController>();
-      if (ctrl.allItems.isEmpty && !ctrl.isLoading) {
-        ctrl.loadAll();
-      }
+      context.read<AdminModerationController>().loadAll();
     });
   }
 

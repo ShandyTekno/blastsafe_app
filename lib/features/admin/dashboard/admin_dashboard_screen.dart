@@ -40,9 +40,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final mod = context.read<AdminModerationController>();
     final mgmt = context.read<AdminManagementController>();
     await Future.wait([
-      if (pub.districts.isEmpty) pub.refreshAll(),
-      if (mod.allItems.isEmpty) mod.loadAll(),
-      if (mgmt.users.isEmpty && mgmt.auditLogs.isEmpty) mgmt.loadAll(),
+      pub.refreshAll(),
+      mod.loadAll(),
+      mgmt.loadAll(),
     ]);
   }
 
@@ -144,6 +144,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ],
               ),
               const SizedBox(height: 18),
+
+              if (mgmt.errorMessage != null || mod.errorMessage != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: AppColors.bahayaSoft,
+                    borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
+                  ),
+                  child: Text(
+                    mgmt.errorMessage ?? mod.errorMessage ?? 'Gagal memuat data admin.',
+                    style: AppTypography.bodyS.copyWith(color: AppColors.bahayaText),
+                  ),
+                ),
+              ],
 
               // Grid Metrik Utama (Kanonik)
               GridView.count(

@@ -192,27 +192,25 @@ class SupabaseAdminManagementRepository implements AdminManagementRepository {
 
   @override
   Future<List<ManagedUserItem>> fetchUsers() async {
-    try {
-      final res = await _client
-          .from('profiles')
-          .select('id, display_name, username, account_status, created_at')
-          .order('created_at', ascending: false);
-      return (res as List).map((raw) {
-        final m = Map<String, dynamic>.from(raw as Map);
-        return ManagedUserItem(
-          userId: m['id'].toString(),
-          displayName: m['display_name']?.toString() ?? 'Warga',
-          username: m['username']?.toString() ?? 'warga',
-          accountStatus: m['account_status']?.toString() == 'blocked'
-              ? AccountStatus.blocked
-              : AccountStatus.active,
-          createdAt:
-              DateTime.tryParse(m['created_at'].toString()) ?? DateTime.now(),
-        );
-      }).toList();
-    } catch (_) {
-      return [];
-    }
+    final res = await _client.rpc('admin_list_users');
+    return (res as List).map((raw) {
+      final m = Map<String, dynamic>.from(raw as Map);
+      return ManagedUserItem(
+        userId: m['user_id'].toString(),
+        displayName: m['display_name']?.toString() ?? 'Warga',
+        username: m['username']?.toString() ?? 'warga',
+        email: m['email']?.toString(),
+        emailVerified: m['email_verified'] == true,
+        accountStatus: m['account_status']?.toString() == 'blocked'
+            ? AccountStatus.blocked
+            : AccountStatus.active,
+        role: m['role']?.toString() == 'admin'
+            ? AccessRole.admin
+            : AccessRole.citizen,
+        createdAt:
+            DateTime.tryParse(m['created_at'].toString()) ?? DateTime.now(),
+      );
+    }).toList();
   }
 
   @override

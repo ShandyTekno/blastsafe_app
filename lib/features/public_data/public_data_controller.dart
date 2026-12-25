@@ -221,7 +221,16 @@ class PublicDataController extends ChangeNotifier {
   }
 
   Future<void> fetchWeatherForSelectedDistrict() async {
-    final adm4 = selectedDistrict.bmkgAdm4Code ?? '18.71.05.1001';
+    final adm4 = selectedDistrict.bmkgAdm4Code;
+    if (adm4 == null || adm4.trim().isEmpty) {
+      _weather = null;
+      _weatherFromCache = false;
+      _weatherUnavailable = true;
+      _weatherError =
+          'Kode wilayah ADM4 BMKG untuk ${selectedDistrict.name} belum tersedia.';
+      notifyListeners();
+      return;
+    }
     final res = await _repo.fetchWeatherForAdm4(adm4);
     _weather = res.weather;
     _weatherFromCache = res.isFromCache;
