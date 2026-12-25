@@ -84,7 +84,7 @@ BEGIN
 
   IF to_regclass('public.laporan') IS NOT NULL THEN
     RETURN EXISTS (
-      SELECT 1 FROM public.laporan l WHERE l.id = p_report_id
+      SELECT 1 FROM public.laporan l WHERE l.id::text = p_report_id
     );
   END IF;
 

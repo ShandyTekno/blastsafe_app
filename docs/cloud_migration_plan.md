@@ -1,54 +1,126 @@
-# Rencana Migrasi Supabase Cloud (`blastsafe-app`) — Siap Persetujuan
+# Persiapan Final & Rencana Migrasi Supabase Cloud (`blastsafe-app`)
 
-**Status:** **BELUM DITERAPKAN** ke Supabase Cloud `blastsafe-app`. Seluruh skrip bersifat **additive & non-destruktif**.
-
----
-
-## 1. Hasil Audit Skema & Koneksi Cloud `blastsafe-app`
-- **Project URL:** `https://coniuymxbmntkzwxdfez.supabase.co` (**Tervalidasi**)
-- **Anon Key (`AppConfig`):** **Tervalidasi** (berhasil membaca data publik read-only dari `app_status`, `shelter`, `laporan`, dan `notifikasi`).
-- **Struktur & Jumlah Data Existing (Read-Only):**
-  - `auth.users`: `0` baris
-  - `public.app_status`: `[id, status, message, updated_at]`
-  - `public.shelter`: `[id, name, address, distance, capacity, currentOccupancy, phone, lat, lng, type, image_url]` (**3 baris**)
-  - `public.laporan`: `[id, description, location, time, reporterName, isVerified, imagePath]` (**3 baris**)
-  - `public.notifikasi`: `[id, title, message, time, priority, isRead]` (**5 baris**)
-- **Kompatibilitas:** Seluruh nama kolom legacy (`"currentOccupancy"`, `capacity`, `id`, `time`, `isVerified`, `isRead`) cocok 100% dengan migrasi `001`–`006`.
+**Status:** **BELUM DITERAPKAN** ke Supabase Cloud `blastsafe-app` (`https://coniuymxbmntkzwxdfez.supabase.co`).
+**Plan Project:** Supabase Free Plan (`No backups` otomatis di dashboard — **backup manual wajib dilakukan sebelum migrasi**).
+**Prinsip Wajib:** Non-destruktif, tanpa reset database, tanpa data dummy lokal (`000_legacy_v1_schema.sql` dan `007_local_dummy_seed.sql` **DILARANG** dijalankan ke Cloud), dan tanpa menonaktifkan proteksi RLS saat rollback.
 
 ---
 
-## 2. Prosedur Backup Wajib Sebelum Migrasi Cloud
-1. **Backup Database:**
-   - Buka **Supabase Dashboard → `blastsafe-app` → Database → Backups** dan pastikan snapshot terbaru tersedia (atau buat `pg_dump` melalui connection string pooler/direct di mesin lokal).
-   - Sebagai cadangan tambahan yang cepat untuk 3 tabel legacy kecil (`3 + 3 + 5` baris), ekspor CSV dari Table Editor untuk `app_status`, `shelter`, `laporan`, dan `notifikasi`.
-2. **Backup Storage:**
-   - Buka **Storage** di dashboard `blastsafe-app` dan unduh file media existing pada bucket publik (`shelter_images` / `laporan_media`) ke folder backup lokal (di luar Git).
+## 1. Status Audit Awal & Audit Skema Mendalam (`01_cloud_schema_details_audit.sql`)
+
+Hasil audit awal yang sudah teramati:
+- `auth.users`: `0` baris
+- `public.app_status`: `[id, status, message, updated_at]`
+- `public.shelter`: `[id, name, address, distance, capacity, currentOccupancy, phone, lat, lng, type, image_url]` (`3` baris)
+- `public.laporan`: `[id, description, location, time, reporterName, isVerified, imagePath]` (`3` baris)
+- `public.notifikasi`: `[id, title, message, time, priority, isRead]` (`5` baris)
+
+Karena kesamaan nama kolom saja **belum cukup** untuk menjamin kompatibilitas migrasi, jalankan skrip read-only tunggal berikut di **Supabase Dashboard → SQL Editor** (menghasilkan **1 baris lengkap** berisi seluruh metadata dalam format JSONB):
+- File: [01_cloud_schema_details_audit.sql](file:///d:/EL/04.%20Semester%204/Pemrograman%20Mobile%201/blastsafe_vpro/supabase/cloud/01_cloud_schema_details_audit.sql)
+
+Skrip tersebut memeriksa tanpa mengubah data:
+1. Daftar tabel `public` beserta status `rls_enabled` dan `rls_forced`.
+2. Tipe data & `udt_name` eksak seluruh kolom (`information_schema.columns`).
+3. Primary Key, Foreign Key, Unique, dan Check Constraint (`pg_constraint`).
+4. Trigger existing pada `public.*` dan `auth.users` (`pg_trigger`).
+5. Function / RPC `public.*` beserta `security_definer` (`pg_proc`).
+6. Seluruh RLS policy pada schema `public` dan `storage` (`pg_policies`).
+7. Daftar `storage.buckets` dan `storage.objects` (nama file & ukuran).
+8. Keberadaan tabel legacy `public.admins`, `profiles`, `user_roles`, dan `kecamatan`.
 
 ---
 
-## 3. Urutan Eksekusi File SQL Final di SQL Editor `blastsafe-app`
-**LARANGAN:** Jangan menjalankan `000_legacy_v1_schema.sql` atau `007_local_dummy_seed.sql` ke Cloud.
+## 2. Prosedur Backup Manual Database Cloud (Lokal di Luar Git)
 
-Jalankan satu per satu secara berurutan:
-1. `supabase/migrations/20261225_001_blastsafe_2_0_foundation.sql`
-2. `supabase/migrations/20261225_002_auth_profile_rls.sql`
-3. `supabase/migrations/20261225_003_forum_reports_rls.sql`
-4. `supabase/migrations/20261225_004_ai_moderation_audit.sql`
-5. `supabase/migrations/20261225_005_admin_management_rls.sql`
-6. `supabase/migrations/20261225_006_notifications_fcm_broadcast.sql`
+> **Catatan Keamanan:** Jangan pernah memasukkan password database, access token Supabase, atau file hasil backup ke dalam repository Git. Simpan seluruh backup di folder lokal terpisah, misalnya `D:\Backups\blastsafe-app\20261225\`.
 
-Setelah itu, daftarkan akun Admin Cloud melalui alur Sign Up aplikasi (verifikasi email aktif), lalu promosikan role secara eksplisit oleh pemilik di SQL Editor:
-```sql
-UPDATE public.user_roles SET role = 'admin', granted_at = NOW()
-WHERE user_id = '<UUID_ADMIN_CLOUD_TERVERIFIKASI>';
+Pemeriksaan `npx supabase projects list` menunjukkan CLI belum memiliki sesi login lokal (`AccessTokenRequiredError`). Jalankan perintah berikut **secara langsung di terminal lokal Anda** (CLI akan meminta login browser & password database secara interaktif dan aman):
+
+```powershell
+# 1. Buat folder backup di luar repository Git
+$backupDir = "D:\Backups\blastsafe-app\$(Get-Date -Format 'yyyyMMdd_HHmm')"
+New-Item -ItemType Directory -Force -Path "$backupDir\storage" | Out-Null
+
+# 2. Login Supabase CLI & tautkan project Cloud blastsafe-app
+npx supabase login
+npx supabase link --project-ref coniuymxbmntkzwxdfez
+
+# 3. Backup Roles / Privileges, Schema, dan Data secara terpisah
+npx supabase db dump --linked --role-only -f "$backupDir\01_roles.sql"
+npx supabase db dump --linked -f "$backupDir\02_schema.sql"
+npx supabase db dump --linked --data-only -f "$backupDir\03_data.sql"
 ```
 
+### Verifikasi Backup Database
+Pastikan seluruh file backup terbaca, tidak kosong, dan memuat tabel legacy existing:
+```powershell
+Get-ChildItem $backupDir | Select-Object Name, Length
+Select-String -Path "$backupDir\02_schema.sql" -Pattern "CREATE TABLE.*(shelter|laporan|notifikasi|app_status|admins)"
+Select-String -Path "$backupDir\03_data.sql" -Pattern "COPY public\.(shelter|laporan|notifikasi|app_status)"
+```
+*(Opsional sangat dianjurkan)*: Uji keterbacaan restore ke container PostgreSQL terisolasi (bukan ke Cloud) sebelum menjalankan migrasi ke `blastsafe-app`.
+
 ---
 
-## 4. Risiko & Prosedur Rollback
-- **Risiko Utama:**
-  - Setelah `001`, `003`, dan `005` aktif, RLS diaktifkan pada `shelter`, `laporan`, dan `app_status`. Aplikasi v1 yang mencoba menulis langsung ke tabel tersebut tanpa autentikasi BlastSafe 2.0 akan ditolak oleh RLS (sesuai peningkatan keamanan 2.0).
-  - Constraint `chk_shelter_capacity_valid` pada `shelter` dibuat dengan `NOT VALID` sehingga tidak gagal jika ada baris legacy yang belum lengkap.
-- **Prosedur Rollback:**
-  1. Jika terjadi error di tengah eksekusi, hentikan urutan dan pulihkan dari backup/snapshot Supabase Dashboard (`Database → Backups → Restore`).
-  2. Rollback non-destruktif tanpa menghapus data legacy: nonaktifkan RLS/policy baru pada `shelter`, `laporan`, dan `app_status`, atau drop tabel/schema baru (`private`, `report_capture_metadata`, `district_statuses`, dll.) sementara 4 tabel legacy tetap utuh.
+## 3. Prosedur Backup File Storage Existing (Lokal di Luar Git)
+
+Setelah menjalankan `01_cloud_schema_details_audit.sql`, periksa kolom `storage_buckets` dan `storage_objects`.
+1. Untuk **bucket publik** (misalnya `shelter_images` atau bucket gambar legacy), unduh setiap objek dari daftar `storage_objects` ke `$backupDir\storage\<bucket_id>\<name>`:
+   ```powershell
+   # Contoh mengunduh file dari bucket publik ke folder backup lokal di luar Git
+   $baseUrl = "https://coniuymxbmntkzwxdfez.supabase.co/storage/v1/object/public"
+   # Ulangi untuk setiap bucket_id dan object name yang tercatat pada hasil audit Storage:
+   # New-Item -ItemType Directory -Force -Path "$backupDir\storage\<bucket_id>" | Out-Null
+   # Invoke-WebRequest -Uri "$baseUrl/<bucket_id>/<object_name>" -OutFile "$backupDir\storage\<bucket_id>\<object_name>"
+   ```
+2. Untuk **bucket privat** (jika ada), unduh langsung melalui **Supabase Dashboard → Storage** atau menggunakan signed URL dari sesi admin yang terotorisasi, lalu simpan ke `$backupDir\storage\<bucket_id>\`.
+3. **Verifikasi Backup Storage:** Cocokkan jumlah file dan ukuran byte (`Length`) di `$backupDir\storage\` dengan hasil `storage_objects` dari audit SQL.
+
+---
+
+## 4. Mekanisme Aman Pembuatan Admin Pertama & Penanganan `admins` Legacy
+
+- Jika hasil `01_cloud_schema_details_audit.sql` menunjukkan tabel `public.admins` ada di skema legacy, tabel tersebut **tidak dihapus** dan tidak diberi izin tulis oleh client; hak akses admin BlastSafe 2.0 tetap berpusat pada `auth.users` + `public.user_roles` (`role = 'admin'`, `is_active = TRUE`).
+- **Langkah pembuatan Admin pertama yang aman:**
+  1. Daftarkan akun admin resmi pemilik melalui **Supabase Dashboard → Authentication → Users → Add User** (atau Sign Up di aplikasi menggunakan email valid + konfirmasi email).
+  2. Salin `UUID` user terverifikasi dari `auth.users`.
+  3. Jalankan promosi role secara eksplisit di SQL Editor:
+     ```sql
+     INSERT INTO public.user_roles (user_id, role, granted_at)
+     VALUES ('<UUID_ADMIN_CLOUD_TERVERIFIKASI>', 'admin', NOW())
+     ON CONFLICT (user_id) DO UPDATE
+     SET role = 'admin',
+         granted_at = NOW();
+     ```
+  4. Pengguna biasa **tidak pernah** dapat mendaftarkan atau mempromosikan diri menjadi admin melalui API/RPC karena `user_roles` dilindungi RLS dan trigger guard.
+
+---
+
+## 5. Urutan File SQL Final (`001`–`006`)
+
+Jalankan **hanya setelah** backup database + backup Storage terverifikasi dan hasil `01_cloud_schema_details_audit.sql` selesai ditinjau:
+
+1. [20261225_001_blastsafe_2_0_foundation.sql](file:///d:/EL/04.%20Semester%204/Pemrograman%20Mobile%201/blastsafe_vpro/supabase/migrations/20261225_001_blastsafe_2_0_foundation.sql) — Schema `private`, master 20 kecamatan (`districts`), `district_statuses`, `district_status_history`, `cctv_cameras`, ekstensi kolom non-destruktif pada `shelter` & `laporan`, serta tabel `report_likes`, `report_comments`, `report_bookmarks`, `abuse_reports`.
+2. [20261225_002_auth_profile_rls.sql](file:///d:/EL/04.%20Semester%204/Pemrograman%20Mobile%201/blastsafe_vpro/supabase/migrations/20261225_002_auth_profile_rls.sql) — `profiles`, `user_roles`, fungsi fail-closed `is_active_admin()` & `is_verified_active_citizen()`, guard profil, trigger `auth.users`, dan kebijakan RLS profil/peran.
+3. [20261225_003_forum_reports_rls.sql](file:///d:/EL/04.%20Semester%204/Pemrograman%20Mobile%201/blastsafe_vpro/supabase/migrations/20261225_003_forum_reports_rls.sql) — `report_capture_metadata`, `is_public_report()` (sudah mendukung casting aman `l.id::text = p_report_id` untuk kompatibilitas tipe ID legacy), proyeksi publik `get_public_reports()`, `get_report_interaction_counts()`, `get_public_comments()`, RPC upload/finalisasi, dan Storage policy privat/terpublikasi.
+4. [20261225_004_ai_moderation_audit.sql](file:///d:/EL/04.%20Semester%204/Pemrograman%20Mobile%201/blastsafe_vpro/supabase/migrations/20261225_004_ai_moderation_audit.sql) — `ai_assessments`, `moderation_actions`, `ai_apply_assessment()`, `admin_moderate_report()`, `admin_moderate_comment()`, `admin_get_moderation_queue()`, dan `admin_get_moderation_history()`.
+5. [20261225_005_admin_management_rls.sql](file:///d:/EL/04.%20Semester%204/Pemrograman%20Mobile%201/blastsafe_vpro/supabase/migrations/20261225_005_admin_management_rls.sql) — `admin_audit_logs` (append-only), `admin_set_district_status()`, `admin_set_user_block_status()`, `admin_list_users()`, guard kapasitas/okupansi/hapus `shelter`, dan penguncian tulis tabel legacy `app_status` & `shelter` hanya untuk admin aktif.
+6. [20261225_006_notifications_fcm_broadcast.sql](file:///d:/EL/04.%20Semester%204/Pemrograman%20Mobile%201/blastsafe_vpro/supabase/migrations/20261225_006_notifications_fcm_broadcast.sql) — `notifications`, `user_notification_states`, `notification_preferences`, `user_fcm_tokens`, `notification_dispatch_logs`, `admin_send_broadcast()`, dan trigger notifikasi kejadian hanya untuk laporan `published`.
+
+---
+
+## 6. Risiko & Prosedur Rollback Aman (Tetap Menjaga Proteksi RLS)
+
+### Risiko Utama
+- **Penguncian tulis aplikasi v1:** Setelah `001`, `003`, dan `005` diterapkan, RLS diaktifkan pada `shelter`, `laporan`, dan `app_status` sehingga penulisan anonim v1 ditolak.
+- **Kompatibilitas tipe kolom legacy:** Jika `01_cloud_schema_details_audit.sql` menemukan `shelter.id`, `laporan.id`, atau `notifikasi.id` bertipe `UUID`/`BIGINT` atau memiliki trigger/policy lama yang bentrok, penyesuaian harus dilakukan sebelum eksekusi.
+
+### Prosedur Rollback (Tanpa Menonaktifkan RLS Secara Sembarangan)
+**LARANGAN ROLLBACK:** Jangan pernah menjalankan `ALTER TABLE ... DISABLE ROW LEVEL SECURITY` pada tabel yang memuat data pengguna, moderasi, audit, atau notifikasi sebagai jalan pintas rollback.
+
+1. **Rollback Penuh dari Backup CLI (Paling Aman):**
+   - Jika terjadi kegagalan di tengah migrasi atau konflik skema tak terduga, pulihkan dari file `01_roles.sql`, `02_schema.sql`, dan `03_data.sql` yang sudah dibackup ke `$backupDir` (memulihkan struktur, policy RLS asal, serta seluruh baris data legacy secara konsisten).
+2. **Rollback Terarah Non-Destruktif (Jika 4 tabel legacy tidak berubah datanya):**
+   - Pertahankan RLS tetap aktif (`ENABLE ROW LEVEL SECURITY`) pada semua tabel yang dipertahankan.
+   - Kembalikan policy lama tabel legacy (`app_status`, `shelter`, `laporan`, `notifikasi`) persis sesuai definisi pada `02_schema.sql` hasil dump sebelum migrasi.
+   - Hapus hanya objek baru BlastSafe 2.0 dalam urutan terbalik (`006` → `005` → `004` → `003` → `002` → `001`): fungsi RPC/trigger baru, tabel baru (`notification_*`, `admin_audit_logs`, `moderation_actions`, `ai_assessments`, `report_capture_metadata`, `report_likes/comments/bookmarks`, `abuse_reports`, `cctv_cameras`, `district_statuses/history`, `districts`, `user_roles`, `profiles`), serta schema `private`, tanpa menyentuh baris data legacy pada `app_status`, `shelter`, `laporan`, dan `notifikasi`.
