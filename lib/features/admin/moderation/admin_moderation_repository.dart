@@ -61,75 +61,70 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
   @override
   Future<List<ModerationQueueItem>> fetchModerationQueue() async {
     final items = <ModerationQueueItem>[];
-    try {
-      final rows = await _client
-          .from('report_capture_metadata')
-          .select()
-          .order('created_at', ascending: false);
+    final rows = await _client.rpc('admin_get_moderation_queue');
 
-      for (final raw in (rows as List)) {
-        final m = Map<String, dynamic>.from(raw as Map);
-        final state = switch (m['publication_state']?.toString()) {
-          'draft' => PublicationState.draft,
-          'uploading' => PublicationState.uploading,
-          'reviewing_ai' => PublicationState.reviewingAi,
-          'pending_validation' => PublicationState.pendingValidation,
-          'pending_admin' => PublicationState.pendingAdmin,
-          'published' => PublicationState.published,
-          'rejected' => PublicationState.rejected,
-          'removed' => PublicationState.removed,
-          _ => PublicationState.pendingValidation,
-        };
-        if (state == PublicationState.uploading ||
-            state == PublicationState.draft) {
-          continue;
-        }
-        String? mediaUrl = m['media_object_key']?.toString();
-        if (mediaUrl != null && !mediaUrl.startsWith('http')) {
-          try {
-            mediaUrl = await _client.storage
-                .from('report_media_private')
-                .createSignedUrl(mediaUrl, 3600);
-          } catch (_) {}
-        }
-        final post = ForumPost(
-          id: m['report_id'].toString(),
-          authorId: m['author_id']?.toString(),
-          authorName: 'Warga',
-          authorUsername: 'warga',
-          authorEmailVerified: true,
-          description: m['description']?.toString() ?? '',
-          location: m['location_label']?.toString() ?? 'Bandar Lampung',
-          createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ??
-              DateTime.now(),
-          category: ReportCategory.fromString(m['category']?.toString()),
-          publicationState: state,
-          publicationSource: switch (m['publication_source']?.toString()) {
-            'ai' => PublicationSource.ai,
-            'admin' => PublicationSource.admin,
-            _ => PublicationSource.none,
-          },
-          officialVerification:
-              m['official_verification']?.toString() == 'verified'
-                  ? OfficialVerification.verified
-                  : OfficialVerification.unverified,
-          mediaUrl: mediaUrl,
-          isVideo: m['is_video'] == true,
-          lat: (m['incident_lat'] as num?)?.toDouble(),
-          lng: (m['incident_lng'] as num?)?.toDouble(),
-          districtId: m['district_id']?.toString(),
-          rejectionReason: m['rejection_reason']?.toString(),
-        );
-        items.add(
-          ModerationQueueItem(
-            post: post,
-            captureLat: (m['capture_lat'] as num?)?.toDouble(),
-            captureLng: (m['capture_lng'] as num?)?.toDouble(),
-            captureAccuracyMeters: (m['capture_accuracy_m'] as num?)?.toDouble(),
-          ),
-        );
+    for (final raw in (rows as List)) {
+      final m = Map<String, dynamic>.from(raw as Map);
+      final state = switch (m['publication_state']?.toString()) {
+        'draft' => PublicationState.draft,
+        'uploading' => PublicationState.uploading,
+        'reviewing_ai' => PublicationState.reviewingAi,
+        'pending_validation' => PublicationState.pendingValidation,
+        'pending_admin' => PublicationState.pendingAdmin,
+        'published' => PublicationState.published,
+        'rejected' => PublicationState.rejected,
+        'removed' => PublicationState.removed,
+        _ => PublicationState.pendingValidation,
+      };
+      if (state == PublicationState.uploading ||
+          state == PublicationState.draft) {
+        continue;
       }
-    } catch (_) {}
+      String? mediaUrl = m['media_object_key']?.toString();
+      if (mediaUrl != null && !mediaUrl.startsWith('http')) {
+        try {
+          mediaUrl = await _client.storage
+              .from('report_media_private')
+              .createSignedUrl(mediaUrl, 3600);
+        } catch (_) {}
+      }
+      final post = ForumPost(
+        id: m['report_id'].toString(),
+        authorId: m['author_id']?.toString(),
+        authorName: m['author_name']?.toString() ?? 'Warga',
+        authorUsername: m['author_username']?.toString() ?? 'warga',
+        authorEmailVerified: m['author_email_verified'] == true,
+        description: m['description']?.toString() ?? '',
+        location: m['location_label']?.toString() ?? 'Bandar Lampung',
+        createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ??
+            DateTime.now(),
+        category: ReportCategory.fromString(m['category']?.toString()),
+        publicationState: state,
+        publicationSource: switch (m['publication_source']?.toString()) {
+          'ai' => PublicationSource.ai,
+          'admin' => PublicationSource.admin,
+          _ => PublicationSource.none,
+        },
+        officialVerification:
+            m['official_verification']?.toString() == 'verified'
+                ? OfficialVerification.verified
+                : OfficialVerification.unverified,
+        mediaUrl: mediaUrl,
+        isVideo: m['is_video'] == true,
+        lat: (m['incident_lat'] as num?)?.toDouble(),
+        lng: (m['incident_lng'] as num?)?.toDouble(),
+        districtId: m['district_id']?.toString(),
+        rejectionReason: m['rejection_reason']?.toString(),
+      );
+      items.add(
+        ModerationQueueItem(
+          post: post,
+          captureLat: (m['capture_lat'] as num?)?.toDouble(),
+          captureLng: (m['capture_lng'] as num?)?.toDouble(),
+          captureAccuracyMeters: (m['capture_accuracy_m'] as num?)?.toDouble(),
+        ),
+      );
+    }
 
     final existingIds = items.map((e) => e.post.id).toSet();
     final legacyReports = await _db.getReports();
@@ -178,11 +173,7 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
   @override
   Future<List<ModerationActionRecord>> fetchModerationHistory() async {
     try {
-      final res = await _client
-          .from('moderation_actions')
-          .select()
-          .order('created_at', ascending: false)
-          .limit(50);
+      final res = await _client.rpc('admin_get_moderation_history');
 
       return (res as List).map((raw) {
         final m = Map<String, dynamic>.from(raw as Map);
@@ -282,16 +273,14 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
     required String actorId,
     required String reason,
   }) async {
-    try {
-      await _client.rpc(
-        'admin_moderate_report',
-        params: {
-          'p_report_id': reportId,
-          'p_action': 'publish_manual',
-          'p_reason': reason,
-        },
-      );
-    } catch (_) {}
+    await _client.rpc(
+      'admin_moderate_report',
+      params: {
+        'p_report_id': reportId,
+        'p_action': 'publish_manual',
+        'p_reason': reason,
+      },
+    );
   }
 
   @override
@@ -300,19 +289,15 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
     required String actorId,
     required String evidenceNote,
   }) async {
-    try {
-      await _client.rpc(
-        'admin_moderate_report',
-        params: {
-          'p_report_id': reportId,
-          'p_action': 'official_verify',
-          'p_reason': evidenceNote,
-          'p_evidence_note': evidenceNote,
-        },
-      );
-    } catch (_) {
-      await _db.verifyReport(reportId);
-    }
+    await _client.rpc(
+      'admin_moderate_report',
+      params: {
+        'p_report_id': reportId,
+        'p_action': 'official_verify',
+        'p_reason': evidenceNote,
+        'p_evidence_note': evidenceNote,
+      },
+    );
   }
 
   @override
@@ -321,16 +306,14 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
     required String actorId,
     required String reason,
   }) async {
-    try {
-      await _client.rpc(
-        'admin_moderate_report',
-        params: {
-          'p_report_id': reportId,
-          'p_action': 'reject',
-          'p_reason': reason,
-        },
-      );
-    } catch (_) {}
+    await _client.rpc(
+      'admin_moderate_report',
+      params: {
+        'p_report_id': reportId,
+        'p_action': 'reject',
+        'p_reason': reason,
+      },
+    );
   }
 
   @override
@@ -339,18 +322,14 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
     required String actorId,
     required String reason,
   }) async {
-    try {
-      await _client.rpc(
-        'admin_moderate_report',
-        params: {
-          'p_report_id': reportId,
-          'p_action': 'remove',
-          'p_reason': reason,
-        },
-      );
-    } catch (_) {
-      await _db.deleteReport(reportId);
-    }
+    await _client.rpc(
+      'admin_moderate_report',
+      params: {
+        'p_report_id': reportId,
+        'p_action': 'remove',
+        'p_reason': reason,
+      },
+    );
   }
 
   @override

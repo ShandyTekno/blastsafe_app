@@ -408,8 +408,7 @@ class ModerationHistoryScreen extends StatelessWidget {
                           Text(h.actionLabel, style: AppTypography.titleS),
                           const Spacer(),
                           Text(
-                            DateFormat('dd MMM, HH:mm', 'id_ID')
-                                .format(h.createdAt),
+                            '${DateFormat('dd MMM, HH:mm', 'id_ID').format(h.createdAt.toUtc().add(const Duration(hours: 7)))} WIB',
                             style: AppTypography.bodyS,
                           ),
                         ],

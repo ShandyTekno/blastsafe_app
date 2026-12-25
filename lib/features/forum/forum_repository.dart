@@ -95,8 +95,8 @@ class SupabaseForumRepository implements ForumRepository {
           ForumPost(
             id: m['report_id'].toString(),
             authorId: m['author_id']?.toString(),
-            authorName: 'Warga BlastSafe',
-            authorUsername: 'warga',
+            authorName: m['author_name']?.toString() ?? 'Warga',
+            authorUsername: m['author_username']?.toString() ?? 'warga',
             authorEmailVerified: true,
             description: m['description']?.toString() ?? '',
             location: m['location_label']?.toString() ?? 'Bandar Lampung',
@@ -112,6 +112,8 @@ class SupabaseForumRepository implements ForumRepository {
             lat: (m['incident_lat'] as num?)?.toDouble(),
             lng: (m['incident_lng'] as num?)?.toDouble(),
             districtId: m['district_id']?.toString(),
+            likeCount: (m['like_count'] as num?)?.toInt() ?? 0,
+            commentCount: (m['comment_count'] as num?)?.toInt() ?? 0,
           ),
         );
       }
@@ -120,11 +122,35 @@ class SupabaseForumRepository implements ForumRepository {
     // 2. Gabungkan laporan legacy v1 yang bersifat publik
     final reports = await _db.getReports();
     final existingIds = publicItems.map((e) => e.id).toSet();
+    final legacyIds = <String>[];
     for (final r in reports) {
       final item = PublicReportItem.fromLegacy(r);
       if (item.isPublic && !existingIds.contains(item.id)) {
+        legacyIds.add(item.id);
         publicItems.add(ForumPost.fromPublicReport(item));
       }
+    }
+
+    if (legacyIds.isNotEmpty) {
+      try {
+        final counts = await _client.rpc(
+          'get_report_interaction_counts',
+          params: {'p_report_ids': legacyIds},
+        );
+        final byId = <String, Map<String, dynamic>>{
+          for (final raw in (counts as List))
+            raw['report_id'].toString(): Map<String, dynamic>.from(raw as Map),
+        };
+        for (var i = 0; i < publicItems.length; i++) {
+          final c = byId[publicItems[i].id];
+          if (c != null) {
+            publicItems[i] = publicItems[i].copyWith(
+              likeCount: (c['like_count'] as num?)?.toInt() ?? 0,
+              commentCount: (c['comment_count'] as num?)?.toInt() ?? 0,
+            );
+          }
+        }
+      } catch (_) {}
     }
 
     if (currentUserId == null || publicItems.isEmpty) {
@@ -272,12 +298,10 @@ class SupabaseForumRepository implements ForumRepository {
   @override
   Future<List<ForumComment>> fetchComments(String reportId) async {
     try {
-      final res = await _client
-          .from('report_comments')
-          .select('id, report_id, author_id, parent_id, body, created_at')
-          .eq('report_id', reportId)
-          .eq('status', 'active')
-          .order('created_at', ascending: true);
+      final res = await _client.rpc(
+        'get_public_comments',
+        params: {'p_report_id': reportId},
+      );
 
       return (res as List).map((raw) {
         final m = Map<String, dynamic>.from(raw as Map);
@@ -285,8 +309,8 @@ class SupabaseForumRepository implements ForumRepository {
           id: m['id'].toString(),
           reportId: m['report_id'].toString(),
           authorId: m['author_id'].toString(),
-          authorName: 'Warga BlastSafe',
-          authorUsername: 'warga',
+          authorName: m['author_name']?.toString() ?? 'Warga',
+          authorUsername: m['author_username']?.toString() ?? 'warga',
           parentId: m['parent_id']?.toString(),
           body: m['body'].toString(),
           createdAt:

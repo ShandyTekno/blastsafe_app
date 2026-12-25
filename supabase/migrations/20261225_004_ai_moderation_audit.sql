@@ -323,3 +323,120 @@ $$;
 
 REVOKE ALL ON FUNCTION public.admin_moderate_comment(UUID, TEXT, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_moderate_comment(UUID, TEXT, TEXT) TO authenticated, service_role;
+
+-- 4. RPC Admin: Antrean Moderasi Lengkap dengan Identitas Pelapor Asli
+CREATE OR REPLACE FUNCTION public.admin_get_moderation_queue()
+RETURNS TABLE (
+  report_id TEXT,
+  author_id UUID,
+  author_name TEXT,
+  author_username TEXT,
+  author_email_verified BOOLEAN,
+  category TEXT,
+  description TEXT,
+  location_label TEXT,
+  district_id TEXT,
+  capture_lat DOUBLE PRECISION,
+  capture_lng DOUBLE PRECISION,
+  capture_accuracy_m DOUBLE PRECISION,
+  incident_lat DOUBLE PRECISION,
+  incident_lng DOUBLE PRECISION,
+  is_pin_adjusted BOOLEAN,
+  publication_state TEXT,
+  publication_source TEXT,
+  official_verification TEXT,
+  media_object_key TEXT,
+  is_video BOOLEAN,
+  rejection_reason TEXT,
+  created_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+BEGIN
+  IF NOT public.is_active_admin() THEN
+    RAISE EXCEPTION 'Forbidden: active admin required';
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    r.report_id,
+    r.author_id,
+    COALESCE(p.display_name, 'Warga') AS author_name,
+    COALESCE(p.username, 'warga') AS author_username,
+    COALESCE(u.email_confirmed_at IS NOT NULL, FALSE) AS author_email_verified,
+    r.category,
+    r.description,
+    r.location_label,
+    r.district_id,
+    r.capture_lat,
+    r.capture_lng,
+    r.capture_accuracy_m,
+    r.incident_lat,
+    r.incident_lng,
+    r.is_pin_adjusted,
+    r.publication_state,
+    r.publication_source,
+    r.official_verification,
+    r.media_object_key,
+    r.is_video,
+    r.rejection_reason,
+    r.created_at
+  FROM public.report_capture_metadata r
+  LEFT JOIN public.profiles p ON p.id = r.author_id
+  LEFT JOIN auth.users u ON u.id = r.author_id
+  WHERE r.publication_state NOT IN ('uploading', 'draft')
+  ORDER BY r.created_at DESC;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_get_moderation_queue() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_get_moderation_queue() TO authenticated, service_role;
+
+-- 5. RPC Admin: Riwayat Moderasi dengan Nama Administrator Terbaca Manusia
+CREATE OR REPLACE FUNCTION public.admin_get_moderation_history()
+RETURNS TABLE (
+  id UUID,
+  report_id TEXT,
+  actor_id UUID,
+  actor_name TEXT,
+  action TEXT,
+  reason TEXT,
+  evidence_note TEXT,
+  before_state TEXT,
+  after_state TEXT,
+  created_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_active_admin() THEN
+    RAISE EXCEPTION 'Forbidden: active admin required';
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    m.id,
+    m.report_id,
+    m.actor_id,
+    COALESCE(p.display_name, 'Administrator') AS actor_name,
+    m.action,
+    m.reason,
+    m.evidence_note,
+    m.before_state,
+    m.after_state,
+    m.created_at
+  FROM public.moderation_actions m
+  LEFT JOIN public.profiles p ON p.id = m.actor_id
+  ORDER BY m.created_at DESC
+  LIMIT 100;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_get_moderation_history() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_get_moderation_history() TO authenticated, service_role;

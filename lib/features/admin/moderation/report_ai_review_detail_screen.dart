@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_typography.dart';
+import '../../../core/models/blast_models.dart';
 import '../../../core/widgets/app_buttons.dart';
 import '../../../core/widgets/app_form_field.dart';
 import '../../../core/widgets/app_header.dart';
@@ -37,12 +38,17 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title, style: AppTypography.titleL),
-        content: BlastTextField(
-          label: fieldLabel,
-          hint: 'Tulis catatan atau alasan yang jelas...',
-          controller: ctrl,
-          maxLines: 3,
-          requiredField: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            BlastTextField(
+              label: fieldLabel,
+              hint: 'Tulis catatan atau alasan yang jelas...',
+              controller: ctrl,
+              maxLines: 3,
+              requiredField: true,
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -65,11 +71,21 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
     );
     if (ok != true || !context.mounted) return;
     final done = await onConfirm(ctrl.text.trim());
-    if (done && context.mounted) {
+    if (!context.mounted) return;
+    if (done) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('$title berhasil dicatat.')),
       );
       Navigator.of(context).pop();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.read<AdminModerationController>().errorMessage ??
+                'Tindakan $title gagal dilakukan.',
+          ),
+        ),
+      );
     }
   }
 
@@ -209,7 +225,7 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
-          // ── TINDAKAN PUBLIKASI & VERIFIKASI (TERPISAH) ─────────────────
+          // ── TINDAKAN PUBLIKASI & VERIFIKASI (STATE MACHINE KETAT) ──────
           BlastCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -225,101 +241,147 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                   style: AppTypography.bodyS,
                 ),
                 const SizedBox(height: 14),
-                BlastPrimaryButton(
-                  label: 'Setujui & Publikasikan (Sumber Admin)',
-                  onPressed: () async {
-                    final ok = await showBlastConfirmDialog(
-                      context: context,
-                      title: 'Setujui Publikasi Laporan?',
-                      message:
-                          'Laporan akan tampil ke publik dengan label Dipublikasikan oleh Admin (belum berstatus Terverifikasi Resmi).',
-                      confirmLabel: 'Publikasikan',
-                    );
-                    if (!ok || !context.mounted) return;
-                    await mod.approvePublication(
-                      item: current,
-                      admin: auth.session,
-                      reason: 'Disetujui untuk publikasi oleh admin',
-                    );
-                    if (context.mounted) Navigator.of(context).pop();
-                  },
-                ),
-                const SizedBox(height: 10),
-                BlastSecondaryButton(
-                  label: 'Verifikasi Resmi Admin (Wajib Bukti)',
-                  icon: Icons.verified_outlined,
-                  onPressed: () => _promptReasonAndRun(
-                    context,
-                    title: 'Verifikasi Resmi Laporan',
-                    fieldLabel: 'Bukti / Catatan Verifikasi Lapangan',
-                    confirmLabel: 'Verifikasi Resmi',
-                    onConfirm: (evidence) => mod.officialVerify(
-                      item: current,
-                      admin: auth.session,
-                      evidenceNote: evidence,
+                if (post.publicationState == PublicationState.pendingValidation ||
+                    post.publicationState == PublicationState.pendingAdmin) ...[
+                  BlastPrimaryButton(
+                    label: 'Setujui & Publikasikan (Sumber Admin)',
+                    onPressed: () async {
+                      final ok = await showBlastConfirmDialog(
+                        context: context,
+                        title: 'Setujui Publikasi Laporan?',
+                        message:
+                            'Laporan akan tampil ke publik dengan label Dipublikasikan oleh Admin (belum berstatus Terverifikasi Resmi).',
+                        confirmLabel: 'Publikasikan',
+                      );
+                      if (!ok || !context.mounted) return;
+                      final done = await mod.approvePublication(
+                        item: current,
+                        admin: auth.session,
+                        reason: 'Disetujui untuk publikasi oleh admin',
+                      );
+                      if (!context.mounted) return;
+                      if (done) {
+                        Navigator.of(context).pop();
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              mod.errorMessage ?? 'Gagal menyetujui publikasi.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Verifikasi Resmi Admin hanya tersedia setelah laporan berstatus Dipublikasikan.',
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.onSurfaceSecondary,
                     ),
                   ),
-                ),
+                ] else if (post.publicationState == PublicationState.published &&
+                    post.officialVerification ==
+                        OfficialVerification.unverified) ...[
+                  BlastSecondaryButton(
+                    label: 'Verifikasi Resmi Admin (Wajib Bukti)',
+                    icon: Icons.verified_outlined,
+                    onPressed: () => _promptReasonAndRun(
+                      context,
+                      title: 'Verifikasi Resmi Laporan',
+                      fieldLabel: 'Bukti / Catatan Verifikasi Lapangan',
+                      confirmLabel: 'Verifikasi Resmi',
+                      onConfirm: (evidence) => mod.officialVerify(
+                        item: current,
+                        admin: auth.session,
+                        evidenceNote: evidence,
+                      ),
+                    ),
+                  ),
+                ] else if (post.publicationState == PublicationState.published &&
+                    post.officialVerification ==
+                        OfficialVerification.verified) ...[
+                  const BlastBadge(
+                    label: 'Sudah Terverifikasi Resmi Admin',
+                    backgroundColor: AppColors.amanSoft,
+                    foregroundColor: AppColors.amanText,
+                    icon: Icons.verified_rounded,
+                  ),
+                ] else ...[
+                  Text(
+                    'Laporan berstatus ${post.publicationState.name} dan tidak dapat dipublikasikan ulang.',
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.statusBahaya,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
           const SizedBox(height: 14),
 
           // ── PENOLAKAN & PENGHAPUSAN ────────────────────────────────────
-          BlastCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Penolakan & Penghapusan',
-                  style: AppTypography.titleS.copyWith(
-                    color: AppColors.statusBahaya,
+          if (post.publicationState != PublicationState.removed)
+            BlastCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Penolakan & Penghapusan',
+                    style: AppTypography.titleS.copyWith(
+                      color: AppColors.statusBahaya,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: BlastDestructiveButton(
-                        label: 'Tolak Laporan',
-                        onPressed: () => _promptReasonAndRun(
-                          context,
-                          title: 'Tolak Laporan',
-                          fieldLabel: 'Alasan Penolakan (Privat ke Pelapor)',
-                          confirmLabel: 'Tolak',
-                          isDestructive: true,
-                          onConfirm: (reason) => mod.rejectReport(
-                            item: current,
-                            admin: auth.session,
-                            reason: reason,
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      if (post.publicationState ==
+                              PublicationState.pendingValidation ||
+                          post.publicationState ==
+                              PublicationState.pendingAdmin ||
+                          post.publicationState == PublicationState.published) ...[
+                        Expanded(
+                          child: BlastDestructiveButton(
+                            label: 'Tolak Laporan',
+                            onPressed: () => _promptReasonAndRun(
+                              context,
+                              title: 'Tolak Laporan',
+                              fieldLabel: 'Alasan Penolakan (Privat ke Pelapor)',
+                              confirmLabel: 'Tolak',
+                              isDestructive: true,
+                              onConfirm: (reason) => mod.rejectReport(
+                                item: current,
+                                admin: auth.session,
+                                reason: reason,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: BlastDestructiveButton(
+                          label: 'Hapus Publik',
+                          onPressed: () => _promptReasonAndRun(
+                            context,
+                            title: 'Hapus dari Publik',
+                            fieldLabel: 'Alasan Penghapusan Konten',
+                            confirmLabel: 'Hapus',
+                            isDestructive: true,
+                            onConfirm: (reason) => mod.removeReport(
+                              item: current,
+                              admin: auth.session,
+                              reason: reason,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: BlastDestructiveButton(
-                        label: 'Hapus Publik',
-                        onPressed: () => _promptReasonAndRun(
-                          context,
-                          title: 'Hapus dari Publik',
-                          fieldLabel: 'Alasan Penghapusan Konten',
-                          confirmLabel: 'Hapus',
-                          isDestructive: true,
-                          onConfirm: (reason) => mod.removeReport(
-                            item: current,
-                            admin: auth.session,
-                            reason: reason,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
           const SizedBox(height: 24),
         ],
       ),

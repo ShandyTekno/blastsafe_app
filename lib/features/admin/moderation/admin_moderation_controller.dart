@@ -112,30 +112,43 @@ class AdminModerationController extends ChangeNotifier {
     required UserSession admin,
     required String reason,
   }) async {
-    if (!admin.isAdmin) return false;
     final before = item.post.publicationState;
-    await _repo.approvePublication(
-      reportId: item.post.id,
-      actorId: admin.userId ?? 'admin',
-      reason: reason,
-    );
-    _replaceItem(
-      item.copyWith(
-        post: item.post.copyWith(
-          publicationState: PublicationState.published,
-          publicationSource: PublicationSource.admin,
+    if (!admin.isAdmin ||
+        (before != PublicationState.pendingValidation &&
+            before != PublicationState.pendingAdmin &&
+            before != PublicationState.reviewingAi)) {
+      _errorMessage = 'Hanya laporan menunggu validasi/tinjauan yang dapat dipublikasikan.';
+      notifyListeners();
+      return false;
+    }
+    try {
+      await _repo.approvePublication(
+        reportId: item.post.id,
+        actorId: admin.userId ?? 'admin',
+        reason: reason,
+      );
+      _replaceItem(
+        item.copyWith(
+          post: item.post.copyWith(
+            publicationState: PublicationState.published,
+            publicationSource: PublicationSource.admin,
+          ),
         ),
-      ),
-    );
-    _recordAudit(
-      reportId: item.post.id,
-      actorName: admin.displayName ?? 'Admin',
-      action: 'publish_manual',
-      reason: reason,
-      beforeState: before,
-      afterState: PublicationState.published,
-    );
-    return true;
+      );
+      _recordAudit(
+        reportId: item.post.id,
+        actorName: admin.displayName ?? 'Admin',
+        action: 'publish_manual',
+        reason: reason,
+        beforeState: before,
+        afterState: PublicationState.published,
+      );
+      return true;
+    } catch (e) {
+      _errorMessage = 'Gagal menyetujui publikasi: $e';
+      notifyListeners();
+      return false;
+    }
   }
 
   Future<bool> officialVerify({
@@ -143,31 +156,44 @@ class AdminModerationController extends ChangeNotifier {
     required UserSession admin,
     required String evidenceNote,
   }) async {
-    if (!admin.isAdmin || evidenceNote.trim().isEmpty) return false;
     final before = item.post.publicationState;
-    await _repo.officialVerify(
-      reportId: item.post.id,
-      actorId: admin.userId ?? 'admin',
-      evidenceNote: evidenceNote.trim(),
-    );
-    _replaceItem(
-      item.copyWith(
-        post: item.post.copyWith(
-          publicationState: PublicationState.published,
-          officialVerification: OfficialVerification.verified,
+    if (!admin.isAdmin ||
+        evidenceNote.trim().isEmpty ||
+        before != PublicationState.published) {
+      _errorMessage =
+          'Verifikasi resmi hanya dapat dilakukan pada laporan yang sudah Dipublikasikan.';
+      notifyListeners();
+      return false;
+    }
+    try {
+      await _repo.officialVerify(
+        reportId: item.post.id,
+        actorId: admin.userId ?? 'admin',
+        evidenceNote: evidenceNote.trim(),
+      );
+      _replaceItem(
+        item.copyWith(
+          post: item.post.copyWith(
+            publicationState: PublicationState.published,
+            officialVerification: OfficialVerification.verified,
+          ),
         ),
-      ),
-    );
-    _recordAudit(
-      reportId: item.post.id,
-      actorName: admin.displayName ?? 'Admin',
-      action: 'official_verify',
-      reason: evidenceNote.trim(),
-      evidenceNote: evidenceNote.trim(),
-      beforeState: before,
-      afterState: PublicationState.published,
-    );
-    return true;
+      );
+      _recordAudit(
+        reportId: item.post.id,
+        actorName: admin.displayName ?? 'Admin',
+        action: 'official_verify',
+        reason: evidenceNote.trim(),
+        evidenceNote: evidenceNote.trim(),
+        beforeState: before,
+        afterState: PublicationState.published,
+      );
+      return true;
+    } catch (e) {
+      _errorMessage = 'Gagal verifikasi resmi: $e';
+      notifyListeners();
+      return false;
+    }
   }
 
   Future<bool> rejectReport({
@@ -175,29 +201,39 @@ class AdminModerationController extends ChangeNotifier {
     required UserSession admin,
     required String reason,
   }) async {
-    if (!admin.isAdmin || reason.trim().isEmpty) return false;
     final before = item.post.publicationState;
-    await _repo.rejectReport(
-      reportId: item.post.id,
-      actorId: admin.userId ?? 'admin',
-      reason: reason.trim(),
-    );
-    _replaceItem(
-      item.copyWith(
-        post: item.post.copyWith(
-          publicationState: PublicationState.rejected,
+    if (!admin.isAdmin ||
+        reason.trim().isEmpty ||
+        before == PublicationState.removed) {
+      return false;
+    }
+    try {
+      await _repo.rejectReport(
+        reportId: item.post.id,
+        actorId: admin.userId ?? 'admin',
+        reason: reason.trim(),
+      );
+      _replaceItem(
+        item.copyWith(
+          post: item.post.copyWith(
+            publicationState: PublicationState.rejected,
+          ),
         ),
-      ),
-    );
-    _recordAudit(
-      reportId: item.post.id,
-      actorName: admin.displayName ?? 'Admin',
-      action: 'reject',
-      reason: reason.trim(),
-      beforeState: before,
-      afterState: PublicationState.rejected,
-    );
-    return true;
+      );
+      _recordAudit(
+        reportId: item.post.id,
+        actorName: admin.displayName ?? 'Admin',
+        action: 'reject',
+        reason: reason.trim(),
+        beforeState: before,
+        afterState: PublicationState.rejected,
+      );
+      return true;
+    } catch (e) {
+      _errorMessage = 'Gagal menolak laporan: $e';
+      notifyListeners();
+      return false;
+    }
   }
 
   Future<bool> removeReport({
@@ -207,27 +243,33 @@ class AdminModerationController extends ChangeNotifier {
   }) async {
     if (!admin.isAdmin || reason.trim().isEmpty) return false;
     final before = item.post.publicationState;
-    await _repo.removeReport(
-      reportId: item.post.id,
-      actorId: admin.userId ?? 'admin',
-      reason: reason.trim(),
-    );
-    _replaceItem(
-      item.copyWith(
-        post: item.post.copyWith(
-          publicationState: PublicationState.removed,
+    try {
+      await _repo.removeReport(
+        reportId: item.post.id,
+        actorId: admin.userId ?? 'admin',
+        reason: reason.trim(),
+      );
+      _replaceItem(
+        item.copyWith(
+          post: item.post.copyWith(
+            publicationState: PublicationState.removed,
+          ),
         ),
-      ),
-    );
-    _recordAudit(
-      reportId: item.post.id,
-      actorName: admin.displayName ?? 'Admin',
-      action: 'remove',
-      reason: reason.trim(),
-      beforeState: before,
-      afterState: PublicationState.removed,
-    );
-    return true;
+      );
+      _recordAudit(
+        reportId: item.post.id,
+        actorName: admin.displayName ?? 'Admin',
+        action: 'remove',
+        reason: reason.trim(),
+        beforeState: before,
+        afterState: PublicationState.removed,
+      );
+      return true;
+    } catch (e) {
+      _errorMessage = 'Gagal menghapus laporan: $e';
+      notifyListeners();
+      return false;
+    }
   }
 
   Future<bool> moderateComment({

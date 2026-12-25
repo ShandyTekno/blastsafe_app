@@ -63,20 +63,33 @@ CREATE INDEX IF NOT EXISTS idx_report_capture_author
 
 ALTER TABLE public.report_capture_metadata ENABLE ROW LEVEL SECURITY;
 
--- 2. Fungsi helper publikasi laporan (dibuat SETELAH report_capture_metadata ada)
+-- 2. Fungsi helper publikasi laporan (mendukung laporan 2.0 published DAN laporan legacy)
 CREATE OR REPLACE FUNCTION public.is_public_report(p_report_id TEXT)
 RETURNS BOOLEAN
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public.report_capture_metadata r
-    WHERE r.report_id = p_report_id
-      AND r.publication_state = 'published'
-  );
+DECLARE
+  v_state TEXT;
+BEGIN
+  SELECT r.publication_state INTO v_state
+  FROM public.report_capture_metadata r
+  WHERE r.report_id = p_report_id;
+
+  IF FOUND THEN
+    RETURN v_state = 'published';
+  END IF;
+
+  IF to_regclass('public.laporan') IS NOT NULL THEN
+    RETURN EXISTS (
+      SELECT 1 FROM public.laporan l WHERE l.id = p_report_id
+    );
+  END IF;
+
+  RETURN FALSE;
+END;
 $$;
 
 REVOKE ALL ON FUNCTION public.is_public_report(TEXT) FROM PUBLIC;
@@ -100,11 +113,14 @@ $$;
 REVOKE ALL ON FUNCTION public.is_published_media_object(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.is_published_media_object(TEXT) TO anon, authenticated, service_role;
 
--- 3. Public Report Projection (Hanya mengekspos data kejadian published; ZERO metadata GPS kamera/idempotency)
+-- 3. Public Report Projection (Hanya mengekspos data kejadian published + identitas publik pelapor + counter)
+DROP FUNCTION IF EXISTS public.get_public_reports(INTEGER);
 CREATE OR REPLACE FUNCTION public.get_public_reports(p_limit INTEGER DEFAULT 60)
 RETURNS TABLE (
   report_id TEXT,
   author_id UUID,
+  author_name TEXT,
+  author_username TEXT,
   category TEXT,
   description TEXT,
   location_label TEXT,
@@ -115,6 +131,8 @@ RETURNS TABLE (
   official_verification TEXT,
   media_object_key TEXT,
   is_video BOOLEAN,
+  like_count BIGINT,
+  comment_count BIGINT,
   created_at TIMESTAMPTZ
 )
 LANGUAGE sql
@@ -125,6 +143,8 @@ AS $$
   SELECT
     r.report_id,
     r.author_id,
+    COALESCE(p.display_name, 'Warga') AS author_name,
+    COALESCE(p.username, 'warga') AS author_username,
     r.category,
     r.description,
     r.location_label,
@@ -135,8 +155,11 @@ AS $$
     r.official_verification,
     r.media_object_key,
     r.is_video,
+    (SELECT COUNT(*) FROM public.report_likes rl WHERE rl.report_id = r.report_id) AS like_count,
+    (SELECT COUNT(*) FROM public.report_comments rc WHERE rc.report_id = r.report_id AND rc.status = 'active') AS comment_count,
     r.created_at
   FROM public.report_capture_metadata r
+  LEFT JOIN public.profiles p ON p.id = r.author_id
   WHERE r.publication_state = 'published'
   ORDER BY r.created_at DESC
   LIMIT LEAST(GREATEST(COALESCE(p_limit, 60), 1), 200);
@@ -144,6 +167,65 @@ $$;
 
 REVOKE ALL ON FUNCTION public.get_public_reports(INTEGER) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_public_reports(INTEGER) TO anon, authenticated, service_role;
+
+-- 3b. Counter interaksi untuk laporan (termasuk legacy)
+CREATE OR REPLACE FUNCTION public.get_report_interaction_counts(p_report_ids TEXT[])
+RETURNS TABLE (
+  report_id TEXT,
+  like_count BIGINT,
+  comment_count BIGINT
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    u.rid AS report_id,
+    (SELECT COUNT(*) FROM public.report_likes rl WHERE rl.report_id = u.rid) AS like_count,
+    (SELECT COUNT(*) FROM public.report_comments rc WHERE rc.report_id = u.rid AND rc.status = 'active') AS comment_count
+  FROM unnest(COALESCE(p_report_ids, '{}')) AS u(rid);
+$$;
+
+REVOKE ALL ON FUNCTION public.get_report_interaction_counts(TEXT[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_report_interaction_counts(TEXT[]) TO anon, authenticated, service_role;
+
+-- 3c. Komentar publik dengan nama asli pembuat komentar
+CREATE OR REPLACE FUNCTION public.get_public_comments(p_report_id TEXT)
+RETURNS TABLE (
+  id UUID,
+  report_id TEXT,
+  author_id UUID,
+  author_name TEXT,
+  author_username TEXT,
+  parent_id UUID,
+  body TEXT,
+  created_at TIMESTAMPTZ
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    c.id,
+    c.report_id,
+    c.author_id,
+    COALESCE(p.display_name, 'Warga') AS author_name,
+    COALESCE(p.username, 'warga') AS author_username,
+    c.parent_id,
+    c.body,
+    c.created_at
+  FROM public.report_comments c
+  LEFT JOIN public.profiles p ON p.id = c.author_id
+  WHERE c.report_id = p_report_id
+    AND c.status = 'active'
+    AND public.is_public_report(p_report_id)
+  ORDER BY c.created_at ASC;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_public_comments(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_comments(TEXT) TO anon, authenticated, service_role;
 
 -- 4. Guard Trigger State Laporan (unforgeable private.rpc_context; kebal terhadap set_config GUC)
 CREATE OR REPLACE FUNCTION public.guard_report_state_transitions()
