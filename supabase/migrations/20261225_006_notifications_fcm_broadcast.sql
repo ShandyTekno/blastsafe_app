@@ -1,109 +1,240 @@
--- BlastSafe 2.0 — Fase 7: Notifications, User Preferences, Device Tokens (FCM) & Admin Broadcast
--- Non-destruktif; JANGAN terapkan ke database produksi sebelum ditinjau & disetujui.
+-- =============================================================================
+-- BlastSafe 2.0 — Phase 7 Notifications, Per-User Inbox States, FCM & Broadcast (HARDENED)
+-- Status: BELUM DITERAPKAN ke database produksi.
+-- Review & persetujuan pemilik wajib sebelum dijalankan di Supabase SQL Editor.
+-- =============================================================================
 
+-- 1. Konten Notifikasi Bersama / Personal (Immutable oleh warga biasa)
 CREATE TABLE IF NOT EXISTS public.notifications (
   id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  body TEXT NOT NULL,
+  title TEXT NOT NULL CHECK (LENGTH(TRIM(title)) > 0),
+  body TEXT NOT NULL CHECK (LENGTH(TRIM(body)) > 0),
   category TEXT NOT NULL CHECK (category IN ('peringatan', 'kejadianSekitar', 'aktivitas')),
   priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('normal', 'penting', 'darurat')),
-  is_public_broadcast BOOLEAN NOT NULL DEFAULT false,
+  is_public_broadcast BOOLEAN NOT NULL DEFAULT FALSE,
   recipient_user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  target_all_users BOOLEAN NOT NULL DEFAULT TRUE,
   target_district_ids TEXT[] NOT NULL DEFAULT '{}',
-  deep_link_type TEXT NOT NULL DEFAULT 'announcement',
+  deep_link_type TEXT NOT NULL DEFAULT 'announcement'
+    CHECK (deep_link_type IN ('report', 'comment', 'shelter', 'district', 'announcement')),
   deep_link_target_id TEXT,
   dedupe_key TEXT,
-  is_read BOOLEAN NOT NULL DEFAULT false,
-  is_deleted BOOLEAN NOT NULL DEFAULT false,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_notif_scope CHECK (
+    (is_public_broadcast = TRUE AND recipient_user_id IS NULL)
+    OR (is_public_broadcast = FALSE AND recipient_user_id IS NOT NULL)
+  )
 );
 
+-- Deduplikasi terpisah untuk personal & publik (menangani recipient_user_id IS NULL)
 CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_dedupe_recipient
   ON public.notifications (dedupe_key, recipient_user_id)
-  WHERE dedupe_key IS NOT NULL;
+  WHERE dedupe_key IS NOT NULL AND recipient_user_id IS NOT NULL;
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_dedupe_public
+  ON public.notifications (dedupe_key)
+  WHERE dedupe_key IS NOT NULL AND recipient_user_id IS NULL;
+
+-- 2. Status Inbox Per-Pengguna (Terpisah dari konten notifikasi bersama)
+CREATE TABLE IF NOT EXISTS public.user_notification_states (
+  notification_id TEXT NOT NULL REFERENCES public.notifications(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+  read_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (notification_id, user_id)
+);
+
+-- 3. Preferensi & Token Perangkat FCM
 CREATE TABLE IF NOT EXISTS public.user_notification_preferences (
   user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  official_alerts BOOLEAN NOT NULL DEFAULT true,
-  nearby_incidents BOOLEAN NOT NULL DEFAULT true,
-  social_activity BOOLEAN NOT NULL DEFAULT true,
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  official_alerts BOOLEAN NOT NULL DEFAULT TRUE,
+  nearby_incidents BOOLEAN NOT NULL DEFAULT TRUE,
+  social_activity BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS public.user_device_tokens (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  token TEXT NOT NULL,
-  platform TEXT NOT NULL DEFAULT 'android',
-  is_active BOOLEAN NOT NULL DEFAULT true,
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  token TEXT NOT NULL CHECK (LENGTH(TRIM(token)) > 0),
+  platform TEXT NOT NULL DEFAULT 'android' CHECK (platform IN ('android', 'ios', 'web')),
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   revoked_at TIMESTAMPTZ
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_user_device_tokens_user_token
   ON public.user_device_tokens (user_id, token);
 
+-- 4. Kampanye Broadcast Admin
 CREATE TABLE IF NOT EXISTS public.broadcast_campaigns (
   id TEXT PRIMARY KEY,
   idempotency_key TEXT NOT NULL UNIQUE,
-  title TEXT NOT NULL,
-  message TEXT NOT NULL,
-  category TEXT NOT NULL DEFAULT 'peringatan',
-  priority TEXT NOT NULL DEFAULT 'penting',
-  target_all_users BOOLEAN NOT NULL DEFAULT true,
+  title TEXT NOT NULL CHECK (LENGTH(TRIM(title)) > 0),
+  message TEXT NOT NULL CHECK (LENGTH(TRIM(message)) > 0),
+  category TEXT NOT NULL DEFAULT 'peringatan' CHECK (category IN ('peringatan', 'kejadianSekitar')),
+  priority TEXT NOT NULL DEFAULT 'penting' CHECK (priority IN ('normal', 'penting', 'darurat')),
+  target_all_users BOOLEAN NOT NULL DEFAULT TRUE,
   target_district_ids TEXT[] NOT NULL DEFAULT '{}',
-  created_by UUID REFERENCES auth.users(id),
+  created_by UUID NOT NULL REFERENCES auth.users(id),
   created_by_name TEXT NOT NULL,
   delivery_status TEXT NOT NULL DEFAULT 'inAppOnlyFcmUnconfigured',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_broadcast_target CHECK (
+    target_all_users = TRUE OR cardinality(target_district_ids) > 0
+  )
 );
 
+-- 5. Trigger: Laporan belum published TIDAK boleh memicu notifikasi kejadian publik
+CREATE OR REPLACE FUNCTION public.guard_notification_report_published()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.category = 'kejadianSekitar'
+     AND NEW.deep_link_type = 'report'
+     AND NEW.deep_link_target_id IS NOT NULL THEN
+    IF NOT public.is_public_report(NEW.deep_link_target_id) THEN
+      RAISE EXCEPTION 'Unpublished report % cannot trigger public incident notification', NEW.deep_link_target_id;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_guard_notification_report_published ON public.notifications;
+CREATE TRIGGER trg_guard_notification_report_published
+  BEFORE INSERT ON public.notifications
+  FOR EACH ROW EXECUTE FUNCTION public.guard_notification_report_published();
+
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_notification_states ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_notification_preferences ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_device_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.broadcast_campaigns ENABLE ROW LEVEL SECURITY;
 
--- Publik hanya boleh membaca broadcast publik; user hanya membaca notifikasi miliknya.
+-- 6. RLS Policies
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'notifications' AND policyname = 'notifications_read_public_or_owner') THEN
-    CREATE POLICY "notifications_read_public_or_owner"
-      ON public.notifications FOR SELECT
-      USING (is_public_broadcast = true OR auth.uid() = recipient_user_id OR public.is_active_admin());
-  END IF;
+  -- Warga hanya boleh membaca broadcast publik atau notifikasi miliknya (tanpa hak UPDATE/DELETE konten)
+  DROP POLICY IF EXISTS "notifications_read_public_or_owner" ON public.notifications;
+  CREATE POLICY "notifications_read_public_or_owner"
+    ON public.notifications FOR SELECT
+    USING (
+      is_public_broadcast = TRUE
+      OR auth.uid() = recipient_user_id
+      OR public.is_active_admin()
+    );
 
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'notifications' AND policyname = 'notifications_update_owner') THEN
-    CREATE POLICY "notifications_update_owner"
-      ON public.notifications FOR UPDATE
-      USING (auth.uid() = recipient_user_id)
-      WITH CHECK (auth.uid() = recipient_user_id);
-  END IF;
+  -- Status baca/hapus per-pengguna hanya boleh diubah oleh pemilik inbox tersebut
+  DROP POLICY IF EXISTS "user_notification_states_owner_only" ON public.user_notification_states;
+  CREATE POLICY "user_notification_states_owner_only"
+    ON public.user_notification_states FOR ALL
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
 
-  -- Hanya admin aktif berwenang (via user_roles + is_active_admin()) yang dapat membuat broadcast resmi.
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'broadcast_campaigns' AND policyname = 'broadcast_admin_only') THEN
-    CREATE POLICY "broadcast_admin_only"
-      ON public.broadcast_campaigns FOR ALL
-      USING (public.is_active_admin())
-      WITH CHECK (public.is_active_admin());
-  END IF;
+  -- Hanya admin aktif berwenang (via user_roles + profiles.account_status) yang dapat mengelola broadcast
+  DROP POLICY IF EXISTS "broadcast_admin_only" ON public.broadcast_campaigns;
+  CREATE POLICY "broadcast_admin_only"
+    ON public.broadcast_campaigns FOR ALL
+    USING (public.is_active_admin())
+    WITH CHECK (public.is_active_admin());
 
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'notifications' AND policyname = 'notifications_admin_insert_broadcast') THEN
-    CREATE POLICY "notifications_admin_insert_broadcast"
-      ON public.notifications FOR INSERT
-      WITH CHECK (public.is_active_admin() AND is_public_broadcast = true);
-  END IF;
+  DROP POLICY IF EXISTS "prefs_owner_only" ON public.user_notification_preferences;
+  CREATE POLICY "prefs_owner_only"
+    ON public.user_notification_preferences FOR ALL
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
 
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_notification_preferences' AND policyname = 'prefs_owner_only') THEN
-    CREATE POLICY "prefs_owner_only"
-      ON public.user_notification_preferences FOR ALL
-      USING (auth.uid() = user_id)
-      WITH CHECK (auth.uid() = user_id);
-  END IF;
-
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_device_tokens' AND policyname = 'device_tokens_owner_only') THEN
-    CREATE POLICY "device_tokens_owner_only"
-      ON public.user_device_tokens FOR ALL
-      USING (auth.uid() = user_id)
-      WITH CHECK (auth.uid() = user_id);
-  END IF;
+  DROP POLICY IF EXISTS "device_tokens_owner_only" ON public.user_device_tokens;
+  CREATE POLICY "device_tokens_owner_only"
+    ON public.user_device_tokens FOR ALL
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
 END $$;
+
+-- 7. RPC Atomik & Idempoten untuk Broadcast Resmi Administrator
+CREATE OR REPLACE FUNCTION public.admin_send_broadcast(
+  p_idempotency_key TEXT,
+  p_title TEXT,
+  p_message TEXT,
+  p_category TEXT DEFAULT 'peringatan',
+  p_priority TEXT DEFAULT 'penting',
+  p_target_all_users BOOLEAN DEFAULT TRUE,
+  p_target_district_ids TEXT[] DEFAULT '{}',
+  p_delivery_status TEXT DEFAULT 'inAppOnlyFcmUnconfigured'
+)
+RETURNS TEXT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_existing_id TEXT;
+  v_campaign_id TEXT;
+  v_admin_name TEXT;
+BEGIN
+  IF NOT public.is_active_admin() THEN
+    RAISE EXCEPTION 'Forbidden: active admin required';
+  END IF;
+
+  IF LENGTH(TRIM(COALESCE(p_idempotency_key, ''))) = 0 THEN
+    RAISE EXCEPTION 'idempotency_key is required';
+  END IF;
+
+  IF NOT p_target_all_users AND COALESCE(cardinality(p_target_district_ids), 0) = 0 THEN
+    RAISE EXCEPTION 'Target districts are required when target_all_users is false';
+  END IF;
+
+  SELECT id INTO v_existing_id
+  FROM public.broadcast_campaigns
+  WHERE idempotency_key = p_idempotency_key;
+
+  IF FOUND THEN
+    RETURN v_existing_id;
+  END IF;
+
+  v_campaign_id := 'bc_' || replace(gen_random_uuid()::text, '-', '');
+  SELECT display_name INTO v_admin_name FROM public.profiles WHERE id = auth.uid();
+
+  INSERT INTO public.broadcast_campaigns (
+    id, idempotency_key, title, message, category, priority,
+    target_all_users, target_district_ids, created_by, created_by_name, delivery_status
+  ) VALUES (
+    v_campaign_id, p_idempotency_key, TRIM(p_title), TRIM(p_message), p_category, p_priority,
+    p_target_all_users, COALESCE(p_target_district_ids, '{}'), auth.uid(), COALESCE(v_admin_name, 'Admin'), p_delivery_status
+  );
+
+  INSERT INTO public.notifications (
+    id, title, body, category, priority, is_public_broadcast, recipient_user_id,
+    target_all_users, target_district_ids, deep_link_type, deep_link_target_id, dedupe_key
+  ) VALUES (
+    'notif_' || v_campaign_id, TRIM(p_title), TRIM(p_message), p_category, p_priority, TRUE, NULL,
+    p_target_all_users, COALESCE(p_target_district_ids, '{}'), 'announcement', v_campaign_id, 'broadcast_' || p_idempotency_key
+  );
+
+  INSERT INTO public.admin_audit_logs (
+    actor_id, action, target_type, target_id, reason, after_state
+  ) VALUES (
+    auth.uid(),
+    'send_broadcast',
+    'broadcast',
+    v_campaign_id,
+    TRIM(p_title),
+    jsonb_build_object(
+      'target_all_users', p_target_all_users,
+      'target_district_ids', COALESCE(p_target_district_ids, '{}'),
+      'priority', p_priority
+    )
+  );
+
+  RETURN v_campaign_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_send_broadcast(TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TEXT[], TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_send_broadcast(TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TEXT[], TEXT) TO authenticated, service_role;

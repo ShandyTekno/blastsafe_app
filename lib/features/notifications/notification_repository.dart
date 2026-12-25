@@ -52,16 +52,32 @@ class SupabaseNotificationRepository implements NotificationRepository {
         final rows = await client
             .from('notifications')
             .select()
-            .eq('is_deleted', false)
             .order('created_at', ascending: false)
             .limit(80);
+        final stateMap = <String, Map<String, dynamic>>{};
+        if (!session.isGuest && session.userId != null) {
+          final states = await client
+              .from('user_notification_states')
+              .select()
+              .eq('user_id', session.userId!);
+          for (final s in states) {
+            stateMap[s['notification_id'].toString()] = s;
+          }
+        }
         for (final row in rows) {
           final isPublic = row['is_public_broadcast'] == true;
           final recipientId = row['recipient_user_id']?.toString();
           if (!isPublic && (session.isGuest || recipientId != session.userId)) {
             continue;
           }
-          items.add(_fromRow(row));
+          final st = stateMap[row['id'].toString()];
+          if (st != null && st['is_deleted'] == true) continue;
+          final merged = Map<String, dynamic>.from(row);
+          if (st != null) {
+            merged['is_read'] = st['is_read'] == true;
+            merged['is_deleted'] = st['is_deleted'] == true;
+          }
+          items.add(_fromRow(merged));
         }
         return items;
       } catch (_) {}
@@ -91,12 +107,16 @@ class SupabaseNotificationRepository implements NotificationRepository {
   @override
   Future<void> markAsRead(String notificationId) async {
     final client = _safeClient;
-    if (client != null) {
+    final uid = client?.auth.currentUser?.id;
+    if (client != null && uid != null) {
       try {
-        await client
-            .from('notifications')
-            .update({'is_read': true})
-            .eq('id', notificationId);
+        await client.from('user_notification_states').upsert({
+          'notification_id': notificationId,
+          'user_id': uid,
+          'is_read': true,
+          'read_at': DateTime.now().toIso8601String(),
+          'updated_at': DateTime.now().toIso8601String(),
+        });
       } catch (_) {}
     }
     try {
@@ -107,12 +127,17 @@ class SupabaseNotificationRepository implements NotificationRepository {
   @override
   Future<void> markAllAsRead({required UserSession session}) async {
     final client = _safeClient;
-    if (client != null && session.userId != null) {
+    final uid = session.userId ?? client?.auth.currentUser?.id;
+    if (client != null && uid != null) {
       try {
         await client
-            .from('notifications')
-            .update({'is_read': true})
-            .eq('recipient_user_id', session.userId!);
+            .from('user_notification_states')
+            .update({
+              'is_read': true,
+              'read_at': DateTime.now().toIso8601String(),
+              'updated_at': DateTime.now().toIso8601String(),
+            })
+            .eq('user_id', uid);
       } catch (_) {}
     }
     try {
@@ -123,12 +148,15 @@ class SupabaseNotificationRepository implements NotificationRepository {
   @override
   Future<void> deleteNotification(String notificationId) async {
     final client = _safeClient;
-    if (client != null) {
+    final uid = client?.auth.currentUser?.id;
+    if (client != null && uid != null) {
       try {
-        await client
-            .from('notifications')
-            .update({'is_deleted': true})
-            .eq('id', notificationId);
+        await client.from('user_notification_states').upsert({
+          'notification_id': notificationId,
+          'user_id': uid,
+          'is_deleted': true,
+          'updated_at': DateTime.now().toIso8601String(),
+        });
       } catch (_) {}
     }
   }
@@ -226,33 +254,15 @@ class SupabaseNotificationRepository implements NotificationRepository {
     final client = _safeClient;
     if (client != null) {
       try {
-        await client.from('broadcast_campaigns').upsert({
-          'id': campaign.id,
-          'idempotency_key': campaign.idempotencyKey,
-          'title': campaign.title,
-          'message': campaign.message,
-          'category': campaign.category.name,
-          'priority': campaign.priority,
-          'target_all_users': campaign.targetAllUsers,
-          'target_district_ids': campaign.targetDistrictIds,
-          'created_by': admin.userId,
-          'created_by_name': admin.displayName ?? 'Admin',
-          'delivery_status': status.name,
-          'created_at': campaign.createdAt.toIso8601String(),
-        }, onConflict: 'idempotency_key');
-
-        await client.from('notifications').insert({
-          'id': 'notif_${campaign.id}',
-          'title': campaign.title,
-          'body': campaign.message,
-          'category': campaign.category.name,
-          'priority': campaign.priority,
-          'is_public_broadcast': true,
-          'target_district_ids': campaign.targetDistrictIds,
-          'deep_link_type': 'announcement',
-          'deep_link_target_id': campaign.id,
-          'dedupe_key': 'broadcast_${campaign.idempotencyKey}',
-          'created_at': campaign.createdAt.toIso8601String(),
+        await client.rpc('admin_send_broadcast', params: {
+          'p_idempotency_key': campaign.idempotencyKey,
+          'p_title': campaign.title,
+          'p_message': campaign.message,
+          'p_category': campaign.category.name,
+          'p_priority': campaign.priority,
+          'p_target_all_users': campaign.targetAllUsers,
+          'p_target_district_ids': campaign.targetDistrictIds,
+          'p_delivery_status': status.name,
         });
       } catch (_) {}
     }

@@ -54,23 +54,13 @@ class SupabaseAdminManagementRepository implements AdminManagementRepository {
     required UserSession admin,
   }) async {
     try {
-      await _client.from('district_statuses').upsert({
-        'district_id': districtId,
-        'level': newLevel.name,
-        'note': reason.trim(),
-        'updated_by': admin.userId,
-        'updated_by_name': admin.displayName ?? 'Admin',
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
-      await _client.from('district_status_history').insert({
-        'district_id': districtId,
-        'previous_level': previousLevel.name,
-        'new_level': newLevel.name,
-        'reason': reason.trim(),
-        'actor_id': admin.userId,
+      await _client.rpc('admin_update_district_status', params: {
+        'p_district_id': districtId,
+        'p_new_level': newLevel.name,
+        'p_reason': reason.trim(),
       });
     } catch (_) {
-      // Fallback kompatibilitas v1 jika tabel per kecamatan belum dimigrasikan
+      // Fallback kompatibilitas v1 jika RPC/tabel per kecamatan belum dimigrasikan
       await _db.updateAppStatus(newLevel.name, reason.trim());
     }
   }
