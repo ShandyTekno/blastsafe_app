@@ -170,6 +170,12 @@ BEGIN
   IF to_regclass('public.app_status') IS NOT NULL THEN
     ALTER TABLE public.app_status ENABLE ROW LEVEL SECURITY;
   END IF;
+
+  -- Kunci tabel legacy `admins` (username/password plaintext) dari seluruh akses client
+  IF to_regclass('public.admins') IS NOT NULL THEN
+    ALTER TABLE public.admins ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON TABLE public.admins FROM PUBLIC, anon, authenticated;
+  END IF;
 END $$;
 
 -- 6. Interaksi Forum & Moderasi

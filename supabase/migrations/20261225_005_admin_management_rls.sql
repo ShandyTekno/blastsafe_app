@@ -19,6 +19,7 @@ BEGIN
 
   -- Kunci tabel legacy `app_status` agar tidak menjadi jalur bypass perubahan status wilayah
   IF to_regclass('public.app_status') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Public Access App Status" ON public.app_status;
     DROP POLICY IF EXISTS "Public read app_status" ON public.app_status;
     CREATE POLICY "Public read app_status"
       ON public.app_status FOR SELECT
@@ -27,6 +28,8 @@ BEGIN
 
   -- Kunci tabel legacy `shelter`: SELECT publik, mutasi HANYA admin aktif
   IF to_regclass('public.shelter') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Akses Publik Shelter" ON public.shelter;
+    DROP POLICY IF EXISTS "Public read shelters" ON public.shelter;
     DROP POLICY IF EXISTS "Public read shelter" ON public.shelter;
     CREATE POLICY "Public read shelter"
       ON public.shelter FOR SELECT

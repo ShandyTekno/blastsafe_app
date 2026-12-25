@@ -395,6 +395,7 @@ BEGIN
 
   -- Kunci tabel legacy `laporan` agar tidak menjadi jalur bypass
   IF to_regclass('public.laporan') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Akses Publik Laporan" ON public.laporan;
     DROP POLICY IF EXISTS "Public read legacy verified reports" ON public.laporan;
     CREATE POLICY "Public read legacy verified reports"
       ON public.laporan FOR SELECT
@@ -434,6 +435,36 @@ BEGIN
         OR public.is_active_admin()
         OR public.is_published_media_object(storage.objects.name)
       )
+    );
+
+  -- Hapus policy Storage legacy yang terlalu permisif pada bucket lama
+  DROP POLICY IF EXISTS "Bebas Upload Gambar roh02_0" ON storage.objects;
+  DROP POLICY IF EXISTS "Bebas Upload Gambar roh02_1" ON storage.objects;
+  DROP POLICY IF EXISTS "Upload Gambar Laporan 12d74jw_0" ON storage.objects;
+  DROP POLICY IF EXISTS "Upload Gambar Report 12d74jw_1" ON storage.objects;
+  DROP POLICY IF EXISTS "Upload Gambar Report 12d74jw_2" ON storage.objects;
+  DROP POLICY IF EXISTS "Upload Gambar Report 12d74jw_3" ON storage.objects;
+  DROP POLICY IF EXISTS "Upload Video Laporan 18gmx0s_0" ON storage.objects;
+  DROP POLICY IF EXISTS "Upload Video Laporan 18gmx0s_1" ON storage.objects;
+  DROP POLICY IF EXISTS "Upload Video Laporan 18gmx0s_2" ON storage.objects;
+  DROP POLICY IF EXISTS "Upload Video Laporan 18gmx0s_3" ON storage.objects;
+
+  -- Bucket legacy: baca publik tetap jalan untuk data lama, mutasi HANYA admin aktif
+  DROP POLICY IF EXISTS "Public read legacy media buckets" ON storage.objects;
+  CREATE POLICY "Public read legacy media buckets"
+    ON storage.objects FOR SELECT
+    USING (bucket_id IN ('shelter_images', 'laporan_images', 'laporan_videos'));
+
+  DROP POLICY IF EXISTS "Only active admins mutate legacy media buckets" ON storage.objects;
+  CREATE POLICY "Only active admins mutate legacy media buckets"
+    ON storage.objects FOR ALL
+    USING (
+      bucket_id IN ('shelter_images', 'laporan_images', 'laporan_videos')
+      AND public.is_active_admin()
+    )
+    WITH CHECK (
+      bucket_id IN ('shelter_images', 'laporan_images', 'laporan_videos')
+      AND public.is_active_admin()
     );
 END $$;
 

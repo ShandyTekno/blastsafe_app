@@ -6,27 +6,21 @@
 
 ---
 
-## 1. Status Audit Awal & Audit Skema Mendalam (`01_cloud_schema_details_audit.sql`)
+## 1. Hasil Audit Skema & Storage Cloud (`Supabase Snippet Untitled query (1).csv`)
 
-Hasil audit awal yang sudah teramati:
-- `auth.users`: `0` baris
-- `public.app_status`: `[id, status, message, updated_at]`
-- `public.shelter`: `[id, name, address, distance, capacity, currentOccupancy, phone, lat, lng, type, image_url]` (`3` baris)
-- `public.laporan`: `[id, description, location, time, reporterName, isVerified, imagePath]` (`3` baris)
-- `public.notifikasi`: `[id, title, message, time, priority, isRead]` (`5` baris)
-
-Karena kesamaan nama kolom saja **belum cukup** untuk menjamin kompatibilitas migrasi, jalankan skrip read-only tunggal berikut di **Supabase Dashboard → SQL Editor** (menghasilkan **1 baris lengkap** berisi seluruh metadata dalam format JSONB):
-- File: [01_cloud_schema_details_audit.sql](file:///d:/EL/04.%20Semester%204/Pemrograman%20Mobile%201/blastsafe_vpro/supabase/cloud/01_cloud_schema_details_audit.sql)
-
-Skrip tersebut memeriksa tanpa mengubah data:
-1. Daftar tabel `public` beserta status `rls_enabled` dan `rls_forced`.
-2. Tipe data & `udt_name` eksak seluruh kolom (`information_schema.columns`).
-3. Primary Key, Foreign Key, Unique, dan Check Constraint (`pg_constraint`).
-4. Trigger existing pada `public.*` dan `auth.users` (`pg_trigger`).
-5. Function / RPC `public.*` beserta `security_definer` (`pg_proc`).
-6. Seluruh RLS policy pada schema `public` dan `storage` (`pg_policies`).
-7. Daftar `storage.buckets` dan `storage.objects` (nama file & ukuran).
-8. Keberadaan tabel legacy `public.admins`, `profiles`, `user_roles`, dan `kecamatan`.
+Audit read-only pada `blastsafe-app` (`coniuymxbmntkzwxdfez`) mengonfirmasi temuan berikut:
+- `public.admins` (`id uuid`, `username text`, `password text`): **RLS nonaktif (`rls_enabled = false`)** — berisiko tinggi bila grant default `anon`/`authenticated` belum dicabut.
+- **4 Policy Legacy `ALL` dengan `qual = true`** pada tabel publik:
+  - `public.app_status`: `"Public Access App Status"`
+  - `public.laporan`: `"Akses Publik Laporan"`
+  - `public.notifikasi`: `"Akses Publik Notifikasi"`
+  - `public.shelter`: `"Akses Publik Shelter"` (+ `"Public read shelters"`)
+- **3 Bucket Publik & 10 Policy `storage.objects` Terlalu Permisif** (`38` objek, `246.922.816` byte / ~246,9 MB):
+  - `shelter_images` (17 file): `"Bebas Upload Gambar roh02_0"` (`INSERT`), `"Bebas Upload Gambar roh02_1"` (`SELECT`)
+  - `laporan_images` (10 file): `"Upload Gambar Laporan 12d74jw_0"` (`INSERT`), `"Upload Gambar Report 12d74jw_1/2/3"` (`INSERT/UPDATE/DELETE`)
+  - `laporan_videos` (11 file): `"Upload Video Laporan 18gmx0s_0/1/2/3"` (`SELECT/INSERT/DELETE/UPDATE`)
+- **Tipe Kolom Legacy:** `laporan.id`, `shelter.id`, dan `notifikasi.id` seluruhnya bertipe `text`; `admins.id` bertipe `uuid`. `profiles` dan `user_roles` belum ada.
+- **Cek Grant `admins` (Tanpa Membaca Password):** Jalankan [02_check_admins_grants.sql](file:///d:/EL/04.%20Semester%204/Pemrograman%20Mobile%201/blastsafe_vpro/supabase/cloud/02_check_admins_grants.sql) di SQL Editor untuk melihat grant eksak `anon`/`authenticated` pada `public.admins`.
 
 ---
 

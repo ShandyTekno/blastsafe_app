@@ -142,6 +142,21 @@ BEGIN
     USING (auth.uid() = user_id)
     WITH CHECK (auth.uid() = user_id);
 
+  -- Kunci tabel legacy `notifikasi`: baca publik tetap jalan, mutasi HANYA admin aktif
+  IF to_regclass('public.notifikasi') IS NOT NULL THEN
+    ALTER TABLE public.notifikasi ENABLE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS "Akses Publik Notifikasi" ON public.notifikasi;
+    DROP POLICY IF EXISTS "Public read legacy notifikasi" ON public.notifikasi;
+    CREATE POLICY "Public read legacy notifikasi"
+      ON public.notifikasi FOR SELECT
+      USING (true);
+    DROP POLICY IF EXISTS "Only admins manage legacy notifikasi" ON public.notifikasi;
+    CREATE POLICY "Only admins manage legacy notifikasi"
+      ON public.notifikasi FOR ALL
+      USING (public.is_active_admin())
+      WITH CHECK (public.is_active_admin());
+  END IF;
+
   DROP POLICY IF EXISTS "broadcast_admin_only" ON public.broadcast_campaigns;
   CREATE POLICY "broadcast_admin_only"
     ON public.broadcast_campaigns FOR SELECT
