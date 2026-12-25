@@ -243,6 +243,12 @@ BEGIN
   );
 
   IF TG_OP = 'INSERT' THEN
+    IF to_regclass('public.laporan') IS NOT NULL AND EXISTS (
+      SELECT 1 FROM public.laporan l WHERE l.id::text = NEW.report_id
+    ) THEN
+      RAISE EXCEPTION 'Report ID % collides with legacy report ID', NEW.report_id;
+    END IF;
+
     IF COALESCE(auth.role(), '') <> 'service_role' AND NOT v_authorized_rpc THEN
       NEW.publication_state := 'uploading';
       NEW.publication_source := 'none';
@@ -303,9 +309,14 @@ BEGIN
     RETURN v_row.publication_state;
   END IF;
 
-  -- Validasi media terikat ke folder user DAN report_id laporan yang bersangkutan
-  IF p_media_object_key NOT LIKE (auth.uid()::text || '/' || p_report_id || '%') THEN
-    RAISE EXCEPTION 'Media key must belong to report % under owner path', p_report_id;
+  -- Validasi media terikat eksak ke folder user DAN report_id laporan yang bersangkutan
+  IF p_media_object_key LIKE '%..%'
+     OR NOT (
+       p_media_object_key = (auth.uid()::text || '/' || p_report_id || '.jpg')
+       OR p_media_object_key = (auth.uid()::text || '/' || p_report_id || '.mp4')
+       OR p_media_object_key LIKE (auth.uid()::text || '/' || p_report_id || '/%')
+     ) THEN
+    RAISE EXCEPTION 'Media key must match owner/report_id path for report %', p_report_id;
   END IF;
 
   IF NOT EXISTS (
@@ -437,10 +448,14 @@ BEGIN
       )
     );
 
-  -- Hapus policy Storage legacy yang terlalu permisif pada bucket lama
+  -- Hapus seluruh policy Storage legacy (14 policy) yang terlalu permisif pada bucket lama
   DROP POLICY IF EXISTS "Bebas Upload Gambar roh02_0" ON storage.objects;
   DROP POLICY IF EXISTS "Bebas Upload Gambar roh02_1" ON storage.objects;
   DROP POLICY IF EXISTS "Upload Gambar Laporan 12d74jw_0" ON storage.objects;
+  DROP POLICY IF EXISTS "Upload Gambar Laporan 12d74jw_1" ON storage.objects;
+  DROP POLICY IF EXISTS "Upload Gambar Laporan 12d74jw_2" ON storage.objects;
+  DROP POLICY IF EXISTS "Upload Gambar Laporan 12d74jw_3" ON storage.objects;
+  DROP POLICY IF EXISTS "Upload Gambar Report 12d74jw_0" ON storage.objects;
   DROP POLICY IF EXISTS "Upload Gambar Report 12d74jw_1" ON storage.objects;
   DROP POLICY IF EXISTS "Upload Gambar Report 12d74jw_2" ON storage.objects;
   DROP POLICY IF EXISTS "Upload Gambar Report 12d74jw_3" ON storage.objects;

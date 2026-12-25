@@ -190,6 +190,9 @@ BEGIN
     IF v_before <> 'published' THEN
       RAISE EXCEPTION 'official_verify only allowed on published reports (current: %)', v_before;
     END IF;
+    IF v_before_verif = 'verified' THEN
+      RAISE EXCEPTION 'Report % is already officially verified', p_report_id;
+    END IF;
     IF LENGTH(TRIM(COALESCE(p_evidence_note, ''))) = 0 THEN
       RAISE EXCEPTION 'Evidence note is required for official verification';
     END IF;
@@ -200,11 +203,11 @@ BEGIN
     WHERE report_id = p_report_id;
 
   ELSIF p_action = 'reject' THEN
+    IF v_before NOT IN ('pending_validation', 'pending_admin') THEN
+      RAISE EXCEPTION 'Invalid transition: reject requires pending_validation or pending_admin (current: %)', v_before;
+    END IF;
     IF LENGTH(TRIM(COALESCE(p_reason, ''))) = 0 THEN
       RAISE EXCEPTION 'Rejection reason is required';
-    END IF;
-    IF v_before = 'removed' THEN
-      RAISE EXCEPTION 'Cannot reject an already removed report';
     END IF;
     v_after := 'rejected';
     UPDATE public.report_capture_metadata
@@ -214,6 +217,9 @@ BEGIN
     WHERE report_id = p_report_id;
 
   ELSIF p_action = 'remove' THEN
+    IF v_before <> 'published' THEN
+      RAISE EXCEPTION 'Invalid transition: remove requires published report (current: %)', v_before;
+    END IF;
     IF LENGTH(TRIM(COALESCE(p_reason, ''))) = 0 THEN
       RAISE EXCEPTION 'Removal reason is required';
     END IF;

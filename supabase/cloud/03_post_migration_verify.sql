@@ -12,7 +12,9 @@ admins_lock AS (
       SELECT jsonb_agg(grantee || ':' || privilege_type ORDER BY grantee, privilege_type)
       FROM information_schema.role_table_grants
       WHERE table_schema = 'public' AND table_name = 'admins' AND grantee IN ('anon', 'authenticated', 'PUBLIC')
-    ), '[]'::jsonb)
+    ), '[]'::jsonb),
+    'anon_can_select_admins', has_table_privilege('anon', 'public.admins', 'SELECT'),
+    'auth_can_select_admins', has_table_privilege('authenticated', 'public.admins', 'SELECT')
   ) AS data
 ),
 legacy_policies_remaining AS (
@@ -29,6 +31,10 @@ legacy_policies_remaining AS (
     'Bebas Upload Gambar roh02_0',
     'Bebas Upload Gambar roh02_1',
     'Upload Gambar Laporan 12d74jw_0',
+    'Upload Gambar Laporan 12d74jw_1',
+    'Upload Gambar Laporan 12d74jw_2',
+    'Upload Gambar Laporan 12d74jw_3',
+    'Upload Gambar Report 12d74jw_0',
     'Upload Gambar Report 12d74jw_1',
     'Upload Gambar Report 12d74jw_2',
     'Upload Gambar Report 12d74jw_3',
@@ -69,6 +75,11 @@ rpc_check AS (
       'admin_send_broadcast'
     )
 ),
+migration_history AS (
+  SELECT COALESCE(jsonb_agg(version || ':' || COALESCE(name, '') ORDER BY version), '[]'::jsonb) AS data
+  FROM supabase_migrations.schema_migrations
+  WHERE version LIKE '20261225%'
+),
 data_counts AS (
   SELECT jsonb_build_object(
     'districts', (SELECT COUNT(*) FROM public.districts),
@@ -85,4 +96,5 @@ SELECT
   (SELECT data FROM legacy_policies_remaining) AS legacy_policies_remaining_should_be_empty,
   (SELECT data FROM rls_tables) AS rls_tables,
   (SELECT data FROM rpc_check) AS rpcs_present,
+  (SELECT data FROM migration_history) AS migration_history,
   (SELECT data FROM data_counts) AS data_counts;

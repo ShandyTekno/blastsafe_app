@@ -27,12 +27,12 @@ try {
     psql "$conn" `
     --single-transaction `
     -v ON_ERROR_STOP=1 `
-    -f /work/migrations/20261225_001_blastsafe_2_0_foundation.sql `
-    -f /work/migrations/20261225_002_auth_profile_rls.sql `
-    -f /work/migrations/20261225_003_forum_reports_rls.sql `
-    -f /work/migrations/20261225_004_ai_moderation_audit.sql `
-    -f /work/migrations/20261225_005_admin_management_rls.sql `
-    -f /work/migrations/20261225_006_notifications_fcm_broadcast.sql `
+    -f /work/migrations/20261225000001_blastsafe_2_0_foundation.sql `
+    -f /work/migrations/20261225000002_auth_profile_rls.sql `
+    -f /work/migrations/20261225000003_forum_reports_rls.sql `
+    -f /work/migrations/20261225000004_ai_moderation_audit.sql `
+    -f /work/migrations/20261225000005_admin_management_rls.sql `
+    -f /work/migrations/20261225000006_notifications_fcm_broadcast.sql `
     -f /work/cloud/02b_pre_commit_assertions.sql
 
   if ($LASTEXITCODE -ne 0) {

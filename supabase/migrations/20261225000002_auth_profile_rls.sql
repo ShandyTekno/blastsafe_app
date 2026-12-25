@@ -15,9 +15,11 @@ SET search_path = public, auth
 AS $$
   SELECT EXISTS (
     SELECT 1
-    FROM public.user_roles ur
-    INNER JOIN public.profiles p ON p.id = ur.user_id
-    WHERE ur.user_id = auth.uid()
+    FROM auth.users u
+    INNER JOIN public.user_roles ur ON ur.user_id = u.id
+    INNER JOIN public.profiles p ON p.id = u.id
+    WHERE u.id = auth.uid()
+      AND u.email_confirmed_at IS NOT NULL
       AND ur.role = 'admin'
       AND p.account_status = 'active'
   );
