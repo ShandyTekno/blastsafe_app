@@ -1,0 +1,229 @@
+// lib/app/shells/warga_shell.dart
+// AppShell Warga BlastSafe 2.0 — 5 tab tetap sesuai USER_FLOW.md & Stitch final:
+// Beranda — Peta — Forum (tengah) — Darurat — Profil.
+
+import 'package:flutter/material.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_typography.dart';
+
+class WargaNavItem {
+  final String label;
+  final IconData icon;
+  final IconData activeIcon;
+
+  const WargaNavItem({
+    required this.label,
+    required this.icon,
+    required this.activeIcon,
+  });
+}
+
+class WargaShell extends StatefulWidget {
+  final int initialIndex;
+  final List<Widget> pages;
+  final bool isAdminPreview;
+  final VoidCallback? onExitAdminPreview;
+
+  const WargaShell({
+    super.key,
+    this.initialIndex = 0,
+    required this.pages,
+    this.isAdminPreview = false,
+    this.onExitAdminPreview,
+  });
+
+  static const List<WargaNavItem> items = [
+    WargaNavItem(
+      label: 'Beranda',
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+    ),
+    WargaNavItem(
+      label: 'Peta',
+      icon: Icons.map_outlined,
+      activeIcon: Icons.map_rounded,
+    ),
+    WargaNavItem(
+      label: 'Forum',
+      icon: Icons.forum_outlined,
+      activeIcon: Icons.forum_rounded,
+    ),
+    WargaNavItem(
+      label: 'Darurat',
+      icon: Icons.shield_outlined,
+      activeIcon: Icons.shield_rounded,
+    ),
+    WargaNavItem(
+      label: 'Profil',
+      icon: Icons.person_outline_rounded,
+      activeIcon: Icons.person_rounded,
+    ),
+  ];
+
+  @override
+  State<WargaShell> createState() => _WargaShellState();
+}
+
+class _WargaShellState extends State<WargaShell> {
+  late int _currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    assert(widget.pages.length == 5, 'WargaShell membutuhkan tepat 5 halaman tab');
+    _currentIndex = widget.initialIndex.clamp(0, 4);
+  }
+
+  void switchTab(int index) {
+    if (index < 0 || index >= 5 || index == _currentIndex) return;
+    setState(() => _currentIndex = index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      body: Column(
+        children: [
+          if (widget.isAdminPreview)
+            Material(
+              color: AppColors.primaryDark,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.visibility_outlined,
+                        color: AppColors.accentCyan,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Mode Pratinjau Warga (Hak Admin tidak aktif di sini)',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (widget.onExitAdminPreview != null)
+                        TextButton(
+                          onPressed: widget.onExitAdminPreview,
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.accentCyan,
+                            minimumSize: const Size(48, 32),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          child: const Text('Kembali Admin'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _currentIndex,
+              children: widget.pages,
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: _WargaBottomNavBar(
+        currentIndex: _currentIndex,
+        onTap: switchTab,
+      ),
+    );
+  }
+}
+
+class _WargaBottomNavBar extends StatelessWidget {
+  final int currentIndex;
+  final ValueChanged<int> onTap;
+
+  const _WargaBottomNavBar({
+    required this.currentIndex,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.surfaceCard,
+        border: Border(
+          top: BorderSide(color: AppColors.outline, width: 1),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 66,
+          child: Row(
+            children: List.generate(WargaShell.items.length, (index) {
+              final item = WargaShell.items[index];
+              final isActive = index == currentIndex;
+              final isEmergency = index == 3;
+              final activeColor =
+                  isEmergency ? AppColors.statusBahaya : AppColors.primary;
+              final activeBg = isEmergency
+                  ? AppColors.bahayaSoft
+                  : AppColors.primaryContainer;
+
+              return Expanded(
+                child: InkWell(
+                  onTap: () => onTap(index),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 120),
+                        curve: Curves.easeOut,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isActive ? activeBg : Colors.transparent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Icon(
+                          isActive ? item.activeIcon : item.icon,
+                          size: 22,
+                          color: isActive
+                              ? activeColor
+                              : AppColors.onSurfaceSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.labelS.copyWith(
+                          fontSize: 11,
+                          fontWeight:
+                              isActive ? FontWeight.w700 : FontWeight.w500,
+                          color: isActive
+                              ? activeColor
+                              : AppColors.onSurfaceSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+}

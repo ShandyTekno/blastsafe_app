@@ -1,7 +1,7 @@
 # BlastSafe 2.0 — Screen Coverage Tracker
 
 **Referensi:** `docs/design_reference/stitch_blastsafe_flood_emergency_app/` (112 folder desain final Google Stitch)  
-**Terakhir diperbarui:** Tahap 0 (Audit Baseline)
+**Terakhir diperbarui:** Fase 1 (Foundation & Design System)
 
 Status yang digunakan:
 - `not_started`: belum diimplementasikan untuk BlastSafe 2.0
@@ -29,7 +29,7 @@ Status yang digunakan:
 | 12 | `12_lengkapi_profil` | `features/auth/complete_profile_screen.dart` | `not_started` | Belum ada di v1 |
 | 13 | `13_lupa_kata_sandi` | `features/auth/forgot_password_screen.dart` | `not_started` | Belum ada di v1 |
 | 14 | `14_reset_kata_sandi` | `features/auth/reset_password_screen.dart` | `not_started` | Belum ada di v1 |
-| 15 | `15_sheet_login_kontekstual` | `features/auth/widgets/contextual_login_sheet.dart` | `not_started` | Belum ada di v1 |
+| 15 | `15_sheet_login_kontekstual` | `app/router/auth_guard.dart` (`guardCitizenAction`) | `partial` | Bottom sheet tamu/verifikasi/blokir teruji di `foundation_test.dart`; disambungkan penuh ke layar Auth di Fase 2 |
 
 ## 2. Shell Warga (7)
 
