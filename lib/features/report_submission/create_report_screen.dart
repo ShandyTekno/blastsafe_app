@@ -72,7 +72,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     super.dispose();
   }
 
-  Future<void> _fetchGps() async {
+  Future<void> _fetchGps({bool forceMoveIncidentPin = false}) async {
     setState(() {
       _loadingGps = true;
       _gpsError = null;
@@ -97,17 +97,28 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       }
 
       final pos = pub.gpsPosition!;
-      final targetLat = _incidentLat ?? pos.latitude;
-      final targetLng = _incidentLng ?? pos.longitude;
+      final targetLat = forceMoveIncidentPin
+          ? pos.latitude
+          : (_incidentLat ?? pos.latitude);
+      final targetLng = forceMoveIncidentPin
+          ? pos.longitude
+          : (_incidentLng ?? pos.longitude);
       setState(() {
         _captureLat = pos.latitude;
         _captureLng = pos.longitude;
         _captureAccuracy = pos.accuracy;
-        _incidentLat ??= pos.latitude;
-        _incidentLng ??= pos.longitude;
+        if (forceMoveIncidentPin) {
+          _incidentLat = pos.latitude;
+          _incidentLng = pos.longitude;
+          _isPinAdjusted = false;
+        } else {
+          _incidentLat ??= pos.latitude;
+          _incidentLng ??= pos.longitude;
+        }
       });
-      if (!_userEditedAddress && _locationLabelCtrl.text.trim().isEmpty) {
-        await _lookupAddress(targetLat, targetLng);
+      if (forceMoveIncidentPin ||
+          (!_userEditedAddress && _locationLabelCtrl.text.trim().isEmpty)) {
+        await _lookupAddress(targetLat, targetLng, force: forceMoveIncidentPin);
       }
     } catch (_) {
       if (mounted) {
@@ -481,16 +492,43 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                               'Lokasi GPS & Waktu',
                               style: AppTypography.titleS,
                             ),
-                            GestureDetector(
-                              onTap: _openPinConfirmation,
-                              child: Text(
-                                _incidentLat == null
-                                    ? 'Ambil GPS'
-                                    : 'Sesuaikan Pin',
-                                style: AppTypography.labelM.copyWith(
-                                  color: AppColors.primary,
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Gunakan Lokasi Saya',
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: _loadingGps
+                                      ? null
+                                      : () => _fetchGps(
+                                            forceMoveIncidentPin: true,
+                                          ),
+                                  icon: _loadingGps
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.my_location_rounded,
+                                          size: 20,
+                                          color: AppColors.primary,
+                                        ),
                                 ),
-                              ),
+                                GestureDetector(
+                                  onTap: _openPinConfirmation,
+                                  child: Text(
+                                    _incidentLat == null
+                                        ? 'Ambil GPS'
+                                        : 'Sesuaikan Pin',
+                                    style: AppTypography.labelM.copyWith(
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -669,12 +707,49 @@ class GpsConfirmationScreen extends StatefulWidget {
 }
 
 class _GpsConfirmationScreenState extends State<GpsConfirmationScreen> {
+  final MapController _mapController = MapController();
   late LatLng _pin;
+  late double _accuracy;
+  bool _locating = false;
 
   @override
   void initState() {
     super.initState();
     _pin = widget.initialPoint;
+    _accuracy = widget.accuracyMeters;
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _useCurrentLocation() async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    try {
+      final pub = context.read<PublicDataController>();
+      await pub.refreshGpsAndWeather();
+      if (!mounted) return;
+      final pos = pub.gpsPosition;
+      if (pos != null) {
+        final next = LatLng(pos.latitude, pos.longitude);
+        setState(() {
+          _pin = next;
+          _accuracy = pos.accuracy;
+        });
+        _mapController.move(next, 16.5);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('GPS tidak tersedia atau izin lokasi ditolak.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
   }
 
   @override
@@ -682,35 +757,62 @@ class _GpsConfirmationScreenState extends State<GpsConfirmationScreen> {
     return Scaffold(
       appBar: const BlastAppBar(
         title: 'Konfirmasi Titik Kejadian',
-        subtitle: 'Ketuk peta jika titik kejadian sedikit bergeser',
+        subtitle: 'Ketuk peta atau tekan tombol lokasi untuk mengatur pin',
       ),
       body: Column(
         children: [
           Expanded(
-            child: FlutterMap(
-              options: MapOptions(
-                initialCenter: _pin,
-                initialZoom: 16,
-                onTap: (_, point) => setState(() => _pin = point),
-              ),
+            child: Stack(
               children: [
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.group.blastsafe',
-                ),
-                MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: _pin,
-                      width: 44,
-                      height: 44,
-                      child: const Icon(
-                        Icons.location_on_rounded,
-                        color: AppColors.statusBahaya,
-                        size: 40,
-                      ),
+                FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: _pin,
+                    initialZoom: 16,
+                    onTap: (_, point) => setState(() => _pin = point),
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.group.blastsafe',
+                    ),
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: _pin,
+                          width: 44,
+                          height: 44,
+                          child: const Icon(
+                            Icons.location_on_rounded,
+                            color: AppColors.statusBahaya,
+                            size: 40,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
+                ),
+                Positioned(
+                  right: 16,
+                  bottom: 16,
+                  child: FloatingActionButton.small(
+                    heroTag: 'pin_confirm_my_location',
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    tooltip: 'Gunakan Lokasi Saya',
+                    onPressed: _locating ? null : _useCurrentLocation,
+                    child: _locating
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.my_location_rounded),
+                  ),
                 ),
               ],
             ),
@@ -723,7 +825,7 @@ class _GpsConfirmationScreenState extends State<GpsConfirmationScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Pin Kejadian: ${_pin.latitude.toStringAsFixed(5)}, ${_pin.longitude.toStringAsFixed(5)} (Akurasi GPS ±${widget.accuracyMeters.toInt()} m)',
+                    'Pin Kejadian: ${_pin.latitude.toStringAsFixed(5)}, ${_pin.longitude.toStringAsFixed(5)} (Akurasi GPS ±${_accuracy.toInt()} m)',
                     style: AppTypography.bodyS,
                   ),
                   const SizedBox(height: 12),

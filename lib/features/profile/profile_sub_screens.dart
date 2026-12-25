@@ -2,7 +2,10 @@
 // Implementasi b4_edit_profil_pribadi, b4_riwayat_laporan_saya,
 // b4_laporan_tersimpan, dan b4_profil_pengguna_lain (tanpa follow/follower).
 
+import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
@@ -14,6 +17,7 @@ import '../../core/widgets/status_badges.dart';
 import '../auth/auth_controller.dart';
 import '../forum/forum_controller.dart';
 import '../forum/report_detail_screen.dart';
+import '../public_data/public_data_controller.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -27,6 +31,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final _nameCtrl = TextEditingController();
   final _usernameCtrl = TextEditingController();
   final _bioCtrl = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
+  File? _pickedAvatar;
+  String? _existingAvatarUrl;
+  bool _removeAvatar = false;
+  String? _selectedDistrictId;
   String? _errorText;
 
   @override
@@ -35,6 +44,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final session = context.read<AuthController>().session;
     _nameCtrl.text = session.displayName ?? '';
     _usernameCtrl.text = session.username ?? '';
+    _existingAvatarUrl = session.avatarUrl;
+    _selectedDistrictId = session.domicileDistrictId;
   }
 
   @override
@@ -45,6 +56,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
+  Future<void> _pickAvatar(ImageSource source) async {
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 78,
+        maxWidth: 800,
+        maxHeight: 800,
+      );
+      if (picked == null || !mounted) return;
+      setState(() {
+        _pickedAvatar = File(picked.path);
+        _removeAvatar = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _errorText = 'Gagal memilih foto profil: $e');
+    }
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _errorText = null);
@@ -53,6 +83,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           displayName: _nameCtrl.text,
           username: _usernameCtrl.text,
           bio: _bioCtrl.text,
+          domicileDistrictId: _selectedDistrictId,
+          avatarFile: _pickedAvatar,
+          removeAvatar: _removeAvatar,
         );
     if (!mounted) return;
     if (!res.success) {
@@ -68,6 +101,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final isLoading = context.watch<AuthController>().isLoading;
+    final districts = context.watch<PublicDataController>().districts;
+    final hasAvatar = _pickedAvatar != null ||
+        (!_removeAvatar &&
+            _existingAvatarUrl != null &&
+            _existingAvatarUrl!.startsWith('http'));
 
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -81,6 +119,64 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               key: _formKey,
               child: Column(
                 children: [
+                  CircleAvatar(
+                    radius: 44,
+                    backgroundColor: AppColors.primaryContainer,
+                    backgroundImage: _pickedAvatar != null
+                        ? FileImage(_pickedAvatar!) as ImageProvider
+                        : (!_removeAvatar &&
+                                _existingAvatarUrl != null &&
+                                _existingAvatarUrl!.startsWith('http'))
+                            ? CachedNetworkImageProvider(_existingAvatarUrl!)
+                            : null,
+                    child: !hasAvatar
+                        ? const Icon(
+                            Icons.person_rounded,
+                            size: 40,
+                            color: AppColors.primary,
+                          )
+                        : null,
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: isLoading
+                            ? null
+                            : () => _pickAvatar(ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt_outlined, size: 16),
+                        label: const Text('Kamera'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: isLoading
+                            ? null
+                            : () => _pickAvatar(ImageSource.gallery),
+                        icon:
+                            const Icon(Icons.photo_library_outlined, size: 16),
+                        label: const Text('Galeri'),
+                      ),
+                      if (hasAvatar)
+                        TextButton.icon(
+                          onPressed: isLoading
+                              ? null
+                              : () => setState(() {
+                                    _pickedAvatar = null;
+                                    _removeAvatar = true;
+                                  }),
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 16,
+                            color: AppColors.statusBahaya,
+                          ),
+                          label: const Text(
+                            'Hapus',
+                            style: TextStyle(color: AppColors.statusBahaya),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
                   BlastTextField(
                     label: 'Nama Lengkap',
                     controller: _nameCtrl,
@@ -97,6 +193,26 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     validator: (v) => (v == null || v.trim().length < 3)
                         ? 'Username minimal 3 karakter'
                         : null,
+                  ),
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    value: districts.any((d) => d.id == _selectedDistrictId)
+                        ? _selectedDistrictId
+                        : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Kecamatan Domisili (Opsional)',
+                    ),
+                    items: districts
+                        .map(
+                          (d) => DropdownMenuItem<String>(
+                            value: d.id,
+                            child: Text(d.name),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: isLoading
+                        ? null
+                        : (v) => setState(() => _selectedDistrictId = v),
                   ),
                   const SizedBox(height: 14),
                   BlastTextField(

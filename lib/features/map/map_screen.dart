@@ -37,6 +37,7 @@ class _MapScreenV2State extends State<MapScreenV2> {
   // Default Bandar Lampung center
   static const LatLng _defaultCenter = LatLng(-5.4292, 105.2610);
   double _currentZoom = 13.0;
+  bool _locatingUser = false;
 
   @override
   void dispose() {
@@ -45,12 +46,40 @@ class _MapScreenV2State extends State<MapScreenV2> {
     super.dispose();
   }
 
-  void _recenterToUserOrDefault(PublicDataController pub) {
-    final pos = pub.gpsPosition;
-    final target =
-        pos != null ? LatLng(pos.latitude, pos.longitude) : _defaultCenter;
-    _mapController.move(target, 14.5);
-    setState(() => _currentZoom = 14.5);
+  Future<void> _recenterToUserOrDefault(PublicDataController pub) async {
+    if (_locatingUser) return;
+    setState(() => _locatingUser = true);
+    try {
+      await pub.refreshGpsAndWeather();
+      if (!mounted) return;
+      final pos = pub.gpsPosition;
+      if (pos != null) {
+        _mapController.move(LatLng(pos.latitude, pos.longitude), 15.5);
+        setState(() => _currentZoom = 15.5);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Lokasi diperbarui (${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)} · ±${pos.accuracy.toInt()} m)',
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      } else {
+        _mapController.move(_defaultCenter, 13.5);
+        setState(() => _currentZoom = 13.5);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              pub.gpsServiceDisabled
+                  ? 'Layanan GPS mati. Aktifkan GPS perangkat Anda.'
+                  : 'Izin lokasi belum diberikan atau GPS belum tersedia.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _locatingUser = false);
+    }
   }
 
   void _zoomBy(double delta) {
@@ -673,8 +702,17 @@ class _MapScreenV2State extends State<MapScreenV2> {
                   heroTag: 'map_recenter',
                   backgroundColor: AppColors.surfaceCard,
                   foregroundColor: AppColors.primary,
-                  onPressed: () => _recenterToUserOrDefault(pub),
-                  child: const Icon(Icons.my_location_rounded),
+                  tooltip: 'Gunakan Lokasi Saya',
+                  onPressed: _locatingUser
+                      ? null
+                      : () => _recenterToUserOrDefault(pub),
+                  child: _locatingUser
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.my_location_rounded),
                 ),
               ],
             ),

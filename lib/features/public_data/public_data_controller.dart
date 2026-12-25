@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import '../../core/models/blast_models.dart';
 import '../../models/app_models.dart';
 import '../../services/location_service.dart';
+import '../../services/reverse_geocoding_service.dart';
 import 'public_data_repository.dart';
 
 enum MapLayerFilter {
@@ -205,10 +206,13 @@ class PublicDataController extends ChangeNotifier {
     _gpsServiceDisabled = gps.serviceDisabled;
 
     if (_gpsPosition != null) {
-      _selectedDistrictId = _resolveDistrictIdFromCoords(
+      final matchedId = await _resolveDistrictIdFromReverseGeocode(
         _gpsPosition!.latitude,
         _gpsPosition!.longitude,
       );
+      if (matchedId != null) {
+        _selectedDistrictId = matchedId;
+      }
       _recalculateShelterDistances();
     }
 
@@ -260,16 +264,32 @@ class PublicDataController extends ChangeNotifier {
     }
   }
 
-  String _resolveDistrictIdFromCoords(double lat, double lng) {
-    if (lat > -5.40 && lng > 105.28) return '18.71.11'; // Sukarame
-    if (lat > -5.42 && lat < -5.40 && lng > 105.26) {
-      return '18.71.04'; // Tanjung Karang Timur
+  Future<String?> _resolveDistrictIdFromReverseGeocode(
+    double lat,
+    double lng,
+  ) async {
+    final geo = await const ReverseGeocodingService().lookup(lat: lat, lng: lng);
+    if (!geo.success) return null;
+
+    String normalize(String raw) => raw
+        .toLowerCase()
+        .replaceAll('kecamatan', '')
+        .replaceAll('kec.', '')
+        .replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+    final candidates = [
+      if (geo.kecamatan.isNotEmpty) normalize(geo.kecamatan),
+      if (geo.formattedAddress.isNotEmpty) normalize(geo.formattedAddress),
+    ].where((s) => s.isNotEmpty).toList();
+
+    for (final c in candidates) {
+      for (final d in _districts) {
+        final dn = normalize(d.name);
+        if (dn.isNotEmpty && (c == dn || c.contains(dn))) {
+          return d.id;
+        }
+      }
     }
-    if (lat > -5.37 && lng > 105.24 && lng < 105.26) return '18.71.10'; // Rajabasa
-    if (lat > -5.39 && lng > 105.26 && lng < 105.28) return '18.71.13'; // Way Halim
-    if (lat > -5.41 && lng > 105.25 && lng < 105.26) {
-      return '18.71.05'; // Tanjung Karang Pusat
-    }
-    return '18.71.03'; // Tanjung Karang Barat
+    return null;
   }
 }

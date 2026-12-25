@@ -10,6 +10,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../../core/widgets/app_buttons.dart';
+import '../../../core/widgets/blast_bottom_sheet.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../auth/auth_controller.dart';
 import '../../forum/forum_controller.dart';
@@ -29,6 +30,17 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
 
   Future<void> _handleLogout() async {
     if (_isLoggingOut) return;
+    final confirmed = await showBlastConfirmDialog(
+      context: context,
+      title: 'Keluar dari Akun Admin?',
+      message:
+          'Anda akan keluar dari Dashboard Administrator dan kembali ke Mode Tamu. Sesi, cache profil, dan hak akses admin akan dibersihkan.',
+      confirmLabel: 'Ya, Keluar',
+      cancelLabel: 'Batal',
+      isDestructive: true,
+    );
+    if (!confirmed || !mounted) return;
+
     setState(() => _isLoggingOut = true);
     try {
       final auth = context.read<AuthController>();
@@ -38,11 +50,12 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
       context.read<ForumController>().clearSessionState();
       context.read<AdminModerationController>().clearSessionState();
       context.read<AdminManagementController>().clearSessionState();
-      await auth.signOut();
+      await auth.signOut(deferNotify: true);
       AppRouter.navigatorKey.currentState?.pushNamedAndRemoveUntil(
         AppRoutes.wargaRoot,
         (_) => false,
       );
+      auth.notifySessionChanged();
     } finally {
       if (mounted) setState(() => _isLoggingOut = false);
     }

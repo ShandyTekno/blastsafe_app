@@ -3,6 +3,7 @@
 // Memisahkan kontrak auth agar unit/widget test dapat menggunakan mock repository
 // secara eksplisit tanpa mencampurkannya dengan integrasi Supabase produksi.
 
+import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/configuration/app_config.dart';
 import '../../core/models/blast_models.dart';
@@ -376,21 +377,70 @@ class SupabaseAuthRepository implements AuthRepository {
     String? bio,
     String? domicileDistrictId,
   }) async {
+    return updateProfileWithAvatar(
+      userId: userId,
+      displayName: displayName,
+      username: username,
+      bio: bio,
+      domicileDistrictId: domicileDistrictId,
+    );
+  }
+
+  Future<AuthResult> updateProfileWithAvatar({
+    required String userId,
+    required String displayName,
+    required String username,
+    String? bio,
+    String? domicileDistrictId,
+    File? avatarFile,
+    bool removeAvatar = false,
+  }) async {
     try {
-      await _client.from('profiles').upsert({
+      String? newAvatarUrl;
+      if (avatarFile != null) {
+        final objectPath =
+            '$userId/avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
+        await _client.storage.from('avatars').upload(
+              objectPath,
+              avatarFile,
+              fileOptions: const FileOptions(
+                contentType: 'image/jpeg',
+                upsert: true,
+              ),
+            );
+        newAvatarUrl =
+            _client.storage.from('avatars').getPublicUrl(objectPath);
+      }
+
+      final payload = <String, dynamic>{
         'id': userId,
         'display_name': displayName.trim(),
         'username': username.trim().toLowerCase(),
-        'bio': bio?.trim() ?? '',
+        if (bio != null) 'bio': bio.trim(),
         if (domicileDistrictId != null)
           'domicile_district_id': domicileDistrictId,
+        if (newAvatarUrl != null) 'avatar_url': newAvatarUrl,
+        if (removeAvatar && newAvatarUrl == null) 'avatar_url': null,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
+      };
+
+      await _client.from('profiles').upsert(payload);
       final session = await restoreSession();
       return AuthResult.ok(session);
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') {
+        return AuthResult.fail(
+          'Username sudah digunakan pengguna lain. Silakan pilih username berbeda.',
+        );
+      }
+      return AuthResult.fail('Gagal menyimpan profil: ${e.message}');
+    } on StorageException catch (e) {
+      return AuthResult.fail(
+        'Gagal mengunggah foto profil (pastikan migrasi 008 bucket avatars sudah diterapkan): ${e.message}',
+      );
     } catch (_) {
       return AuthResult.fail(
-        'Gagal menyimpan profil ke server. Pastikan migrasi tabel profiles sudah aktif dan koneksi stabil.',
+        'Gagal menyimpan profil ke server. Periksa koneksi internet Anda.',
       );
     }
   }

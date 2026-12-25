@@ -46,6 +46,7 @@ class ReverseGeocodingService {
         'format': 'jsonv2',
         'lat': lat.toStringAsFixed(6),
         'lon': lng.toStringAsFixed(6),
+        'zoom': '18',
         'addressdetails': '1',
         'accept-language': 'id',
       },
@@ -88,14 +89,15 @@ class ReverseGeocodingService {
       final kelurahan = _firstNonEmpty([
         addressMap['village'],
         addressMap['suburb'],
+        addressMap['quarter'],
         addressMap['neighbourhood'],
         addressMap['hamlet'],
       ]);
       final kecamatan = _firstNonEmpty([
         addressMap['city_district'],
+        addressMap['subdistrict'],
         addressMap['district'],
         addressMap['county'],
-        addressMap['subdistrict'],
       ]);
       final city = _firstNonEmpty([
         addressMap['city'],

@@ -555,12 +555,13 @@ class _AuthenticatedProfileViewState extends State<_AuthenticatedProfileView> {
                       context
                           .read<AdminManagementController>()
                           .clearSessionState();
-                      await auth.signOut();
+                      await auth.signOut(deferNotify: true);
                       AppRouter.navigatorKey.currentState
                           ?.pushNamedAndRemoveUntil(
                         AppRoutes.wargaRoot,
                         (_) => false,
                       );
+                      auth.notifySessionChanged();
                     },
                   ),
                 ],

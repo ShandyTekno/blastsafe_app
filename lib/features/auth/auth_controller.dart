@@ -1,6 +1,7 @@
 // lib/features/auth/auth_controller.dart
 // Controller state autentikasi, onboarding, profil, dan contextual guest gate.
 
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/models/blast_models.dart';
@@ -212,6 +213,8 @@ class AuthController extends ChangeNotifier {
     required String username,
     String? bio,
     String? domicileDistrictId,
+    File? avatarFile,
+    bool removeAvatar = false,
   }) async {
     final uid = _session.userId;
     if (uid == null) {
@@ -220,13 +223,27 @@ class AuthController extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
     try {
-      final res = await _repo.updateProfile(
-        userId: uid,
-        displayName: displayName,
-        username: username,
-        bio: bio,
-        domicileDistrictId: domicileDistrictId,
-      );
+      final repo = _repo;
+      final AuthResult res;
+      if (repo is SupabaseAuthRepository) {
+        res = await repo.updateProfileWithAvatar(
+          userId: uid,
+          displayName: displayName,
+          username: username,
+          bio: bio,
+          domicileDistrictId: domicileDistrictId,
+          avatarFile: avatarFile,
+          removeAvatar: removeAvatar,
+        );
+      } else {
+        res = await _repo.updateProfile(
+          userId: uid,
+          displayName: displayName,
+          username: username,
+          bio: bio,
+          domicileDistrictId: domicileDistrictId,
+        );
+      }
       if (res.success && res.session != null) {
         _session = res.session!;
       }
@@ -237,9 +254,9 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  Future<void> signOut() async {
+  Future<void> signOut({bool deferNotify = false}) async {
     _isLoading = true;
-    notifyListeners();
+    if (!deferNotify) notifyListeners();
     try {
       try {
         await _repo.signOut();
@@ -249,10 +266,13 @@ class AuthController extends ChangeNotifier {
       _session = const UserSession.guest();
       _adminPreviewAsWarga = false;
       _pendingEmailForVerification = null;
-      clearPendingContext();
+      _pendingReturnRoute = null;
+      _pendingActionLabel = null;
     } finally {
       _isLoading = false;
-      notifyListeners();
+      if (!deferNotify) notifyListeners();
     }
   }
+
+  void notifySessionChanged() => notifyListeners();
 }

@@ -107,16 +107,44 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
                             ),
                             child: Row(
                               children: [
-                                Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.amanSoft,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Icon(
-                                    Icons.home_work_outlined,
-                                    color: AppColors.statusAman,
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: SizedBox(
+                                    width: 52,
+                                    height: 52,
+                                    child: (s.imageUrl != null &&
+                                            s.imageUrl!.startsWith('http'))
+                                        ? CachedNetworkImage(
+                                            imageUrl: s.imageUrl!,
+                                            fit: BoxFit.cover,
+                                            placeholder: (_, __) => Container(
+                                              color: AppColors.amanSoft,
+                                              child: const Center(
+                                                child: SizedBox(
+                                                  width: 16,
+                                                  height: 16,
+                                                  child: CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            errorWidget: (_, __, ___) =>
+                                                Container(
+                                              color: AppColors.amanSoft,
+                                              child: const Icon(
+                                                Icons.home_work_outlined,
+                                                color: AppColors.statusAman,
+                                              ),
+                                            ),
+                                          )
+                                        : Container(
+                                            color: AppColors.amanSoft,
+                                            child: const Icon(
+                                              Icons.home_work_outlined,
+                                              color: AppColors.statusAman,
+                                            ),
+                                          ),
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -184,6 +212,34 @@ class AdminShelterDetailScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          if (current.imageUrl != null && current.imageUrl!.startsWith('http')) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
+              child: SizedBox(
+                height: 200,
+                width: double.infinity,
+                child: CachedNetworkImage(
+                  imageUrl: current.imageUrl!,
+                  fit: BoxFit.cover,
+                  placeholder: (_, __) => Container(
+                    color: AppColors.surfaceCard,
+                    child: const Center(child: CircularProgressIndicator()),
+                  ),
+                  errorWidget: (_, __, ___) => Container(
+                    color: AppColors.amanSoft,
+                    child: const Center(
+                      child: Icon(
+                        Icons.home_work_outlined,
+                        size: 48,
+                        color: AppColors.statusAman,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -478,12 +534,46 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
             decoration: const InputDecoration(labelText: 'Nama Shelter'),
           ),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _saving ? null : _pickCoord,
-            icon: const Icon(Icons.location_on_outlined),
-            label: Text(
-              'Koordinat Peta: ${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)}',
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _saving ? null : _pickCoord,
+                  icon: const Icon(Icons.location_on_outlined),
+                  label: Text(
+                    'Pin: ${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)}',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'Gunakan Lokasi Saya',
+                onPressed: (_saving || _loadingAddress)
+                    ? null
+                    : () async {
+                        final pub = context.read<PublicDataController>();
+                        await pub.refreshGpsAndWeather();
+                        if (!mounted) return;
+                        final pos = pub.gpsPosition;
+                        if (pos != null) {
+                          setState(() {
+                            _lat = pos.latitude;
+                            _lng = pos.longitude;
+                          });
+                          await _lookupAddress(force: true);
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'GPS tidak tersedia atau izin lokasi ditolak.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                icon: const Icon(Icons.my_location_rounded),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           TextField(
@@ -1525,12 +1615,44 @@ class _CoordinatePickerScreen extends StatefulWidget {
 }
 
 class _CoordinatePickerScreenState extends State<_CoordinatePickerScreen> {
+  final MapController _mapController = MapController();
   late LatLng _selected;
+  bool _locating = false;
 
   @override
   void initState() {
     super.initState();
     _selected = widget.initial;
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _useCurrentLocation() async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    try {
+      final pub = context.read<PublicDataController>();
+      await pub.refreshGpsAndWeather();
+      if (!mounted) return;
+      final pos = pub.gpsPosition;
+      if (pos != null) {
+        final next = LatLng(pos.latitude, pos.longitude);
+        setState(() => _selected = next);
+        _mapController.move(next, 16);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('GPS tidak tersedia atau izin lokasi ditolak.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
   }
 
   @override
@@ -1540,6 +1662,7 @@ class _CoordinatePickerScreenState extends State<_CoordinatePickerScreen> {
       body: Stack(
         children: [
           FlutterMap(
+            mapController: _mapController,
             options: MapOptions(
               initialCenter: _selected,
               initialZoom: 14,
@@ -1565,6 +1688,27 @@ class _CoordinatePickerScreenState extends State<_CoordinatePickerScreen> {
                 ],
               ),
             ],
+          ),
+          Positioned(
+            right: 16,
+            bottom: 84,
+            child: FloatingActionButton.small(
+              heroTag: 'coord_picker_my_location',
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              tooltip: 'Gunakan Lokasi Saya',
+              onPressed: _locating ? null : _useCurrentLocation,
+              child: _locating
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.my_location_rounded),
+            ),
           ),
           Positioned(
             left: 16,

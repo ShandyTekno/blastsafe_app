@@ -27,7 +27,15 @@ class CctvListScreen extends StatefulWidget {
 }
 
 class _CctvListScreenState extends State<CctvListScreen> {
+  static const String _portalHomeUrl =
+      'https://seribuwajah.bandarlampungkota.go.id/';
+  static const String _portalListUrl =
+      'https://seribuwajah.bandarlampungkota.go.id/list';
+  static const String _portalMapUrl =
+      'https://seribuwajah.bandarlampungkota.go.id/map';
+
   final _searchCtrl = TextEditingController();
+  String? _selectedDistrictId;
 
   @override
   void dispose() {
@@ -35,44 +43,149 @@ class _CctvListScreenState extends State<CctvListScreen> {
     super.dispose();
   }
 
+  Future<void> _openOfficialPortal(String url) async {
+    final uri = Uri.parse(url);
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tidak dapat membuka portal resmi Seribu Wajah.'),
+        ),
+      );
+    }
+  }
+
+  Widget _buildOfficialPortalBanner() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.purpleSoft,
+        borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
+        border: Border.all(color: AppColors.cctv.withOpacity(0.28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.public_rounded, color: AppColors.cctv, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Portal Resmi CCTV Seribu Wajah',
+                  style: AppTypography.titleS.copyWith(color: AppColors.purpleText),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Sumber resmi Pemerintah Kota Bandar Lampung. Buka daftar atau peta kamera resmi langsung di browser.',
+            style: AppTypography.bodyS.copyWith(color: AppColors.purpleText),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => _openOfficialPortal(_portalListUrl),
+                icon: const Icon(Icons.list_alt_rounded, size: 16),
+                label: const Text('Daftar Resmi'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _openOfficialPortal(_portalMapUrl),
+                icon: const Icon(Icons.map_outlined, size: 16),
+                label: const Text('Peta CCTV'),
+              ),
+              TextButton.icon(
+                onPressed: () => _openOfficialPortal(_portalHomeUrl),
+                icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                label: const Text('Portal Utama'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pub = context.watch<PublicDataController>();
     final q = _searchCtrl.text.trim().toLowerCase();
     final cams = pub.cctvCameras.where((c) {
+      if (_selectedDistrictId != null && c.districtId != _selectedDistrictId) {
+        return false;
+      }
       if (q.isEmpty) return true;
       return c.name.toLowerCase().contains(q) ||
-          c.address.toLowerCase().contains(q);
+          c.address.toLowerCase().contains(q) ||
+          c.providerName.toLowerCase().contains(q);
     }).toList();
 
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: const BlastAppBar(
         title: 'Daftar CCTV Publik',
-        subtitle: 'Kamera resmi terhubung ke pusat data BlastSafe',
+        subtitle: 'CCTV Seribu Wajah & kamera resmi Pemkot Bandar Lampung',
       ),
       body: Column(
         children: [
           Container(
             color: AppColors.surfaceCard,
-            padding: const EdgeInsets.all(16),
-            child: BlastSearchField(
-              controller: _searchCtrl,
-              hint: 'Cari lokasi atau nama CCTV...',
-              onChanged: (_) => setState(() {}),
-              onClear: () => setState(() {}),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Column(
+              children: [
+                BlastSearchField(
+                  controller: _searchCtrl,
+                  hint: 'Cari lokasi atau nama CCTV...',
+                  onChanged: (_) => setState(() {}),
+                  onClear: () => setState(() {}),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 34,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: BlastFilterChip(
+                          label: 'Semua Kecamatan',
+                          selected: _selectedDistrictId == null,
+                          onTap: () => setState(() => _selectedDistrictId = null),
+                        ),
+                      ),
+                      ...pub.districts.map(
+                        (d) => Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: BlastFilterChip(
+                            label: d.name,
+                            selected: _selectedDistrictId == d.id,
+                            onTap: () =>
+                                setState(() => _selectedDistrictId = d.id),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
           const Divider(height: 1),
+          _buildOfficialPortalBanner(),
           Expanded(
             child: pub.isLoading && pub.cctvCameras.isEmpty
                 ? const BlastLoadingSkeleton()
                 : cams.isEmpty
                     ? const BlastEmptyState(
                         icon: Icons.videocam_off_outlined,
-                        title: 'Belum Ada CCTV Publik Aktif',
+                        title: 'Belum Ada Kamera Terdaftar di Aplikasi',
                         description:
-                            'Daftar URL kamera CCTV resmi dari instansi belum dikonfigurasi oleh administrator. Kami tidak menampilkan tayangan simulasi palsu.',
+                            'Administrator dapat menambahkan kamera CCTV resmi ke tabel cctv_cameras. Anda tetap dapat memantau langsung melalui tombol Portal Resmi Seribu Wajah di atas.',
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.all(16),
