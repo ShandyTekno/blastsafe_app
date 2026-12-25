@@ -1,32 +1,29 @@
-# Laporan Final Hardening & Review Migrasi Database (Fase 8A.1)
+# Laporan Final Koreksi Database & Persiapan Staging (Fase 8A.2)
 
-**Status:** Draft Terkoreksi — **Belum Diterapkan ke Produksi**
+**Status:** Draft Siap Uji Staging — **Belum Diterapkan ke Produksi**
 
-## Perbaikan Keamanan & Integritas yang Diterapkan
+## 1. Perbaikan Blocker Fase 8A.2
+1. **Urutan Dependensi (`002` vs `003`)**: `is_public_report()` dan policy interaksi forum (`report_likes`, `report_bookmarks`, `report_comments`) dipindahkan ke `003` setelah `report_capture_metadata` dibuat, sehingga eksekusi berurutan `001 → 006` bebas error dependensi.
+2. **Validasi 20 Kecamatan Bandar Lampung (`001` & `public_data_repository.dart`)**:
+   - Memperbaiki kode Kemendagri resmi (`18.71.05` = Tanjung Karang Timur, `18.71.06` = Tanjung Karang Pusat, `18.71.07` = Teluk Betung Selatan, `18.71.08` = Teluk Betung Barat, dst.).
+   - Mengosongkan (`NULL`) `bmkg_adm4_code` & koordinat yang belum terverifikasi per kelurahan resmi serta menambahkan kolom `is_adm4_verified`.
+3. **Privasi Metadata Laporan (`003`)**:
+   - `report_capture_metadata` `SELECT` dibatasi **hanya** untuk `auth.uid() = author_id OR public.is_active_admin()`.
+   - Menambahkan fungsi proyeksi publik `get_public_reports()` yang hanya menampilkan data kejadian `published` tanpa GPS kamera, akurasi, atau idempotency key.
+   - Menambahkan helper `is_published_media_object()` untuk akses storage media `published` tanpa membuka tabel metadata privat.
+4. **Hardening `SECURITY DEFINER` & GUC (`002`, `003`, `004`, `005`)**:
+   - Mengganti pola `current_user` pada trigger guard (`guard_profile_internal_fields`, `guard_report_state_transitions`) dengan `SECURITY INVOKER` + GUC transaksi (`app.allow_admin_profile_mutation`, `app.allow_report_state_mutation`) yang hanya disetel oleh RPC terotorisasi atau `service_role`.
+5. **Integritas Moderasi & Anti-Bypass Legacy (`003`, `004`, `005`)**:
+   - `finalize_report_upload()` mewajibkan `media_object_key` terikat ke `user_id/report_id`.
+   - `ai_apply_assessment()` menolak menimpa `pending_admin`, `published`, `rejected`, atau `removed`.
+   - Menambahkan `admin_moderate_comment()` di server dan mengaktifkan RLS pada tabel legacy `laporan`, `shelter`, dan `app_status`.
+   - Mencabut akses `INSERT` langsung pada `admin_audit_logs` dari aplikasi admin.
+6. **Notifikasi & Token Perangkat (`006`)**:
+   - Memisahkan `is_public_broadcast` umum (`target_all_users = TRUE`) dari target kecamatan spesifik (`target_district_ids` divalidasi terhadap `public.districts`).
+   - `delivery_status` ditentukan di backend oleh `admin_send_broadcast()`.
+   - Menambahkan RPC `register_device_token()` untuk mencabut kepemilikan token aktif dari akun lain pada perangkat yang sama.
 
-1. **Foundation & Kompatibilitas v1 (`001`)**:
-   - Menambahkan seed 20 kecamatan Bandar Lampung dan backfill `district_statuses` agar FK selalu valid.
-   - Menambahkan constraint kapasitas shelter (`chk_shelter_capacity_valid`) pada tabel legacy `shelter` secara non-destruktif (`NOT VALID` agar baris legacy tetap aman) serta trigger `prevent_audit_log_mutation()` agar `admin_audit_logs` bersifat append-only.
-2. **Auth & RLS (`002`)**:
-   - `is_active_admin()` dan `is_verified_active_citizen()` memakai `INNER JOIN` + `SET search_path = public, auth` sehingga **fail-closed** (`FALSE`) bila profil atau role belum ada.
-   - `handle_new_auth_user()` menangani konflik username otomatis dan terpasang pada trigger `on_auth_user_created`, disertai backfill pengguna existing.
-   - `public_profiles` dicabut aksesnya dari `anon` (hanya `authenticated` dan `service_role`).
-   - Trigger `guard_profile_internal_fields()` mencegah warga mengubah `account_status` atau `id`.
-   - Policy `report_likes`, `report_bookmarks`, dan `report_comments` memvalidasi `is_public_report(report_id)` sehingga tidak dapat menyasar laporan privat/pending/ditolak.
-3. **Storage & Laporan (`003`)**:
-   - Trigger `guard_report_state_transitions()` memaksa nilai awal aman (`uploading`, `none`, `unverified`) dan memblokir update langsung dari client ke field moderasi.
-   - RPC `finalize_report_upload()` memverifikasi kepemilikan dan keberadaan objek di bucket privat `report_media_private` sebelum memindahkan state ke `pending_validation`.
-4. **AI Moderation & Admin Moderation RPC (`004`)**:
-   - `ai_apply_assessment()` menghapus parameter bebas `p_target_state`, menentukan status tujuan sepenuhnya di server dari `p_outcome`, memvalidasi `idempotency_key` terhadap `report_id`, dan membatasi `EXECUTE` hanya untuk `service_role`.
-   - `admin_moderate_report()` mewajibkan `p_evidence_note` untuk `official_verify`, membatasi `official_verify` hanya untuk laporan `published`, mewajibkan alasan `reject`/`remove`, serta mencatat `moderation_actions` dan `admin_audit_logs`.
-5. **Admin Management (`005`)**:
-   - Menambahkan `guard_shelter_integrity()` pada DB (blokir hapus jika `"currentOccupancy" > 0` dan cegah okupansi > kapasitas).
-   - Menambahkan RPC atomik `admin_update_district_status()` dan memperketat `admin_set_user_account_status()` (cegah self-block & blokir sesama admin).
-6. **Notification Security (`006`)**:
-   - Memisahkan `user_notification_states` (`is_read`, `is_deleted` per user) dari konten bersama `notifications`.
-   - Memperbaiki deduplikasi ketika `recipient_user_id IS NULL` lewat partial unique index `idx_notifications_dedupe_public`.
-   - Menambahkan trigger `guard_notification_report_published()` dan RPC atomik `admin_send_broadcast()`.
+## 2. Temuan & Langkah yang Masih Tertunda
+- **Eksekusi SQL Nyata**: Skrip [rls_security_verification.sql](file:///d:/EL/04.%20Semester%204/Pemrograman%20Mobile%201/blastsafe_vpro/supabase/tests/rls_security_verification.sql) belum dieksekusi karena `supabase`, `psql`, dan `docker` tidak tersedia di mesin lokal. Ikuti [staging_setup_guide.md](file:///d:/EL/04.%20Semester%204/Pemrograman%20Mobile%201/blastsafe_vpro/docs/staging_setup_guide.md) sebelum penerapan ke produksi.
+- **Kode ADM4 Kelurahan BMKG**: Perlu pengisian kode ADM4 kelurahan resmi BMKG untuk tiap kecamatan agar prakiraan cuaca BMKG per kecamatan dapat aktif penuh.
 
-## Status Pengujian Database
-- Pengujian live PostgreSQL/Supabase belum dapat dijalankan di mesin lokal karena `supabase`, `psql`, dan `docker` tidak terpasang.
-- Skrip uji [rls_security_verification.sql](file:///d:/EL/04.%20Semester%204/Pemrograman%20Mobile%201/blastsafe_vpro/supabase/tests/rls_security_verification.sql) siap dieksekusi di Supabase SQL Editor staging/lokal sebelum persetujuan produksi.

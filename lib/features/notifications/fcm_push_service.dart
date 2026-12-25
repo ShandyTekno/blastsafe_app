@@ -94,12 +94,9 @@ class FcmPushService implements PushNotificationGateway {
     final client = _safeClient;
     if (client == null) return;
     try {
-      await client.from('user_device_tokens').upsert({
-        'user_id': userId,
-        'token': newToken,
-        'platform': 'android',
-        'is_active': true,
-        'updated_at': DateTime.now().toIso8601String(),
+      await client.rpc('register_device_token', params: {
+        'p_token': newToken,
+        'p_platform': 'android',
       });
     } catch (_) {}
   }

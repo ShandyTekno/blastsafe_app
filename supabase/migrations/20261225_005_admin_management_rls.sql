@@ -1,17 +1,14 @@
 -- =============================================================================
--- BlastSafe 2.0 — Phase 6 Admin Management, Shelter Guards & RBAC RLS (HARDENED)
+-- BlastSafe 2.0 — Phase 6 Admin Management, Shelter Guards & RBAC RLS (Fase 8A.2)
 -- Status: BELUM DITERAPKAN ke database produksi.
 -- Review & persetujuan pemilik wajib sebelum dijalankan di Supabase SQL Editor.
 -- =============================================================================
 
--- 1. Policies Admin (Append-Only Audit Logs + RBAC)
+-- 1. Policies Admin (Idempoten penuh, cabut INSERT langsung ke audit log & bypass wilayah)
 DO $$
 BEGIN
+  -- district_statuses: hanya SELECT publik; mutasi WAJIB lewat RPC admin_update_district_status()
   DROP POLICY IF EXISTS "Only active admins update district statuses" ON public.district_statuses;
-  CREATE POLICY "Only active admins update district statuses"
-    ON public.district_statuses FOR ALL
-    USING (public.is_active_admin())
-    WITH CHECK (public.is_active_admin());
 
   DROP POLICY IF EXISTS "Public read district status history" ON public.district_status_history;
   CREATE POLICY "Public read district status history"
@@ -19,9 +16,28 @@ BEGIN
     USING (true);
 
   DROP POLICY IF EXISTS "Only active admins insert district status history" ON public.district_status_history;
-  CREATE POLICY "Only active admins insert district status history"
-    ON public.district_status_history FOR INSERT
-    WITH CHECK (public.is_active_admin() AND auth.uid() = actor_id);
+
+  -- Kunci tabel legacy `app_status` agar tidak menjadi jalur bypass perubahan status wilayah
+  IF to_regclass('public.app_status') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Public read app_status" ON public.app_status;
+    CREATE POLICY "Public read app_status"
+      ON public.app_status FOR SELECT
+      USING (true);
+  END IF;
+
+  -- Kunci tabel legacy `shelter`: SELECT publik, mutasi HANYA admin aktif
+  IF to_regclass('public.shelter') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Public read shelter" ON public.shelter;
+    CREATE POLICY "Public read shelter"
+      ON public.shelter FOR SELECT
+      USING (true);
+
+    DROP POLICY IF EXISTS "Only active admins manage shelter" ON public.shelter;
+    CREATE POLICY "Only active admins manage shelter"
+      ON public.shelter FOR ALL
+      USING (public.is_active_admin())
+      WITH CHECK (public.is_active_admin());
+  END IF;
 
   DROP POLICY IF EXISTS "Only active admins manage cctv cameras" ON public.cctv_cameras;
   CREATE POLICY "Only active admins manage cctv cameras"
@@ -29,26 +45,20 @@ BEGIN
     USING (public.is_active_admin())
     WITH CHECK (public.is_active_admin());
 
-  -- Audit logs bersifat append-only (hanya SELECT & INSERT oleh admin aktif; UPDATE/DELETE diblokir)
+  -- Audit logs: HANYA SELECT untuk admin aktif. INSERT langsung dari client DICABUT;
+  -- seluruh catatan audit wajib dihasilkan melalui RPC SECURITY DEFINER backend.
   DROP POLICY IF EXISTS "Only active admins read and insert audit logs" ON public.admin_audit_logs;
+  DROP POLICY IF EXISTS "Only active admins read audit logs" ON public.admin_audit_logs;
+  DROP POLICY IF EXISTS "Only active admins insert audit logs" ON public.admin_audit_logs;
   CREATE POLICY "Only active admins read audit logs"
     ON public.admin_audit_logs FOR SELECT
     USING (public.is_active_admin());
-
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies WHERE tablename = 'admin_audit_logs' AND policyname = 'Only active admins insert audit logs'
-  ) THEN
-    CREATE POLICY "Only active admins insert audit logs"
-      ON public.admin_audit_logs FOR INSERT
-      WITH CHECK (public.is_active_admin() AND auth.uid() = actor_id);
-  END IF;
 END $$;
 
 -- 2. Trigger database pada tabel legacy `shelter` (validasi kapasitas & larang hapus jika ada pengungsi)
 CREATE OR REPLACE FUNCTION public.guard_shelter_integrity()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = public, auth
 AS $$
 BEGIN
@@ -148,7 +158,7 @@ $$;
 REVOKE ALL ON FUNCTION public.admin_update_district_status(TEXT, TEXT, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_update_district_status(TEXT, TEXT, TEXT) TO authenticated, service_role;
 
--- 4. RPC Atomik: Blokir / Buka Blokir Akun Warga (Wajib alasan + Cegah self-block)
+-- 4. RPC Atomik: Blokir / Buka Blokir Akun Warga (GUC guard + cegah self-block & sesama admin)
 CREATE OR REPLACE FUNCTION public.admin_set_user_account_status(
   p_target_user_id UUID,
   p_new_status TEXT,
@@ -196,6 +206,7 @@ BEGIN
     RAISE EXCEPTION 'Forbidden: cannot block/unblock another administrator via app RPC';
   END IF;
 
+  PERFORM set_config('app.allow_admin_profile_mutation', 'true', true);
   UPDATE public.profiles
   SET account_status = p_new_status,
       updated_at = NOW()

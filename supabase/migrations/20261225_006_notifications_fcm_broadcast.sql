@@ -1,10 +1,10 @@
 -- =============================================================================
--- BlastSafe 2.0 — Phase 7 Notifications, Per-User Inbox States, FCM & Broadcast (HARDENED)
+-- BlastSafe 2.0 — Phase 7 Notifications, District Targeting, FCM & Broadcast (Fase 8A.2)
 -- Status: BELUM DITERAPKAN ke database produksi.
 -- Review & persetujuan pemilik wajib sebelum dijalankan di Supabase SQL Editor.
 -- =============================================================================
 
--- 1. Konten Notifikasi Bersama / Personal (Immutable oleh warga biasa)
+-- 1. Konten Notifikasi Bersama / Targeted / Personal (Immutable oleh warga)
 CREATE TABLE IF NOT EXISTS public.notifications (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL CHECK (LENGTH(TRIM(title)) > 0),
@@ -26,7 +26,6 @@ CREATE TABLE IF NOT EXISTS public.notifications (
   )
 );
 
--- Deduplikasi terpisah untuk personal & publik (menangani recipient_user_id IS NULL)
 CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_dedupe_recipient
   ON public.notifications (dedupe_key, recipient_user_id)
   WHERE dedupe_key IS NOT NULL AND recipient_user_id IS NOT NULL;
@@ -91,7 +90,6 @@ CREATE TABLE IF NOT EXISTS public.broadcast_campaigns (
 CREATE OR REPLACE FUNCTION public.guard_notification_report_published()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
@@ -117,32 +115,37 @@ ALTER TABLE public.user_notification_preferences ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_device_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.broadcast_campaigns ENABLE ROW LEVEL SECURITY;
 
--- 6. RLS Policies
+-- 6. RLS Policies (Memisahkan pengumuman publik umum vs broadcast bertarget kecamatan)
 DO $$
 BEGIN
-  -- Warga hanya boleh membaca broadcast publik atau notifikasi miliknya (tanpa hak UPDATE/DELETE konten)
   DROP POLICY IF EXISTS "notifications_read_public_or_owner" ON public.notifications;
   CREATE POLICY "notifications_read_public_or_owner"
     ON public.notifications FOR SELECT
     USING (
-      is_public_broadcast = TRUE
+      (is_public_broadcast = TRUE AND target_all_users = TRUE)
+      OR (
+        is_public_broadcast = TRUE
+        AND target_all_users = FALSE
+        AND EXISTS (
+          SELECT 1 FROM public.profiles p
+          WHERE p.id = auth.uid()
+            AND p.domicile_district_id = ANY(notifications.target_district_ids)
+        )
+      )
       OR auth.uid() = recipient_user_id
       OR public.is_active_admin()
     );
 
-  -- Status baca/hapus per-pengguna hanya boleh diubah oleh pemilik inbox tersebut
   DROP POLICY IF EXISTS "user_notification_states_owner_only" ON public.user_notification_states;
   CREATE POLICY "user_notification_states_owner_only"
     ON public.user_notification_states FOR ALL
     USING (auth.uid() = user_id)
     WITH CHECK (auth.uid() = user_id);
 
-  -- Hanya admin aktif berwenang (via user_roles + profiles.account_status) yang dapat mengelola broadcast
   DROP POLICY IF EXISTS "broadcast_admin_only" ON public.broadcast_campaigns;
   CREATE POLICY "broadcast_admin_only"
-    ON public.broadcast_campaigns FOR ALL
-    USING (public.is_active_admin())
-    WITH CHECK (public.is_active_admin());
+    ON public.broadcast_campaigns FOR SELECT
+    USING (public.is_active_admin());
 
   DROP POLICY IF EXISTS "prefs_owner_only" ON public.user_notification_preferences;
   CREATE POLICY "prefs_owner_only"
@@ -157,7 +160,48 @@ BEGIN
     WITH CHECK (auth.uid() = user_id);
 END $$;
 
--- 7. RPC Atomik & Idempoten untuk Broadcast Resmi Administrator
+-- 7. RPC Registrasi Token Perangkat Aman (mencabut kepemilikan token aktif dari akun lain di perangkat yang sama)
+CREATE OR REPLACE FUNCTION public.register_device_token(
+  p_token TEXT,
+  p_platform TEXT DEFAULT 'android'
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  IF LENGTH(TRIM(COALESCE(p_token, ''))) = 0 THEN
+    RAISE EXCEPTION 'Device token is required';
+  END IF;
+
+  UPDATE public.user_device_tokens
+  SET is_active = FALSE,
+      revoked_at = NOW()
+  WHERE token = p_token
+    AND user_id <> auth.uid()
+    AND is_active = TRUE;
+
+  INSERT INTO public.user_device_tokens (user_id, token, platform, is_active, updated_at, revoked_at)
+  VALUES (auth.uid(), p_token, p_platform, TRUE, NOW(), NULL)
+  ON CONFLICT (user_id, token) DO UPDATE
+  SET is_active = TRUE,
+      platform = EXCLUDED.platform,
+      updated_at = NOW(),
+      revoked_at = NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.register_device_token(TEXT, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.register_device_token(TEXT, TEXT) TO authenticated, service_role;
+
+-- 8. RPC Atomik & Idempoten untuk Broadcast Resmi Administrator
+-- delivery_status ditentukan oleh backend; target kecamatan divalidasi terhadap public.districts.
+DROP FUNCTION IF EXISTS public.admin_send_broadcast(TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TEXT[], TEXT);
 CREATE OR REPLACE FUNCTION public.admin_send_broadcast(
   p_idempotency_key TEXT,
   p_title TEXT,
@@ -165,8 +209,7 @@ CREATE OR REPLACE FUNCTION public.admin_send_broadcast(
   p_category TEXT DEFAULT 'peringatan',
   p_priority TEXT DEFAULT 'penting',
   p_target_all_users BOOLEAN DEFAULT TRUE,
-  p_target_district_ids TEXT[] DEFAULT '{}',
-  p_delivery_status TEXT DEFAULT 'inAppOnlyFcmUnconfigured'
+  p_target_district_ids TEXT[] DEFAULT '{}'
 )
 RETURNS TEXT
 LANGUAGE plpgsql
@@ -177,6 +220,8 @@ DECLARE
   v_existing_id TEXT;
   v_campaign_id TEXT;
   v_admin_name TEXT;
+  v_valid_count INTEGER;
+  v_delivery_status TEXT;
 BEGIN
   IF NOT public.is_active_admin() THEN
     RAISE EXCEPTION 'Forbidden: active admin required';
@@ -186,8 +231,17 @@ BEGIN
     RAISE EXCEPTION 'idempotency_key is required';
   END IF;
 
-  IF NOT p_target_all_users AND COALESCE(cardinality(p_target_district_ids), 0) = 0 THEN
-    RAISE EXCEPTION 'Target districts are required when target_all_users is false';
+  IF NOT p_target_all_users THEN
+    IF COALESCE(cardinality(p_target_district_ids), 0) = 0 THEN
+      RAISE EXCEPTION 'Target districts are required when target_all_users is false';
+    END IF;
+    SELECT COUNT(*) INTO v_valid_count
+    FROM public.districts
+    WHERE id = ANY(p_target_district_ids);
+
+    IF v_valid_count <> cardinality(p_target_district_ids) THEN
+      RAISE EXCEPTION 'One or more target_district_ids do not exist in public.districts';
+    END IF;
   END IF;
 
   SELECT id INTO v_existing_id
@@ -201,12 +255,15 @@ BEGIN
   v_campaign_id := 'bc_' || replace(gen_random_uuid()::text, '-', '');
   SELECT display_name INTO v_admin_name FROM public.profiles WHERE id = auth.uid();
 
+  -- Status pengiriman ditentukan backend (jujur: FCM belum aktif)
+  v_delivery_status := 'inAppOnlyFcmUnconfigured';
+
   INSERT INTO public.broadcast_campaigns (
     id, idempotency_key, title, message, category, priority,
     target_all_users, target_district_ids, created_by, created_by_name, delivery_status
   ) VALUES (
     v_campaign_id, p_idempotency_key, TRIM(p_title), TRIM(p_message), p_category, p_priority,
-    p_target_all_users, COALESCE(p_target_district_ids, '{}'), auth.uid(), COALESCE(v_admin_name, 'Admin'), p_delivery_status
+    p_target_all_users, COALESCE(p_target_district_ids, '{}'), auth.uid(), COALESCE(v_admin_name, 'Admin'), v_delivery_status
   );
 
   INSERT INTO public.notifications (
@@ -228,7 +285,8 @@ BEGIN
     jsonb_build_object(
       'target_all_users', p_target_all_users,
       'target_district_ids', COALESCE(p_target_district_ids, '{}'),
-      'priority', p_priority
+      'priority', p_priority,
+      'delivery_status', v_delivery_status
     )
   );
 
@@ -236,5 +294,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.admin_send_broadcast(TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TEXT[], TEXT) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.admin_send_broadcast(TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TEXT[], TEXT) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.admin_send_broadcast(TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TEXT[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_send_broadcast(TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TEXT[]) TO authenticated, service_role;

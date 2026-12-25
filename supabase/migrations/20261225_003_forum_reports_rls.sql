@@ -1,12 +1,13 @@
 -- =============================================================================
--- BlastSafe 2.0 — Phase 4 Forum, Private Media & Report Capture Metadata (HARDENED)
+-- BlastSafe 2.0 — Phase 4 Forum, Private Metadata, Public Projection & Storage (Fase 8A.2)
 -- Status: BELUM DITERAPKAN ke database produksi.
 -- Review & persetujuan pemilik wajib sebelum dijalankan di Supabase SQL Editor.
 -- =============================================================================
 
--- 1. Metadata Pengambilan Kamera & GPS (Privat sebelum dipublikasikan)
+-- 1. Metadata Pengambilan Kamera & GPS (PRIVAT: hanya pemilik & admin aktif)
 CREATE TABLE IF NOT EXISTS public.report_capture_metadata (
   report_id TEXT PRIMARY KEY,
+  laporan_id TEXT,
   author_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   idempotency_key TEXT NOT NULL UNIQUE,
   category TEXT NOT NULL CHECK (
@@ -19,6 +20,9 @@ CREATE TABLE IF NOT EXISTS public.report_capture_metadata (
       'kondisi_pulih'
     )
   ),
+  description TEXT NOT NULL DEFAULT '',
+  location_label TEXT NOT NULL DEFAULT '',
+  district_id TEXT REFERENCES public.districts(id),
   capture_lat DOUBLE PRECISION NOT NULL CHECK (capture_lat BETWEEN -90 AND 90),
   capture_lng DOUBLE PRECISION NOT NULL CHECK (capture_lng BETWEEN -180 AND 180),
   capture_accuracy_m DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (capture_accuracy_m >= 0),
@@ -45,6 +49,7 @@ CREATE TABLE IF NOT EXISTS public.report_capture_metadata (
     official_verification IN ('unverified', 'verified')
   ),
   media_object_key TEXT NOT NULL CHECK (LENGTH(TRIM(media_object_key)) > 0),
+  is_video BOOLEAN NOT NULL DEFAULT FALSE,
   rejection_reason TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -58,17 +63,98 @@ CREATE INDEX IF NOT EXISTS idx_report_capture_author
 
 ALTER TABLE public.report_capture_metadata ENABLE ROW LEVEL SECURITY;
 
--- 2. Trigger anti-manipulasi: Client tidak boleh mengatur publication_source / official_verification
+-- 2. Fungsi helper publikasi laporan (dibuat SETELAH report_capture_metadata ada)
+CREATE OR REPLACE FUNCTION public.is_public_report(p_report_id TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.report_capture_metadata r
+    WHERE r.report_id = p_report_id
+      AND r.publication_state = 'published'
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.is_public_report(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_public_report(TEXT) TO anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.is_published_media_object(p_object_key TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.report_capture_metadata r
+    WHERE r.media_object_key = p_object_key
+      AND r.publication_state = 'published'
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.is_published_media_object(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_published_media_object(TEXT) TO anon, authenticated, service_role;
+
+-- 3. Public Report Projection (Hanya mengekspos data kejadian published; ZERO metadata GPS kamera/idempotency)
+CREATE OR REPLACE FUNCTION public.get_public_reports(p_limit INTEGER DEFAULT 60)
+RETURNS TABLE (
+  report_id TEXT,
+  author_id UUID,
+  category TEXT,
+  description TEXT,
+  location_label TEXT,
+  district_id TEXT,
+  incident_lat DOUBLE PRECISION,
+  incident_lng DOUBLE PRECISION,
+  publication_source TEXT,
+  official_verification TEXT,
+  media_object_key TEXT,
+  is_video BOOLEAN,
+  created_at TIMESTAMPTZ
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    r.report_id,
+    r.author_id,
+    r.category,
+    r.description,
+    r.location_label,
+    r.district_id,
+    r.incident_lat,
+    r.incident_lng,
+    r.publication_source,
+    r.official_verification,
+    r.media_object_key,
+    r.is_video,
+    r.created_at
+  FROM public.report_capture_metadata r
+  WHERE r.publication_state = 'published'
+  ORDER BY r.created_at DESC
+  LIMIT LEAST(GREATEST(COALESCE(p_limit, 60), 1), 200);
+$$;
+
+REVOKE ALL ON FUNCTION public.get_public_reports(INTEGER) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_reports(INTEGER) TO anon, authenticated, service_role;
+
+-- 4. Guard Trigger State Laporan (SECURITY INVOKER + GUC transaksi; tidak memakai current_user)
 CREATE OR REPLACE FUNCTION public.guard_report_state_transitions()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = public, auth
 AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    -- Paksa nilai awal aman dari server
-    IF current_user NOT IN ('postgres', 'supabase_admin', 'service_role') THEN
+    IF COALESCE(auth.role(), '') <> 'service_role'
+       AND COALESCE(current_setting('app.allow_report_state_mutation', true), '') <> 'true' THEN
       NEW.publication_state := 'uploading';
       NEW.publication_source := 'none';
       NEW.official_verification := 'unverified';
@@ -78,9 +164,9 @@ BEGIN
   END IF;
 
   IF TG_OP = 'UPDATE' THEN
-    -- Hanya service_role atau RPC terverifikasi (pg_trigger_depth / session) yang boleh ubah state moderasi
-    IF current_user NOT IN ('postgres', 'supabase_admin', 'service_role') THEN
-      RAISE EXCEPTION 'Direct updates to report_capture_metadata moderation fields are forbidden; use RPC';
+    IF COALESCE(auth.role(), '') <> 'service_role'
+       AND COALESCE(current_setting('app.allow_report_state_mutation', true), '') <> 'true' THEN
+      RAISE EXCEPTION 'Direct updates to report_capture_metadata are forbidden; use RPC';
     END IF;
     NEW.updated_at := NOW();
     RETURN NEW;
@@ -95,7 +181,7 @@ CREATE TRIGGER trg_guard_report_state_transitions
   BEFORE INSERT OR UPDATE ON public.report_capture_metadata
   FOR EACH ROW EXECUTE FUNCTION public.guard_report_state_transitions();
 
--- 3. RPC Finalisasi Upload (tidak bisa dilewati, hanya oleh pemilik aktif terverifikasi)
+-- 5. RPC Finalisasi Upload (validasi kepemilikan + objek terikat ke report_id di bucket privat)
 CREATE OR REPLACE FUNCTION public.finalize_report_upload(
   p_report_id TEXT,
   p_media_object_key TEXT
@@ -129,16 +215,20 @@ BEGIN
     RETURN v_row.publication_state;
   END IF;
 
-  -- Pastikan file media benar-benar ada di bucket privat milik pemilik
+  -- Validasi media terikat ke folder user DAN report_id laporan yang bersangkutan
+  IF p_media_object_key NOT LIKE (auth.uid()::text || '/' || p_report_id || '%') THEN
+    RAISE EXCEPTION 'Media key must belong to report % under owner path', p_report_id;
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM storage.objects o
     WHERE o.bucket_id = 'report_media_private'
       AND o.name = p_media_object_key
-      AND (storage.foldername(o.name))[1] = auth.uid()::text
   ) THEN
-    RAISE EXCEPTION 'Media object % not found in private storage for owner', p_media_object_key;
+    RAISE EXCEPTION 'Media object % not found in private storage', p_media_object_key;
   END IF;
 
+  PERFORM set_config('app.allow_report_state_mutation', 'true', true);
   UPDATE public.report_capture_metadata
   SET publication_state = 'pending_validation',
       media_object_key = p_media_object_key,
@@ -152,17 +242,13 @@ $$;
 REVOKE ALL ON FUNCTION public.finalize_report_upload(TEXT, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.finalize_report_upload(TEXT, TEXT) TO authenticated, service_role;
 
--- 4. RLS Policies untuk `report_capture_metadata`
+-- 6. RLS Policies: report_capture_metadata STRICTLY privat (hanya owner & admin) + Forum & Legacy
 DO $$
 BEGIN
   DROP POLICY IF EXISTS "Owner or admin read capture metadata" ON public.report_capture_metadata;
   CREATE POLICY "Owner or admin read capture metadata"
     ON public.report_capture_metadata FOR SELECT
-    USING (
-      auth.uid() = author_id
-      OR public.is_active_admin()
-      OR publication_state = 'published'
-    );
+    USING (auth.uid() = author_id OR public.is_active_admin());
 
   DROP POLICY IF EXISTS "Verified citizen insert capture metadata" ON public.report_capture_metadata;
   CREATE POLICY "Verified citizen insert capture metadata"
@@ -174,9 +260,61 @@ BEGIN
       AND publication_source = 'none'
       AND official_verification = 'unverified'
     );
+
+  -- Interaksi Forum: hanya boleh menarget laporan publik yang valid
+  DROP POLICY IF EXISTS "Verified citizens manage own likes" ON public.report_likes;
+  CREATE POLICY "Verified citizens manage own likes"
+    ON public.report_likes FOR ALL
+    USING (auth.uid() = user_id AND public.is_verified_active_citizen())
+    WITH CHECK (
+      auth.uid() = user_id
+      AND public.is_verified_active_citizen()
+      AND public.is_public_report(report_id)
+    );
+
+  DROP POLICY IF EXISTS "Bookmarks private to owner" ON public.report_bookmarks;
+  CREATE POLICY "Bookmarks private to owner"
+    ON public.report_bookmarks FOR ALL
+    USING (auth.uid() = user_id AND public.is_verified_active_citizen())
+    WITH CHECK (
+      auth.uid() = user_id
+      AND public.is_verified_active_citizen()
+      AND public.is_public_report(report_id)
+    );
+
+  DROP POLICY IF EXISTS "Public read active comments" ON public.report_comments;
+  CREATE POLICY "Public read active comments"
+    ON public.report_comments FOR SELECT
+    USING (
+      (status = 'active' AND public.is_public_report(report_id))
+      OR public.is_active_admin()
+    );
+
+  DROP POLICY IF EXISTS "Verified citizens insert comments" ON public.report_comments;
+  CREATE POLICY "Verified citizens insert comments"
+    ON public.report_comments FOR INSERT
+    WITH CHECK (
+      auth.uid() = author_id
+      AND public.is_verified_active_citizen()
+      AND public.is_public_report(report_id)
+    );
+
+  -- Kunci tabel legacy `laporan` agar tidak menjadi jalur bypass
+  IF to_regclass('public.laporan') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Public read legacy verified reports" ON public.laporan;
+    CREATE POLICY "Public read legacy verified reports"
+      ON public.laporan FOR SELECT
+      USING (true);
+
+    DROP POLICY IF EXISTS "Only admins mutate legacy reports" ON public.laporan;
+    CREATE POLICY "Only admins mutate legacy reports"
+      ON public.laporan FOR ALL
+      USING (public.is_active_admin())
+      WITH CHECK (public.is_active_admin());
+  END IF;
 END $$;
 
--- 5. Private Storage Bucket & Media Access Policy (tidak mengekspos pending/rejected/removed)
+-- 7. Private Storage Bucket & Media Policy
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('report_media_private', 'report_media_private', FALSE)
 ON CONFLICT (id) DO UPDATE SET public = FALSE;
@@ -200,17 +338,12 @@ BEGIN
       AND (
         auth.uid()::text = (storage.foldername(name))[1]
         OR public.is_active_admin()
-        OR EXISTS (
-          SELECT 1
-          FROM public.report_capture_metadata r
-          WHERE r.media_object_key = storage.objects.name
-            AND r.publication_state = 'published'
-        )
+        OR public.is_published_media_object(storage.objects.name)
       )
     );
 END $$;
 
--- 6. Retensi & pembersihan draft `uploading` kedaluwarsa (> 24 jam) — hanya untuk service_role
+-- 8. Retensi & pembersihan draft `uploading` kedaluwarsa (> 24 jam) — hanya untuk service_role
 CREATE OR REPLACE FUNCTION public.cleanup_stale_uploading_reports()
 RETURNS INTEGER
 LANGUAGE plpgsql
@@ -220,6 +353,7 @@ AS $$
 DECLARE
   v_deleted INTEGER;
 BEGIN
+  PERFORM set_config('app.allow_report_state_mutation', 'true', true);
   DELETE FROM public.report_capture_metadata
   WHERE publication_state = 'uploading'
     AND created_at < NOW() - INTERVAL '24 hours';

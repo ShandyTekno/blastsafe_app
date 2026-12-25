@@ -1,30 +1,42 @@
 -- =============================================================================
--- BlastSafe 2.0 — Database Security & RLS Verification Script (Staging / Local)
--- Jalankan di database staging/lokal (dalam ROLLBACK transaction) untuk menguji:
--- anon, citizen belum terverifikasi, citizen terverifikasi, citizen diblokir,
--- admin aktif, dan service_role worker.
+-- BlastSafe 2.0 — Comprehensive Database Security & Integration Test (Fase 8A.2)
+-- Jalankan di database staging/lokal (dalam ROLLBACK transaction) setelah migrasi 001–006.
+-- Menguji: registrasi & backfill, anon, citizen, blocked citizen, admin, service_role,
+-- metadata privacy, storage, AI race condition (pending_admin), audit log, shelter/CCTV, & broadcast.
 -- =============================================================================
 
 BEGIN;
 
--- Siapkan user uji di auth.users
+-- A. Uji Registrasi Pengguna Baru via Trigger + Backfill + Admin Bootstrap
 INSERT INTO auth.users (id, email, email_confirmed_at, raw_user_meta_data)
 VALUES
-  ('00000000-0000-0000-0000-000000000001', 'unverified@test.id', NULL, '{"display_name":"Unverified"}'),
-  ('00000000-0000-0000-0000-000000000002', 'verified@test.id', NOW(), '{"display_name":"Verified"}'),
+  ('00000000-0000-0000-0000-000000000001', 'unverified@test.id', NULL, '{"display_name":"Unverified","username":"warga_test"}'),
+  ('00000000-0000-0000-0000-000000000002', 'verified@test.id', NOW(), '{"display_name":"Verified","username":"warga_test"}'),
   ('00000000-0000-0000-0000-000000000003', 'blocked@test.id', NOW(), '{"display_name":"Blocked"}'),
   ('00000000-0000-0000-0000-000000000004', 'admin@test.id', NOW(), '{"display_name":"Admin"}')
 ON CONFLICT (id) DO NOTHING;
 
-UPDATE public.profiles
-SET account_status = 'blocked'
+-- Pastikan resolusi konflik username berjalan tanpa error & profil/role terbentuk
+DO $$
+BEGIN
+  IF (SELECT COUNT(*) FROM public.profiles WHERE id IN (
+    '00000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000002'
+  )) <> 2 THEN
+    RAISE EXCEPTION 'FAIL: trigger on_auth_user_created failed to create profiles with colliding usernames';
+  END IF;
+END $$;
+
+-- Simulasikan admin bootstrap eksplisit oleh pemilik & blokir akun 003 lewat GUC resmi
+SELECT set_config('app.allow_admin_profile_mutation', 'true', true);
+UPDATE public.profiles SET account_status = 'blocked', domicile_district_id = '18.71.06'
 WHERE id = '00000000-0000-0000-0000-000000000003';
+UPDATE public.profiles SET domicile_district_id = '18.71.06'
+WHERE id = '00000000-0000-0000-0000-000000000002';
+UPDATE public.user_roles SET role = 'admin' WHERE user_id = '00000000-0000-0000-0000-000000000004';
+SELECT set_config('app.allow_admin_profile_mutation', 'false', true);
 
-UPDATE public.user_roles
-SET role = 'admin'
-WHERE user_id = '00000000-0000-0000-0000-000000000004';
-
--- 1. Uji ANON: tidak boleh akses public_profiles, tidak boleh insert laporan/broadcast
+-- B. Uji ANON: ditolak baca public_profiles, report_capture_metadata, broadcast
 SET LOCAL ROLE anon;
 DO $$
 BEGIN
@@ -33,57 +45,115 @@ BEGIN
     RAISE EXCEPTION 'FAIL: anon should not read public_profiles';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
-END $$;
-RESET ROLE;
 
--- 2. Uji CITIZEN TERVERIFIKASI: tidak boleh eskalasi role, tidak boleh broadcast, tidak boleh ai_apply_assessment
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
-DO $$
-BEGIN
-  BEGIN
-    INSERT INTO public.user_roles (user_id, role)
-    VALUES ('00000000-0000-0000-0000-000000000002', 'admin');
-    RAISE EXCEPTION 'FAIL: citizen should not insert user_roles';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
-  END;
-
-  BEGIN
-    PERFORM public.admin_send_broadcast('k1', 'Hack', 'Hack');
-    RAISE EXCEPTION 'FAIL: citizen should not send broadcast';
-  EXCEPTION WHEN OTHERS THEN NULL;
-  END;
-
-  BEGIN
-    PERFORM public.ai_apply_assessment('rep_x', 'k1', 'pass', '[]'::jsonb, 'v1', 'v1');
-    RAISE EXCEPTION 'FAIL: citizen should not execute ai_apply_assessment';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
-  END;
-END $$;
-RESET ROLE;
-
--- 3. Uji CITIZEN DIBLOKIR: is_verified_active_citizen() wajib FALSE
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003', true);
-DO $$
-BEGIN
-  IF public.is_verified_active_citizen() THEN
-    RAISE EXCEPTION 'FAIL: blocked citizen must fail is_verified_active_citizen()';
+  IF EXISTS (SELECT 1 FROM public.report_capture_metadata LIMIT 1) THEN
+    RAISE EXCEPTION 'FAIL: anon must not read report_capture_metadata';
   END IF;
 END $$;
 RESET ROLE;
 
--- 4. Uji ADMIN AKTIF: tidak boleh memodifikasi/menghapus admin_audit_logs (append-only)
+-- C. Uji CITIZEN TERVERIFIKASI: insert laporan, finalisasi upload, tolak direct mutation/eskalasi
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+DO $$
+BEGIN
+  -- Insert laporan baru (harus dipaksa ke uploading / none / unverified)
+  INSERT INTO public.report_capture_metadata (
+    report_id, author_id, idempotency_key, category, description, location_label, district_id,
+    capture_lat, capture_lng, captured_at, incident_lat, incident_lng, media_object_key
+  ) VALUES (
+    'rep_test_1', '00000000-0000-0000-0000-000000000002', 'idem_1', 'banjir', 'Air naik 30cm', 'Tanjung Karang Pusat', '18.71.06',
+    -5.4173, 105.2580, NOW(), -5.4173, 105.2580, '00000000-0000-0000-0000-000000000002/rep_test_1.jpg'
+  );
+
+  -- Citizen tidak boleh ubah publication_state langsung
+  BEGIN
+    UPDATE public.report_capture_metadata SET publication_state = 'published' WHERE report_id = 'rep_test_1';
+    RAISE EXCEPTION 'FAIL: citizen must not update report_capture_metadata directly';
+  EXCEPTION WHEN OTHERS THEN NULL;
+  END;
+
+  -- Citizen tidak boleh insert ke user_roles atau admin_audit_logs
+  BEGIN
+    INSERT INTO public.user_roles (user_id, role) VALUES ('00000000-0000-0000-0000-000000000002', 'admin');
+    RAISE EXCEPTION 'FAIL: citizen must not escalate role';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.admin_audit_logs (actor_id, action, target_type, target_id)
+    VALUES ('00000000-0000-0000-0000-000000000002', 'fake', 'report', 'rep_test_1');
+    RAISE EXCEPTION 'FAIL: citizen must not insert audit log';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END $$;
+RESET ROLE;
+
+-- D. Uji SERVICE_ROLE (AI Worker): tidak boleh proses 'uploading'; tidak boleh timpa 'pending_admin'
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE
+  v_res TEXT;
+BEGIN
+  -- Laporan masih 'uploading' -> wajib ditolak
+  BEGIN
+    PERFORM public.ai_apply_assessment('rep_test_1', 'ai_key_0', 'pass', '[]'::jsonb, 'v1', 'v1');
+    RAISE EXCEPTION 'FAIL: AI must reject uploading report';
+  EXCEPTION WHEN OTHERS THEN NULL;
+  END;
+
+  -- Finalisasi menjadi pending_validation lalu uji review_required -> pending_admin
+  PERFORM set_config('app.allow_report_state_mutation', 'true', true);
+  UPDATE public.report_capture_metadata SET publication_state = 'pending_validation' WHERE report_id = 'rep_test_1';
+  PERFORM set_config('app.allow_report_state_mutation', 'false', true);
+
+  v_res := public.ai_apply_assessment('rep_test_1', 'ai_key_1', 'review_required', '["UNCERTAIN"]'::jsonb, 'v1', 'v1');
+  IF v_res <> 'pending_admin' THEN
+    RAISE EXCEPTION 'FAIL: expected pending_admin, got %', v_res;
+  END IF;
+
+  -- Job AI lama mencoba pass pada laporan yang sudah pending_admin -> TIDAK boleh menerbitkan!
+  v_res := public.ai_apply_assessment('rep_test_1', 'ai_key_stale', 'pass', '[]'::jsonb, 'v1', 'v1');
+  IF v_res <> 'pending_admin' THEN
+    RAISE EXCEPTION 'FAIL: stale AI job overwrote pending_admin to %', v_res;
+  END IF;
+END $$;
+RESET ROLE;
+
+-- E. Uji ADMIN AKTIF: moderasi, status wilayah RPC, CCTV CRUD, broadcast target kecamatan & idempotency
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
 DO $$
+DECLARE
+  v_bc1 TEXT;
+  v_bc2 TEXT;
 BEGIN
-  PERFORM public.admin_update_district_status('18.71.05', 'waspada', 'Uji staging');
+  -- official_verify sebelum published wajib ditolak
   BEGIN
-    DELETE FROM public.admin_audit_logs;
-    RAISE EXCEPTION 'FAIL: admin_audit_logs must be append-only';
+    PERFORM public.admin_moderate_report('rep_test_1', 'official_verify', '', 'Bukti foto');
+    RAISE EXCEPTION 'FAIL: official_verify must fail before published';
   EXCEPTION WHEN OTHERS THEN NULL;
   END;
+
+  -- Publish manual -> baru official_verify
+  PERFORM public.admin_moderate_report('rep_test_1', 'publish_manual', 'Sesuai lokasi', NULL);
+  PERFORM public.admin_moderate_report('rep_test_1', 'official_verify', '', 'Terverifikasi petugas BPBD');
+
+  -- Admin tidak boleh insert langsung ke admin_audit_logs (harus via RPC)
+  BEGIN
+    INSERT INTO public.admin_audit_logs (actor_id, action, target_type, target_id)
+    VALUES ('00000000-0000-0000-0000-000000000004', 'direct', 'test', '1');
+    RAISE EXCEPTION 'FAIL: direct audit log insert from admin app must be revoked';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  -- Status wilayah & Broadcast target kecamatan + idempotency
+  PERFORM public.admin_update_district_status('18.71.06', 'waspada', 'Genangan terpantau');
+  v_bc1 := public.admin_send_broadcast('bc_idem_1', 'Siaga TKP', 'Waspada banjir', 'peringatan', 'penting', FALSE, ARRAY['18.71.06']);
+  v_bc2 := public.admin_send_broadcast('bc_idem_1', 'Siaga TKP', 'Waspada banjir', 'peringatan', 'penting', FALSE, ARRAY['18.71.06']);
+  IF v_bc1 <> v_bc2 THEN
+    RAISE EXCEPTION 'FAIL: broadcast idempotency failed';
+  END IF;
 END $$;
 RESET ROLE;
 

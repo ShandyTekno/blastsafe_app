@@ -1,45 +1,55 @@
 -- =============================================================================
--- BlastSafe 2.0 — Phase 1 Foundation & Legacy Compatibility Migration (HARDENED)
+-- BlastSafe 2.0 — Phase 1 Foundation & Legacy Compatibility Migration (Fase 8A.2)
 -- Status: BELUM DITERAPKAN ke database produksi.
 -- Review & persetujuan pemilik wajib sebelum dijalankan di Supabase SQL Editor.
 -- Prinsip: Additive & non-destruktif terhadap tabel v1 (app_status, shelter, laporan, notifikasi, admins).
 -- =============================================================================
 
--- 1. Master Kecamatan (Bandar Lampung)
+-- 1. Master Kecamatan (20 Kecamatan Kota Bandar Lampung sesuai Kode Wilayah Kemendagri 18.71)
+-- Catatan: bmkg_adm4_code & koordinat pusat dibiarkan NULL sampai diverifikasi per kelurahan resmi BMKG.
 CREATE TABLE IF NOT EXISTS public.districts (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
   city TEXT NOT NULL DEFAULT 'Bandar Lampung',
   bmkg_adm4_code TEXT,
+  is_adm4_verified BOOLEAN NOT NULL DEFAULT FALSE,
   center_lat DOUBLE PRECISION,
   center_lng DOUBLE PRECISION,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Seed awal 20 kecamatan Bandar Lampung agar foreign key selalu valid (non-destruktif)
-INSERT INTO public.districts (id, name, bmkg_adm4_code, center_lat, center_lng)
+ALTER TABLE public.districts
+  ADD COLUMN IF NOT EXISTS is_adm4_verified BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Sinkronkan nama & kode Kemendagri resmi 20 kecamatan Bandar Lampung
+INSERT INTO public.districts (id, name, bmkg_adm4_code, is_adm4_verified, center_lat, center_lng)
 VALUES
-  ('18.71.01', 'Kedaton', '18.71.01.1001', -5.3832, 105.2587),
-  ('18.71.02', 'Sukarame', '18.71.02.1001', -5.3806, 105.2932),
-  ('18.71.03', 'Tanjung Karang Barat', '18.71.03.1001', -5.4098, 105.2356),
-  ('18.71.04', 'Panjang', '18.71.04.1001', -5.4685, 105.3189),
-  ('18.71.05', 'Tanjung Karang Pusat', '18.71.05.1001', -5.4173, 105.2580),
-  ('18.71.06', 'Tanjung Karang Timur', '18.71.06.1001', -5.4169, 105.2740),
-  ('18.71.07', 'Teluk Betung Barat', '18.71.07.1001', -5.4519, 105.2314),
-  ('18.71.08', 'Teluk Betung Selatan', '18.71.08.1001', -5.4480, 105.2638),
-  ('18.71.09', 'Teluk Betung Utara', '18.71.09.1001', -5.4357, 105.2602),
-  ('18.71.10', 'Rajabasa', '18.71.10.1001', -5.3627, 105.2371),
-  ('18.71.11', 'Tanjung Senang', '18.71.11.1001', -5.3662, 105.2804),
-  ('18.71.12', 'Sukabumi', '18.71.12.1001', -5.4046, 105.3113),
-  ('18.71.13', 'Kemiling', '18.71.13.1001', -5.3941, 105.2130),
-  ('18.71.14', 'Labuhan Ratu', '18.71.14.1001', -5.3746, 105.2547),
-  ('18.71.15', 'Way Halim', '18.71.15.1001', -5.3895, 105.2745),
-  ('18.71.16', 'Langkapura', '18.71.16.1001', -5.3937, 105.2289),
-  ('18.71.17', 'Enggal', '18.71.17.1001', -5.4240, 105.2623),
-  ('18.71.18', 'Kedamaian', '18.71.18.1001', -5.4150, 105.2856),
-  ('18.71.19', 'Teluk Betung Timur', '18.71.19.1001', -5.4651, 105.2518),
-  ('18.71.20', 'Bumi Waras', '18.71.20.1001', -5.4437, 105.2797)
-ON CONFLICT (id) DO NOTHING;
+  ('18.71.01', 'Kedaton', NULL, FALSE, NULL, NULL),
+  ('18.71.02', 'Sukarame', NULL, FALSE, NULL, NULL),
+  ('18.71.03', 'Tanjung Karang Barat', NULL, FALSE, NULL, NULL),
+  ('18.71.04', 'Panjang', NULL, FALSE, NULL, NULL),
+  ('18.71.05', 'Tanjung Karang Timur', NULL, FALSE, NULL, NULL),
+  ('18.71.06', 'Tanjung Karang Pusat', NULL, FALSE, NULL, NULL),
+  ('18.71.07', 'Teluk Betung Selatan', NULL, FALSE, NULL, NULL),
+  ('18.71.08', 'Teluk Betung Barat', NULL, FALSE, NULL, NULL),
+  ('18.71.09', 'Teluk Betung Utara', NULL, FALSE, NULL, NULL),
+  ('18.71.10', 'Rajabasa', NULL, FALSE, NULL, NULL),
+  ('18.71.11', 'Tanjung Senang', NULL, FALSE, NULL, NULL),
+  ('18.71.12', 'Sukabumi', NULL, FALSE, NULL, NULL),
+  ('18.71.13', 'Kemiling', NULL, FALSE, NULL, NULL),
+  ('18.71.14', 'Labuhan Ratu', NULL, FALSE, NULL, NULL),
+  ('18.71.15', 'Way Halim', NULL, FALSE, NULL, NULL),
+  ('18.71.16', 'Langkapura', NULL, FALSE, NULL, NULL),
+  ('18.71.17', 'Enggal', NULL, FALSE, NULL, NULL),
+  ('18.71.18', 'Kedamaian', NULL, FALSE, NULL, NULL),
+  ('18.71.19', 'Teluk Betung Timur', NULL, FALSE, NULL, NULL),
+  ('18.71.20', 'Bumi Waras', NULL, FALSE, NULL, NULL)
+ON CONFLICT (id) DO UPDATE
+SET name = EXCLUDED.name,
+    bmkg_adm4_code = CASE
+      WHEN public.districts.is_adm4_verified THEN public.districts.bmkg_adm4_code
+      ELSE NULL
+    END;
 
 -- 2. Status Banjir Resmi per Kecamatan
 CREATE TABLE IF NOT EXISTS public.district_statuses (
@@ -52,7 +62,6 @@ CREATE TABLE IF NOT EXISTS public.district_statuses (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Backfill baris status awal untuk seluruh kecamatan agar tidak orphan
 INSERT INTO public.district_statuses (district_id, level, note)
 SELECT id, 'unknown', 'Belum ada informasi status terbaru.'
 FROM public.districts
@@ -120,7 +129,7 @@ CREATE TABLE IF NOT EXISTS public.cctv_cameras (
 CREATE INDEX IF NOT EXISTS idx_cctv_cameras_district_active
   ON public.cctv_cameras (district_id, is_active);
 
--- 5. Validasi Skema Legacy `shelter` & `laporan` (Additive, tanpa drop data)
+-- 5. Validasi Skema Legacy `shelter`, `laporan`, & `app_status` (Non-destruktif)
 DO $$
 BEGIN
   IF to_regclass('public.shelter') IS NOT NULL THEN
@@ -134,6 +143,7 @@ BEGIN
         ADD CONSTRAINT chk_shelter_capacity_valid
         CHECK (capacity > 0 AND "currentOccupancy" >= 0 AND "currentOccupancy" <= capacity) NOT VALID;
     END IF;
+    ALTER TABLE public.shelter ENABLE ROW LEVEL SECURITY;
   END IF;
 
   IF to_regclass('public.laporan') IS NOT NULL THEN
@@ -141,6 +151,11 @@ BEGIN
       ADD COLUMN IF NOT EXISTS district_id TEXT REFERENCES public.districts(id);
     ALTER TABLE public.laporan
       ADD COLUMN IF NOT EXISTS author_id UUID REFERENCES auth.users(id);
+    ALTER TABLE public.laporan ENABLE ROW LEVEL SECURITY;
+  END IF;
+
+  IF to_regclass('public.app_status') IS NOT NULL THEN
+    ALTER TABLE public.app_status ENABLE ROW LEVEL SECURITY;
   END IF;
 END $$;
 
@@ -211,11 +226,9 @@ CREATE TABLE IF NOT EXISTS public.admin_audit_logs (
 CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_time
   ON public.admin_audit_logs (created_at DESC);
 
--- Jadikan admin_audit_logs bersifat append-only (anti-tampering)
 CREATE OR REPLACE FUNCTION public.prevent_audit_log_mutation()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
@@ -244,21 +257,12 @@ ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies WHERE tablename = 'districts' AND policyname = 'Public read districts'
-  ) THEN
-    CREATE POLICY "Public read districts" ON public.districts FOR SELECT USING (true);
-  END IF;
+  DROP POLICY IF EXISTS "Public read districts" ON public.districts;
+  CREATE POLICY "Public read districts" ON public.districts FOR SELECT USING (true);
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies WHERE tablename = 'district_statuses' AND policyname = 'Public read district statuses'
-  ) THEN
-    CREATE POLICY "Public read district statuses" ON public.district_statuses FOR SELECT USING (true);
-  END IF;
+  DROP POLICY IF EXISTS "Public read district statuses" ON public.district_statuses;
+  CREATE POLICY "Public read district statuses" ON public.district_statuses FOR SELECT USING (true);
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies WHERE tablename = 'cctv_cameras' AND policyname = 'Public read active cctv'
-  ) THEN
-    CREATE POLICY "Public read active cctv" ON public.cctv_cameras FOR SELECT USING (is_active = true);
-  END IF;
+  DROP POLICY IF EXISTS "Public read active cctv" ON public.cctv_cameras;
+  CREATE POLICY "Public read active cctv" ON public.cctv_cameras FOR SELECT USING (is_active = true);
 END $$;

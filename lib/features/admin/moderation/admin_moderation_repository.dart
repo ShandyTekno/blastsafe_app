@@ -286,12 +286,14 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
     required String reason,
   }) async {
     try {
-      if (remove) {
-        await _client
-            .from('report_comments')
-            .update({'status': 'removed'})
-            .eq('id', comment.commentId);
-      }
+      await _client.rpc(
+        'admin_moderate_comment',
+        params: {
+          'p_comment_id': comment.commentId,
+          'p_action': remove ? 'remove_comment' : 'keep_comment',
+          'p_reason': reason,
+        },
+      );
       await _client
           .from('abuse_reports')
           .update({'state': remove ? 'resolved' : 'dismissed', 'reviewer_id': actorId})

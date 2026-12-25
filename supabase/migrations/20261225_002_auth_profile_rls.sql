@@ -1,7 +1,8 @@
 -- =============================================================================
--- BlastSafe 2.0 — Phase 2 Auth, Profile, Backfill & RLS Hardening (HARDENED)
+-- BlastSafe 2.0 — Phase 2 Auth, Profile, Safe Bootstrap & RLS (Fase 8A.2)
 -- Status: BELUM DITERAPKAN ke database produksi.
 -- Review & persetujuan pemilik wajib sebelum dijalankan di Supabase SQL Editor.
+-- Catatan: Policy interaksi forum yang bergantung pada report_capture_metadata ditempatkan di 003.
 -- =============================================================================
 
 -- 1. Helper fail-closed: jika baris user_roles atau profiles tidak ada -> FALSE
@@ -22,7 +23,7 @@ AS $$
   );
 $$;
 
--- 2. Helper fail-closed: wajib auth.users terkonfirmasi + profile ada & aktif
+-- 2. Helper fail-closed: wajib auth.users terkonfirmasi + profile & role aktif
 CREATE OR REPLACE FUNCTION public.is_verified_active_citizen()
 RETURNS BOOLEAN
 LANGUAGE sql
@@ -43,31 +44,12 @@ AS $$
 $$;
 
 REVOKE ALL ON FUNCTION public.is_active_admin() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.is_active_admin() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_active_admin() TO anon, authenticated, service_role;
 
 REVOKE ALL ON FUNCTION public.is_verified_active_citizen() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.is_verified_active_citizen() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_verified_active_citizen() TO anon, authenticated, service_role;
 
--- 3. Helper cek laporan publik valid (untuk komentar/like/bookmark)
-CREATE OR REPLACE FUNCTION public.is_public_report(p_report_id TEXT)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = public
-AS $$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public.report_capture_metadata r
-    WHERE r.report_id = p_report_id
-      AND r.publication_state = 'published'
-  );
-$$;
-
-REVOKE ALL ON FUNCTION public.is_public_report(TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.is_public_report(TEXT) TO anon, authenticated, service_role;
-
--- 4. Trigger pendaftaran baru dengan penanganan konflik username
+-- 3. Trigger pendaftaran baru dengan resolusi konflik username (tidak menimpa role admin yang sudah ada)
 CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -121,7 +103,9 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_auth_user();
 
--- 5. Backfill pengguna existing di auth.users & sinkronisasi admin legacy bila ada
+-- 4. Backfill profil & role pengguna existing secara aman:
+-- - Hanya mengisi baris yang belum punya profil / role (tidak menimpa admin yang sudah ditetapkan).
+-- - Admin legacy dapat dipromosikan secara eksplisit oleh pemilik via SQL/dashboard setelah verifikasi email.
 INSERT INTO public.profiles (id, display_name, username)
 SELECT
   u.id,
@@ -137,20 +121,20 @@ FROM auth.users u
 WHERE NOT EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id = u.id)
 ON CONFLICT (user_id) DO NOTHING;
 
--- 6. Proteksi field internal `profiles` (warga tidak boleh ubah account_status atau id)
+-- 5. Proteksi field internal `profiles` (SECURITY INVOKER + transaction GUC; tidak memakai current_user)
 CREATE OR REPLACE FUNCTION public.guard_profile_internal_fields()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = public, auth
 AS $$
 BEGIN
-  IF NOT public.is_active_admin() AND current_user NOT IN ('postgres', 'supabase_admin', 'service_role') THEN
+  IF COALESCE(current_setting('app.allow_admin_profile_mutation', true), '') <> 'true'
+     AND COALESCE(auth.role(), '') <> 'service_role' THEN
     IF NEW.id IS DISTINCT FROM OLD.id THEN
       RAISE EXCEPTION 'Cannot change profile id';
     END IF;
     IF NEW.account_status IS DISTINCT FROM OLD.account_status THEN
-      RAISE EXCEPTION 'Forbidden: account_status can only be changed by administrator';
+      RAISE EXCEPTION 'Forbidden: account_status can only be changed via admin RPC';
     END IF;
   END IF;
   NEW.updated_at := NOW();
@@ -163,7 +147,7 @@ CREATE TRIGGER trg_guard_profile_internal_fields
   BEFORE UPDATE ON public.profiles
   FOR EACH ROW EXECUTE FUNCTION public.guard_profile_internal_fields();
 
--- 7. View publik profil: hanya untuk pengguna terautentikasi (bukan anon)
+-- 6. View publik profil: hanya untuk pengguna terautentikasi (bukan anon)
 CREATE OR REPLACE VIEW public.public_profiles AS
 SELECT
   id,
@@ -179,77 +163,33 @@ WHERE account_status = 'active';
 REVOKE ALL ON public.public_profiles FROM PUBLIC, anon;
 GRANT SELECT ON public.public_profiles TO authenticated, service_role;
 
--- 8. RLS Policies
+-- 7. RLS Policies untuk `profiles`, `user_roles`, dan `abuse_reports`
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'profiles' AND policyname = 'Users read own profile') THEN
-    CREATE POLICY "Users read own profile"
-      ON public.profiles FOR SELECT
-      USING (auth.uid() = id OR public.is_active_admin());
-  END IF;
+  DROP POLICY IF EXISTS "Users read own profile" ON public.profiles;
+  CREATE POLICY "Users read own profile"
+    ON public.profiles FOR SELECT
+    USING (auth.uid() = id OR public.is_active_admin());
 
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'profiles' AND policyname = 'Users update own profile fields') THEN
-    CREATE POLICY "Users update own profile fields"
-      ON public.profiles FOR UPDATE
-      USING (auth.uid() = id AND account_status = 'active')
-      WITH CHECK (auth.uid() = id AND account_status = 'active');
-  END IF;
+  DROP POLICY IF EXISTS "Users update own profile fields" ON public.profiles;
+  CREATE POLICY "Users update own profile fields"
+    ON public.profiles FOR UPDATE
+    USING (auth.uid() = id AND account_status = 'active')
+    WITH CHECK (auth.uid() = id AND account_status = 'active');
 
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_roles' AND policyname = 'Users read own role') THEN
-    CREATE POLICY "Users read own role"
-      ON public.user_roles FOR SELECT
-      USING (auth.uid() = user_id OR public.is_active_admin());
-  END IF;
+  DROP POLICY IF EXISTS "Users read own role" ON public.user_roles;
+  CREATE POLICY "Users read own role"
+    ON public.user_roles FOR SELECT
+    USING (auth.uid() = user_id OR public.is_active_admin());
 
-  -- Interaksi Forum: hanya boleh menarget laporan publik yang valid
-  DROP POLICY IF EXISTS "Verified citizens manage own likes" ON public.report_likes;
-  CREATE POLICY "Verified citizens manage own likes"
-    ON public.report_likes FOR ALL
-    USING (auth.uid() = user_id AND public.is_verified_active_citizen())
-    WITH CHECK (
-      auth.uid() = user_id
-      AND public.is_verified_active_citizen()
-      AND public.is_public_report(report_id)
-    );
+  DROP POLICY IF EXISTS "Verified citizens insert abuse reports" ON public.abuse_reports;
+  CREATE POLICY "Verified citizens insert abuse reports"
+    ON public.abuse_reports FOR INSERT
+    WITH CHECK (auth.uid() = reporter_id AND public.is_verified_active_citizen());
 
-  DROP POLICY IF EXISTS "Bookmarks private to owner" ON public.report_bookmarks;
-  CREATE POLICY "Bookmarks private to owner"
-    ON public.report_bookmarks FOR ALL
-    USING (auth.uid() = user_id AND public.is_verified_active_citizen())
-    WITH CHECK (
-      auth.uid() = user_id
-      AND public.is_verified_active_citizen()
-      AND public.is_public_report(report_id)
-    );
-
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'report_comments' AND policyname = 'Public read active comments') THEN
-    CREATE POLICY "Public read active comments"
-      ON public.report_comments FOR SELECT
-      USING (
-        (status = 'active' AND public.is_public_report(report_id))
-        OR public.is_active_admin()
-      );
-  END IF;
-
-  DROP POLICY IF EXISTS "Verified citizens insert comments" ON public.report_comments;
-  CREATE POLICY "Verified citizens insert comments"
-    ON public.report_comments FOR INSERT
-    WITH CHECK (
-      auth.uid() = author_id
-      AND public.is_verified_active_citizen()
-      AND public.is_public_report(report_id)
-    );
-
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'abuse_reports' AND policyname = 'Verified citizens insert abuse reports') THEN
-    CREATE POLICY "Verified citizens insert abuse reports"
-      ON public.abuse_reports FOR INSERT
-      WITH CHECK (auth.uid() = reporter_id AND public.is_verified_active_citizen());
-  END IF;
-
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'abuse_reports' AND policyname = 'Admins manage abuse reports') THEN
-    CREATE POLICY "Admins manage abuse reports"
-      ON public.abuse_reports FOR ALL
-      USING (public.is_active_admin())
-      WITH CHECK (public.is_active_admin());
-  END IF;
+  DROP POLICY IF EXISTS "Admins manage abuse reports" ON public.abuse_reports;
+  CREATE POLICY "Admins manage abuse reports"
+    ON public.abuse_reports FOR ALL
+    USING (public.is_active_admin())
+    WITH CHECK (public.is_active_admin());
 END $$;

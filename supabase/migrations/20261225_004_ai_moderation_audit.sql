@@ -1,5 +1,5 @@
 -- =============================================================================
--- BlastSafe 2.0 — Phase 5 AI Moderation & Admin Audit RPCs (HARDENED)
+-- BlastSafe 2.0 — Phase 5 AI Moderation, Comment Moderation & Audit RPCs (Fase 8A.2)
 -- Status: BELUM DITERAPKAN ke database produksi.
 -- Review & persetujuan pemilik wajib sebelum dijalankan di Supabase SQL Editor.
 -- =============================================================================
@@ -29,35 +29,25 @@ ALTER TABLE public.moderation_actions ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE tablename = 'moderation_actions'
-      AND policyname = 'Only active admins read moderation actions'
-  ) THEN
-    CREATE POLICY "Only active admins read moderation actions"
-      ON public.moderation_actions FOR SELECT
-      USING (public.is_active_admin());
-  END IF;
+  DROP POLICY IF EXISTS "Only active admins read moderation actions" ON public.moderation_actions;
+  CREATE POLICY "Only active admins read moderation actions"
+    ON public.moderation_actions FOR SELECT
+    USING (public.is_active_admin());
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE tablename = 'ai_assessments'
-      AND policyname = 'Only active admins or owner read ai assessments'
-  ) THEN
-    CREATE POLICY "Only active admins or owner read ai assessments"
-      ON public.ai_assessments FOR SELECT
-      USING (
-        public.is_active_admin()
-        OR EXISTS (
-          SELECT 1 FROM public.report_capture_metadata r
-          WHERE r.report_id = ai_assessments.report_id AND r.author_id = auth.uid()
-        )
-      );
-  END IF;
+  DROP POLICY IF EXISTS "Only active admins or owner read ai assessments" ON public.ai_assessments;
+  CREATE POLICY "Only active admins or owner read ai assessments"
+    ON public.ai_assessments FOR SELECT
+    USING (
+      public.is_active_admin()
+      OR EXISTS (
+        SELECT 1 FROM public.report_capture_metadata r
+        WHERE r.report_id = ai_assessments.report_id AND r.author_id = auth.uid()
+      )
+    );
 END $$;
 
--- 1. Atomic RPC AI Moderation (HANYA service_role / worker backend yang boleh eksekusi).
--- Server menentukan status tujuan dari p_outcome tervalidasi; client TIDAK bisa memilih target state.
+-- 1. Atomic RPC AI Moderation (HANYA service_role / worker backend).
+-- Server menentukan status tujuan dari p_outcome; tidak dapat menerbitkan laporan pending_admin/rejected/removed.
 DROP FUNCTION IF EXISTS public.ai_apply_assessment(TEXT, TEXT, TEXT, JSONB, TEXT, TEXT, TEXT);
 CREATE OR REPLACE FUNCTION public.ai_apply_assessment(
   p_report_id TEXT,
@@ -82,7 +72,6 @@ BEGIN
     RAISE EXCEPTION 'idempotency_key is required';
   END IF;
 
-  -- Validasi outcome & tentukan target state di sisi server
   IF p_outcome = 'pass' THEN
     v_target_state := 'published';
     v_source := 'ai';
@@ -96,7 +85,6 @@ BEGIN
     RAISE EXCEPTION 'Invalid AI outcome: %', p_outcome;
   END IF;
 
-  -- Lock baris laporan untuk mencegah race condition dengan Admin
   SELECT publication_state INTO v_current_state
   FROM public.report_capture_metadata
   WHERE report_id = p_report_id
@@ -106,7 +94,6 @@ BEGIN
     RAISE EXCEPTION 'Report % not found', p_report_id;
   END IF;
 
-  -- Cek idempotency key agar retry tidak menyebabkan perubahan ganda
   SELECT report_id INTO v_existing_report
   FROM public.ai_assessments
   WHERE idempotency_key = p_idempotency_key;
@@ -118,13 +105,12 @@ BEGIN
     RETURN v_current_state;
   END IF;
 
-  -- Jika laporan masih uploading (belum finalisasi) -> tolak transisi AI
   IF v_current_state = 'uploading' THEN
     RAISE EXCEPTION 'Report % upload is not finalized yet', p_report_id;
   END IF;
 
-  -- Jika admin sudah memutus final atau laporan sudah terbit, AI TIDAK boleh menimpa
-  IF v_current_state IN ('rejected', 'removed', 'published') THEN
+  -- Laporan pending_admin, published, rejected, atau removed TIDAK boleh ditimpa oleh job AI lama!
+  IF v_current_state IN ('pending_admin', 'rejected', 'removed', 'published') THEN
     RETURN v_current_state;
   END IF;
 
@@ -134,6 +120,7 @@ BEGIN
     p_report_id, p_idempotency_key, p_outcome, COALESCE(p_reason_codes, '[]'::jsonb), p_model_version, p_policy_version
   );
 
+  PERFORM set_config('app.allow_report_state_mutation', 'true', true);
   UPDATE public.report_capture_metadata
   SET publication_state = v_target_state,
       publication_source = v_source,
@@ -147,7 +134,7 @@ $$;
 REVOKE ALL ON FUNCTION public.ai_apply_assessment(TEXT, TEXT, TEXT, JSONB, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.ai_apply_assessment(TEXT, TEXT, TEXT, JSONB, TEXT, TEXT) TO service_role;
 
--- 2. Atomic RPC Moderasi Administrator (Publish Manual terpisah dari Verifikasi Resmi)
+-- 2. Atomic RPC Moderasi Laporan oleh Administrator
 CREATE OR REPLACE FUNCTION public.admin_moderate_report(
   p_report_id TEXT,
   p_action TEXT,
@@ -177,6 +164,8 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Report % not found', p_report_id;
   END IF;
+
+  PERFORM set_config('app.allow_report_state_mutation', 'true', true);
 
   IF p_action = 'publish_manual' THEN
     IF v_before NOT IN ('pending_validation', 'pending_admin') THEN
@@ -256,3 +245,68 @@ $$;
 
 REVOKE ALL ON FUNCTION public.admin_moderate_report(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_moderate_report(TEXT, TEXT, TEXT, TEXT) TO authenticated, service_role;
+
+-- 3. Atomic RPC Moderasi Komentar di Server
+CREATE OR REPLACE FUNCTION public.admin_moderate_comment(
+  p_comment_id UUID,
+  p_action TEXT,
+  p_reason TEXT
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_comment public.report_comments%ROWTYPE;
+  v_new_status TEXT;
+BEGIN
+  IF NOT public.is_active_admin() THEN
+    RAISE EXCEPTION 'Forbidden: active admin required';
+  END IF;
+
+  IF p_action NOT IN ('keep_comment', 'remove_comment') THEN
+    RAISE EXCEPTION 'Invalid comment moderation action: %', p_action;
+  END IF;
+
+  IF LENGTH(TRIM(COALESCE(p_reason, ''))) = 0 THEN
+    RAISE EXCEPTION 'Moderation reason is required';
+  END IF;
+
+  SELECT * INTO v_comment
+  FROM public.report_comments
+  WHERE id = p_comment_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Comment % not found', p_comment_id;
+  END IF;
+
+  v_new_status := CASE WHEN p_action = 'remove_comment' THEN 'removed' ELSE 'active' END;
+
+  UPDATE public.report_comments
+  SET status = v_new_status
+  WHERE id = p_comment_id;
+
+  INSERT INTO public.moderation_actions (
+    report_id, actor_id, action, reason, before_state, after_state
+  ) VALUES (
+    v_comment.report_id, auth.uid(), p_action, TRIM(p_reason), v_comment.status, v_new_status
+  );
+
+  INSERT INTO public.admin_audit_logs (
+    actor_id, action, target_type, target_id, reason, before_state, after_state
+  ) VALUES (
+    auth.uid(),
+    p_action,
+    'comment',
+    p_comment_id::text,
+    TRIM(p_reason),
+    jsonb_build_object('status', v_comment.status),
+    jsonb_build_object('status', v_new_status)
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_moderate_comment(UUID, TEXT, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_moderate_comment(UUID, TEXT, TEXT) TO authenticated, service_role;

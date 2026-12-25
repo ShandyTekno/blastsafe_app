@@ -150,59 +150,30 @@ class SupabasePublicDataRepository implements PublicDataRepository {
 
   SupabaseClient get _client => Supabase.instance.client;
 
-  /// Daftar master kecamatan Bandar Lampung (referensi awal sebelum tabel `districts` dimigrasikan).
-  /// Status selalu default `DistrictFloodLevel.unknown` agar tidak pernah memalsukan status Aman.
+  /// Daftar 20 kecamatan Kota Bandar Lampung sesuai Kode Wilayah Kemendagri 18.71.
+  /// `bmkgAdm4Code` diset null hingga kode kelurahan resmi BMKG tervalidasi.
+  /// Status selalu default `DistrictFloodLevel.unknown` agar tidak memalsukan status Aman.
   static const List<DistrictInfo> defaultBandarLampungDistricts = [
-    DistrictInfo(
-      id: '18.71.01',
-      name: 'Teluk Betung Selatan',
-      bmkgAdm4Code: '18.71.01.1001',
-    ),
-    DistrictInfo(
-      id: '18.71.03',
-      name: 'Tanjung Karang Barat',
-      bmkgAdm4Code: '18.71.03.1001',
-    ),
-    DistrictInfo(
-      id: '18.71.04',
-      name: 'Tanjung Karang Timur',
-      bmkgAdm4Code: '18.71.04.1001',
-    ),
-    DistrictInfo(
-      id: '18.71.05',
-      name: 'Tanjung Karang Pusat',
-      bmkgAdm4Code: '18.71.05.1001',
-    ),
-    DistrictInfo(
-      id: '18.71.08',
-      name: 'Kedaton',
-      bmkgAdm4Code: '18.71.08.1001',
-    ),
-    DistrictInfo(
-      id: '18.71.09',
-      name: 'Teluk Betung Utara',
-      bmkgAdm4Code: '18.71.09.1001',
-    ),
-    DistrictInfo(
-      id: '18.71.10',
-      name: 'Rajabasa',
-      bmkgAdm4Code: '18.71.10.1001',
-    ),
-    DistrictInfo(
-      id: '18.71.11',
-      name: 'Sukarame',
-      bmkgAdm4Code: '18.71.11.1001',
-    ),
-    DistrictInfo(
-      id: '18.71.12',
-      name: 'Panjang',
-      bmkgAdm4Code: '18.71.12.1001',
-    ),
-    DistrictInfo(
-      id: '18.71.13',
-      name: 'Way Halim',
-      bmkgAdm4Code: '18.71.13.1001',
-    ),
+    DistrictInfo(id: '18.71.01', name: 'Kedaton'),
+    DistrictInfo(id: '18.71.02', name: 'Sukarame'),
+    DistrictInfo(id: '18.71.03', name: 'Tanjung Karang Barat'),
+    DistrictInfo(id: '18.71.04', name: 'Panjang'),
+    DistrictInfo(id: '18.71.05', name: 'Tanjung Karang Timur'),
+    DistrictInfo(id: '18.71.06', name: 'Tanjung Karang Pusat'),
+    DistrictInfo(id: '18.71.07', name: 'Teluk Betung Selatan'),
+    DistrictInfo(id: '18.71.08', name: 'Teluk Betung Barat'),
+    DistrictInfo(id: '18.71.09', name: 'Teluk Betung Utara'),
+    DistrictInfo(id: '18.71.10', name: 'Rajabasa'),
+    DistrictInfo(id: '18.71.11', name: 'Tanjung Senang'),
+    DistrictInfo(id: '18.71.12', name: 'Sukabumi'),
+    DistrictInfo(id: '18.71.13', name: 'Kemiling'),
+    DistrictInfo(id: '18.71.14', name: 'Labuhan Ratu'),
+    DistrictInfo(id: '18.71.15', name: 'Way Halim'),
+    DistrictInfo(id: '18.71.16', name: 'Langkapura'),
+    DistrictInfo(id: '18.71.17', name: 'Enggal'),
+    DistrictInfo(id: '18.71.18', name: 'Kedamaian'),
+    DistrictInfo(id: '18.71.19', name: 'Teluk Betung Timur'),
+    DistrictInfo(id: '18.71.20', name: 'Bumi Waras'),
   ];
 
   @override

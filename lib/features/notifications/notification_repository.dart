@@ -262,7 +262,6 @@ class SupabaseNotificationRepository implements NotificationRepository {
           'p_priority': campaign.priority,
           'p_target_all_users': campaign.targetAllUsers,
           'p_target_district_ids': campaign.targetDistrictIds,
-          'p_delivery_status': status.name,
         });
       } catch (_) {}
     }
