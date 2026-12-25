@@ -1,0 +1,254 @@
+// lib/features/auth/auth_controller.dart
+// Controller state autentikasi, onboarding, profil, dan contextual guest gate.
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/models/blast_models.dart';
+import 'auth_repository.dart';
+
+class AuthController extends ChangeNotifier {
+  static const String _kOnboardingCompletedKey = 'blastsafe_onboarding_done_v2';
+
+  final AuthRepository _repo;
+
+  UserSession _session = const UserSession.guest();
+  bool _isInitialized = false;
+  bool _isLoading = false;
+  bool _onboardingCompleted = false;
+  String? _pendingEmailForVerification;
+  String? _pendingReturnRoute;
+  String? _pendingActionLabel;
+  bool _adminPreviewAsWarga = false;
+
+  AuthController({AuthRepository? repository})
+      : _repo = repository ?? SupabaseAuthRepository();
+
+  UserSession get session => _session;
+  bool get isInitialized => _isInitialized;
+  bool get isLoading => _isLoading;
+  bool get onboardingCompleted => _onboardingCompleted;
+  String? get pendingEmailForVerification => _pendingEmailForVerification;
+  String? get pendingReturnRoute => _pendingReturnRoute;
+  String? get pendingActionLabel => _pendingActionLabel;
+  bool get adminPreviewAsWarga => _adminPreviewAsWarga;
+
+  Future<void> initialize() async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _onboardingCompleted = prefs.getBool(_kOnboardingCompletedKey) ?? false;
+      _session = await _repo.restoreSession();
+    } catch (_) {
+      _session = const UserSession.guest();
+    } finally {
+      _isInitialized = true;
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> completeOnboarding() async {
+    _onboardingCompleted = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kOnboardingCompletedKey, true);
+    } catch (_) {}
+  }
+
+  void setPendingContext({String? returnRoute, String? actionLabel}) {
+    _pendingReturnRoute = returnRoute;
+    _pendingActionLabel = actionLabel;
+    notifyListeners();
+  }
+
+  void clearPendingContext() {
+    _pendingReturnRoute = null;
+    _pendingActionLabel = null;
+    notifyListeners();
+  }
+
+  void enterAdminWargaPreview() {
+    if (!_session.isAdmin) return;
+    _adminPreviewAsWarga = true;
+    notifyListeners();
+  }
+
+  void exitAdminWargaPreview() {
+    _adminPreviewAsWarga = false;
+    notifyListeners();
+  }
+
+  Future<AuthResult> signInWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final res = await _repo.signInWithEmail(email: email, password: password);
+      if (res.success && res.session != null) {
+        _session = res.session!;
+        _adminPreviewAsWarga = false;
+        if (res.requiresEmailVerification) {
+          _pendingEmailForVerification = email.trim();
+        }
+      } else if (res.requiresEmailVerification) {
+        _pendingEmailForVerification = email.trim();
+      }
+      return res;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<AuthResult> registerWithEmail({
+    required String fullName,
+    required String username,
+    required String email,
+    required String password,
+  }) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final res = await _repo.registerWithEmail(
+        fullName: fullName,
+        username: username,
+        email: email,
+        password: password,
+      );
+      if (res.success && res.session != null) {
+        _session = res.session!;
+        _pendingEmailForVerification = email.trim();
+      }
+      return res;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<AuthResult> refreshSessionStatus() async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      _session = await _repo.restoreSession();
+      if (_session.emailVerified) {
+        _pendingEmailForVerification = null;
+      }
+      return AuthResult.ok(
+        _session,
+        requiresEmailVerification: !_session.emailVerified,
+      );
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<AuthResult> resendVerificationEmail(String email) {
+    return _repo.resendVerificationEmail(email);
+  }
+
+  Future<AuthResult> sendPasswordResetEmail(String email) {
+    return _repo.sendPasswordResetEmail(email);
+  }
+
+  Future<AuthResult> updatePassword(String newPassword) {
+    return _repo.updatePassword(newPassword);
+  }
+
+  Future<AuthResult> signInWithGoogle() async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final res = await _repo.signInWithGoogle();
+      if (res.success && res.session != null) {
+        _session = res.session!;
+      }
+      return res;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<AuthResult> sendPhoneOtp(String phoneNumber) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      return await _repo.sendPhoneOtp(phoneNumber);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<AuthResult> verifyPhoneOtp({
+    required String phoneNumber,
+    required String otpCode,
+  }) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final res = await _repo.verifyPhoneOtp(
+        phoneNumber: phoneNumber,
+        otpCode: otpCode,
+      );
+      if (res.success && res.session != null) {
+        _session = res.session!;
+      }
+      return res;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<AuthResult> updateProfile({
+    required String displayName,
+    required String username,
+    String? bio,
+    String? domicileDistrictId,
+  }) async {
+    final uid = _session.userId;
+    if (uid == null) {
+      return AuthResult.fail('Anda harus masuk untuk mengubah profil.');
+    }
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final res = await _repo.updateProfile(
+        userId: uid,
+        displayName: displayName,
+        username: username,
+        bio: bio,
+        domicileDistrictId: domicileDistrictId,
+      );
+      if (res.success && res.session != null) {
+        _session = res.session!;
+      }
+      return res;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> signOut() async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      await _repo.signOut();
+      _session = const UserSession.guest();
+      _adminPreviewAsWarga = false;
+      _pendingEmailForVerification = null;
+      clearPendingContext();
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+}

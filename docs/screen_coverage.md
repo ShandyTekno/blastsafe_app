@@ -1,7 +1,7 @@
 # BlastSafe 2.0 — Screen Coverage Tracker
 
 **Referensi:** `docs/design_reference/stitch_blastsafe_flood_emergency_app/` (112 folder desain final Google Stitch)  
-**Terakhir diperbarui:** Fase 1 (Foundation & Design System)
+**Terakhir diperbarui:** Fase 2 (Authentication & Profile)
 
 Status yang digunakan:
 - `not_started`: belum diimplementasikan untuk BlastSafe 2.0
@@ -15,21 +15,21 @@ Status yang digunakan:
 
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
-| 1 | `01_splash_screen` | `features/onboarding/splash_screen.dart` | `not_started` | Legacy v1 ada (`lib/screens/splash_screen.dart`), perlu rombak 2.0 |
-| 2 | `02_onboarding_1_kesiapsiagaan` | `features/onboarding/onboarding_screen.dart` | `not_started` | Belum ada di v1 |
-| 3 | `03_onboarding_2_pantau_sekitar` | `features/onboarding/onboarding_screen.dart` | `not_started` | Belum ada di v1 |
-| 4 | `04_onboarding_3_berbagi_info` | `features/onboarding/onboarding_screen.dart` | `not_started` | Belum ada di v1 |
-| 5 | `05_onboarding_4_bantuan_darurat` | `features/onboarding/onboarding_screen.dart` | `not_started` | Belum ada di v1 |
-| 6 | `06_gerbang_masuk_tamu` | `features/auth/auth_gateway_screen.dart` | `not_started` | Belum ada di v1 |
-| 7 | `07_masuk_email_warga_admin` | `features/auth/email_login_screen.dart` | `not_started` | Login v1 hanya tabel `admins` plaintext |
-| 8 | `08_daftar_akun` | `features/auth/register_screen.dart` | `not_started` | Belum ada di v1 |
-| 9 | `09_verifikasi_email` | `features/auth/email_verification_screen.dart` | `not_started` | Belum ada di v1 |
-| 10 | `10_masuk_nomor_hp` | `features/auth/phone_login_screen.dart` | `not_started` | Belum ada di v1 |
-| 11 | `11_verifikasi_otp` | `features/auth/otp_verification_screen.dart` | `not_started` | Belum ada di v1 |
-| 12 | `12_lengkapi_profil` | `features/auth/complete_profile_screen.dart` | `not_started` | Belum ada di v1 |
-| 13 | `13_lupa_kata_sandi` | `features/auth/forgot_password_screen.dart` | `not_started` | Belum ada di v1 |
-| 14 | `14_reset_kata_sandi` | `features/auth/reset_password_screen.dart` | `not_started` | Belum ada di v1 |
-| 15 | `15_sheet_login_kontekstual` | `app/router/auth_guard.dart` (`guardCitizenAction`) | `partial` | Bottom sheet tamu/verifikasi/blokir teruji di `foundation_test.dart`; disambungkan penuh ke layar Auth di Fase 2 |
+| 1 | `01_splash_screen` | `features/onboarding/splash_screen.dart` | `implemented` | Splash 2.0 (Navy→Blue) cek onboarding, sesi, role, emailVerified |
+| 2 | `02_onboarding_1_kesiapsiagaan` | `features/onboarding/onboarding_screen.dart` | `implemented` | Step 1/4 teruji di `auth_profile_test.dart` (`AUTH-01`) |
+| 3 | `03_onboarding_2_pantau_sekitar` | `features/onboarding/onboarding_screen.dart` | `implemented` | Step 2/4 dengan Lewati & akses Tamu |
+| 4 | `04_onboarding_3_berbagi_info` | `features/onboarding/onboarding_screen.dart` | `implemented` | Step 3/4 |
+| 5 | `05_onboarding_4_bantuan_darurat` | `features/onboarding/onboarding_screen.dart` | `implemented` | Step 4/4 |
+| 6 | `06_gerbang_masuk_tamu` | `features/auth/auth_gateway_screen.dart` | `implemented` | Email, Google (honest unavailable), HP, Daftar, Tamu, Darurat (`AUTH-02`) |
+| 7 | `07_masuk_email_warga_admin` | `features/auth/email_login_screen.dart` | `implemented` | Satu gerbang login Warga & Admin via Supabase Auth; tanpa selector role (`AUTH-05`) |
+| 8 | `08_daftar_akun` | `features/auth/register_screen.dart` | `implemented` | Registrasi warga (nama, username, email, sandi, syarat) |
+| 9 | `09_verifikasi_email` | `features/auth/email_verification_screen.dart` | `implemented` | Cooldown resend 60s, cek status, lewati sebagai Tamu (`AUTH-03`) |
+| 10 | `10_masuk_nomor_hp` | `features/auth/phone_auth_screens.dart` | `partial` | UI + validasi siap; state unavailable jujur saat SMS OTP provider belum aktif (`AUTH-03`) |
+| 11 | `11_verifikasi_otp` | `features/auth/phone_auth_screens.dart` | `partial` | UI + logika siap; menegaskan OTP tidak menggantikan verifikasi email (`AUTH-03`) |
+| 12 | `12_lengkapi_profil` | `features/auth/password_recovery_screens.dart` | `implemented` | Nama, username, bio; terhubung ke `AuthController.updateProfile` |
+| 13 | `13_lupa_kata_sandi` | `features/auth/password_recovery_screens.dart` | `implemented` | Kirim reset password aman tanpa membocorkan eksistensi email |
+| 14 | `14_reset_kata_sandi` | `features/auth/password_recovery_screens.dart` | `implemented` | Update kata sandi baru via Supabase Auth |
+| 15 | `15_sheet_login_kontekstual` | `app/router/auth_guard.dart` (`guardCitizenAction`) | `implemented` | Bottom sheet tamu/verifikasi/blokir + simpan pending context (`AUTH-02`, `AUTH-06`) |
 
 ## 2. Shell Warga (7)
 
@@ -39,7 +39,7 @@ Status yang digunakan:
 | 17 | `warga_peta_interaktif` | `features/map/map_screen.dart` | `not_started` | v1 hanya peta mini di modal shelter |
 | 18 | `warga_forum_warga` | `features/forum/forum_screen.dart` | `not_started` | v1 form+list digabung |
 | 19 | `warga_darurat_sos` | `features/emergency/emergency_screen.dart` | `not_started` | Legacy v1 ada (`kontak_screen.dart`) |
-| 20 | `warga_profil` | `features/profile/profile_screen.dart` | `not_started` | Belum ada di v1 |
+| 20 | `warga_profil` | `features/profile/profile_screen.dart` | `implemented` | Profil Saya 2.0 (statistik nyata, edit, laporan saya, tersimpan, pengaturan, keluar) |
 | 21 | `warga_notifikasi` | `features/notifications/notifications_screen.dart` | `not_started` | Legacy v1 ada (`notifikasi_screen.dart`) |
 | 22 | `warga_panduan_keselamatan` | `features/guides/guides_screen.dart` | `not_started` | Legacy v1 ada (`panduan_screen.dart`) |
 
@@ -111,14 +111,14 @@ Status yang digunakan:
 |---|---|---|---|---|
 | 60 | `b4_bagikan_lokasi_saat_ini` | `features/emergency/share_location_sheet.dart` | `not_started` | Dengan explicit consent |
 | 61 | `b4_konfirmasi_panggilan_darurat` | `features/emergency/call_confirm_sheet.dart` | `not_started` | Konfirmasi sebelum dialer |
-| 62 | `b4_profil_pengguna_tamu` | `features/profile/widgets/guest_profile_view.dart` | `not_started` | CTA Masuk/Daftar |
-| 63 | `b4_edit_profil_pribadi` | `features/profile/edit_profile_screen.dart` | `not_started` | Nama, username, bio, domisili |
-| 64 | `b4_riwayat_laporan_saya` | `features/profile/my_reports_screen.dart` | `not_started` | Semua state publik & privat |
-| 65 | `b4_laporan_tersimpan` | `features/profile/saved_reports_screen.dart` | `not_started` | Privat |
-| 66 | `b4_pengaturan_akun` | `features/profile/account_settings_screen.dart` | `not_started` | Password, hapus akun, logout |
-| 67 | `b4_pengaturan_notifikasi` | `features/profile/notification_settings_screen.dart` | `not_started` | Radius tetap 5 km |
-| 68 | `b4_pengaturan_privasi` | `features/profile/privacy_settings_screen.dart` | `not_started` | Izin & visibilitas |
-| 69 | `b4_profil_pengguna_lain` | `features/profile/public_user_profile_screen.dart` | `not_started` | Tanpa follow/follower |
+| 62 | `b4_profil_pengguna_tamu` | `features/profile/profile_screen.dart` (`_GuestProfileView`) | `implemented` | Profil Tamu + CTA Masuk/Daftar/Google/HP + Keuntungan Akun Warga |
+| 63 | `b4_edit_profil_pribadi` | `features/profile/profile_sub_screens.dart` (`EditProfileScreen`) | `implemented` | Edit nama, username, bio terhubung ke `AuthController` |
+| 64 | `b4_riwayat_laporan_saya` | `features/profile/profile_sub_screens.dart` (`MyReportsScreen`) | `partial` | Menampilkan laporan milik pengguna; integrasi state privat AI lengkap di Fase 4–5 |
+| 65 | `b4_laporan_tersimpan` | `features/profile/profile_sub_screens.dart` (`SavedReportsScreen`) | `partial` | UI siap + empty state privat; terhubung tabel `report_bookmarks` di Fase 4 |
+| 66 | `b4_pengaturan_akun` | `features/profile/settings_screens.dart` (`AccountSettingsScreen`) | `implemented` | Status verifikasi email, ubah sandi, alur jujur hapus akun |
+| 67 | `b4_pengaturan_notifikasi` | `features/profile/settings_screens.dart` (`NotificationSettingsScreen`) | `implemented` | Preferensi 3 kategori + radius tetap 5 km tanpa slider (`auth_profile_test.dart`) |
+| 68 | `b4_pengaturan_privasi` | `features/profile/settings_screens.dart` (`PrivacySettingsScreen`) | `implemented` | Prinsip privasi + pintasan `openAppSettings()` |
+| 69 | `b4_profil_pengguna_lain` | `features/profile/profile_sub_screens.dart` (`PublicUserProfileScreen`) | `implemented` | Hanya data publik, tanpa email/HP/simpanan/follow (`auth_profile_test.dart`) |
 
 ## 9. Shell Admin (5)
 

@@ -1,9 +1,20 @@
 // lib/app/router/app_router.dart
-// Konvensi route BlastSafe 2.0 mengikuti USER_FLOW.md dengan proteksi role beta.
+// Konvensi route BlastSafe 2.0 mengikuti USER_FLOW.md dengan proteksi role.
 
 import 'package:flutter/material.dart';
 import '../../core/models/blast_models.dart';
 import '../../core/widgets/state_views.dart';
+import '../../features/auth/auth_gateway_screen.dart';
+import '../../features/auth/email_login_screen.dart';
+import '../../features/auth/email_verification_screen.dart';
+import '../../features/auth/password_recovery_screens.dart';
+import '../../features/auth/phone_auth_screens.dart';
+import '../../features/auth/register_screen.dart';
+import '../../features/onboarding/onboarding_screen.dart';
+import '../../features/onboarding/splash_screen.dart';
+import '../../features/profile/profile_screen.dart';
+import '../../features/profile/profile_sub_screens.dart';
+import '../../features/profile/settings_screens.dart';
 import '../../screens/admin_screen.dart';
 import '../../screens/home_screen.dart';
 import '../../screens/kontak_screen.dart';
@@ -11,7 +22,6 @@ import '../../screens/laporan_screen.dart';
 import '../../screens/notifikasi_screen.dart';
 import '../../screens/panduan_screen.dart';
 import '../../screens/shelter_screen.dart';
-import '../../screens/splash_screen.dart';
 import '../shells/admin_shell.dart';
 import '../shells/warga_shell.dart';
 import '../theme/app_colors.dart';
@@ -20,7 +30,19 @@ import 'auth_guard.dart';
 class AppRoutes {
   const AppRoutes._();
 
+  // Onboarding & Auth
   static const String splash = '/';
+  static const String onboarding = '/onboarding';
+  static const String authGateway = '/auth/gateway';
+  static const String authEmailLogin = '/auth/login';
+  static const String authRegister = '/auth/register';
+  static const String authVerifyEmail = '/auth/verify-email';
+  static const String authPhoneLogin = '/auth/phone';
+  static const String authCompleteProfile = '/auth/complete-profile';
+  static const String authForgotPassword = '/auth/forgot-password';
+  static const String authResetPassword = '/auth/reset-password';
+
+  // Warga
   static const String wargaRoot = '/warga';
   static const String wargaBeranda = '/warga/beranda';
   static const String wargaPeta = '/warga/peta';
@@ -30,6 +52,16 @@ class AppRoutes {
   static const String notifications = '/notifications';
   static const String guides = '/guides';
 
+  // Profil Sub-routes
+  static const String profileEdit = '/profile/edit';
+  static const String profileMyReports = '/profile/my-reports';
+  static const String profileSavedReports = '/profile/saved';
+  static const String profileAccountSettings = '/profile/settings/account';
+  static const String profileNotificationSettings =
+      '/profile/settings/notifications';
+  static const String profilePrivacySettings = '/profile/settings/privacy';
+
+  // Admin
   static const String adminRoot = '/admin';
   static const String adminDashboard = '/admin/dashboard';
   static const String adminMonitoring = '/admin/monitoring';
@@ -66,33 +98,78 @@ class AppRouter {
       case AppRoutes.splash:
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => const SplashScreen(),
+          builder: (_) => const BlastSplashScreen(),
+        );
+      case AppRoutes.onboarding:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const OnboardingScreen(),
+        );
+      case AppRoutes.authGateway:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const AuthGatewayScreen(),
+        );
+      case AppRoutes.authEmailLogin:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const EmailLoginScreen(),
+        );
+      case AppRoutes.authRegister:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const RegisterScreen(),
+        );
+      case AppRoutes.authVerifyEmail:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const EmailVerificationScreen(),
+        );
+      case AppRoutes.authPhoneLogin:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const PhoneLoginScreen(),
+        );
+      case AppRoutes.authCompleteProfile:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const CompleteProfileScreen(),
+        );
+      case AppRoutes.authForgotPassword:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const ForgotPasswordScreen(),
+        );
+      case AppRoutes.authResetPassword:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const ResetPasswordScreen(),
         );
       case AppRoutes.wargaRoot:
       case AppRoutes.wargaBeranda:
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => _buildWargaShell(initialIndex: 0, session: session),
+          builder: (_) => _buildWargaShell(initialIndex: 0),
         );
       case AppRoutes.wargaPeta:
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => _buildWargaShell(initialIndex: 1, session: session),
+          builder: (_) => _buildWargaShell(initialIndex: 1),
         );
       case AppRoutes.wargaForum:
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => _buildWargaShell(initialIndex: 2, session: session),
+          builder: (_) => _buildWargaShell(initialIndex: 2),
         );
       case AppRoutes.wargaDarurat:
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => _buildWargaShell(initialIndex: 3, session: session),
+          builder: (_) => _buildWargaShell(initialIndex: 3),
         );
       case AppRoutes.wargaProfil:
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => _buildWargaShell(initialIndex: 4, session: session),
+          builder: (_) => _buildWargaShell(initialIndex: 4),
         );
       case AppRoutes.notifications:
         return MaterialPageRoute<void>(
@@ -103,6 +180,36 @@ class AppRouter {
         return MaterialPageRoute<void>(
           settings: settings,
           builder: (_) => const PanduanScreen(),
+        );
+      case AppRoutes.profileEdit:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const EditProfileScreen(),
+        );
+      case AppRoutes.profileMyReports:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const MyReportsScreen(),
+        );
+      case AppRoutes.profileSavedReports:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const SavedReportsScreen(),
+        );
+      case AppRoutes.profileAccountSettings:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const AccountSettingsScreen(),
+        );
+      case AppRoutes.profileNotificationSettings:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const NotificationSettingsScreen(),
+        );
+      case AppRoutes.profilePrivacySettings:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const PrivacySettingsScreen(),
         );
       case AppRoutes.adminRoot:
       case AppRoutes.adminDashboard:
@@ -146,20 +253,15 @@ class AppRouter {
     }
   }
 
-  /// Sementara pada Fase 1, tab Warga membungkus layar existing yang sudah berjalan
-  /// agar fungsionalitas v1 tetap terjaga sembari modul 2.0 dibangun di Fase 2–4.
-  static Widget _buildWargaShell({
-    required int initialIndex,
-    required UserSession session,
-  }) {
+  static Widget _buildWargaShell({required int initialIndex}) {
     return WargaShell(
       initialIndex: initialIndex,
-      pages: [
-        const HomeScreen(),
-        const ShelterScreen(),
-        const LaporanScreen(),
-        const KontakScreen(),
-        _Phase1ProfilePlaceholder(session: session),
+      pages: const [
+        HomeScreen(),
+        ShelterScreen(),
+        LaporanScreen(),
+        KontakScreen(),
+        ProfileScreen(),
       ],
     );
   }
@@ -174,34 +276,6 @@ class AppRouter {
         AdminScreen(),
         AdminScreen(),
       ],
-    );
-  }
-}
-
-class _Phase1ProfilePlaceholder extends StatelessWidget {
-  final UserSession session;
-  const _Phase1ProfilePlaceholder({required this.session});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      body: SafeArea(
-        child: BlastEmptyState(
-          icon: Icons.person_outline_rounded,
-          title: session.isGuest ? 'Mode Tamu Aktif' : (session.displayName ?? 'Profil Warga'),
-          description:
-              'Halaman Profil & Gerbang Autentikasi 2.0 (Email, Google, HP OTP, Verifikasi) akan diaktifkan pada Fase 2.',
-          actionLabel: 'Uji Login Sheet Tamu',
-          onAction: () {
-            AuthGuard.guardCitizenAction(
-              context: context,
-              session: session,
-              actionDescription: 'mengakses fitur interaksi dan profil akun',
-            );
-          },
-        ),
-      ),
     );
   }
 }

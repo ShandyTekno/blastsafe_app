@@ -1,0 +1,404 @@
+// lib/features/auth/auth_repository.dart
+// Abstraksi AuthRepository + implementasi SupabaseAuthRepository.
+// Memisahkan kontrak auth agar unit/widget test dapat menggunakan mock repository
+// secara eksplisit tanpa mencampurkannya dengan integrasi Supabase produksi.
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../app/configuration/app_config.dart';
+import '../../core/models/blast_models.dart';
+
+class AuthResult {
+  final bool success;
+  final UserSession? session;
+  final String? errorMessage;
+  final bool requiresEmailVerification;
+  final bool requiresProfileCompletion;
+
+  const AuthResult({
+    required this.success,
+    this.session,
+    this.errorMessage,
+    this.requiresEmailVerification = false,
+    this.requiresProfileCompletion = false,
+  });
+
+  factory AuthResult.ok(
+    UserSession session, {
+    bool requiresEmailVerification = false,
+    bool requiresProfileCompletion = false,
+  }) =>
+      AuthResult(
+        success: true,
+        session: session,
+        requiresEmailVerification: requiresEmailVerification,
+        requiresProfileCompletion: requiresProfileCompletion,
+      );
+
+  factory AuthResult.fail(String message) => AuthResult(
+        success: false,
+        errorMessage: message,
+      );
+}
+
+abstract class AuthRepository {
+  Future<UserSession> restoreSession();
+
+  Future<AuthResult> signInWithEmail({
+    required String email,
+    required String password,
+  });
+
+  Future<AuthResult> registerWithEmail({
+    required String fullName,
+    required String username,
+    required String email,
+    required String password,
+  });
+
+  Future<AuthResult> resendVerificationEmail(String email);
+
+  Future<AuthResult> sendPasswordResetEmail(String email);
+
+  Future<AuthResult> updatePassword(String newPassword);
+
+  Future<AuthResult> signInWithGoogle();
+
+  Future<AuthResult> sendPhoneOtp(String phoneNumber);
+
+  Future<AuthResult> verifyPhoneOtp({
+    required String phoneNumber,
+    required String otpCode,
+  });
+
+  Future<AuthResult> updateProfile({
+    required String userId,
+    required String displayName,
+    required String username,
+    String? bio,
+    String? domicileDistrictId,
+  });
+
+  Future<void> signOut();
+}
+
+/// Implementasi nyata menggunakan Supabase Auth + tabel profiles & user_roles.
+class SupabaseAuthRepository implements AuthRepository {
+  SupabaseClient get _client => Supabase.instance.client;
+
+  @override
+  Future<UserSession> restoreSession() async {
+    try {
+      final user = _client.auth.currentUser;
+      if (user == null) return const UserSession.guest();
+      return await _buildSessionFromUser(user);
+    } catch (_) {
+      return const UserSession.guest();
+    }
+  }
+
+  Future<UserSession> _buildSessionFromUser(User user) async {
+    AccessRole role = AccessRole.citizen;
+    AccountStatus accountStatus = AccountStatus.active;
+    String? displayName = user.userMetadata?['display_name']?.toString();
+    String? username = user.userMetadata?['username']?.toString();
+    String? avatarUrl = user.userMetadata?['avatar_url']?.toString();
+    String? domicileDistrictId;
+
+    // 1. Cek role dari tabel server `user_roles` (tidak pernah percaya role dari client)
+    try {
+      final roleRow = await _client
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', user.id)
+          .maybeSingle();
+      if (roleRow != null && roleRow['role']?.toString() == 'admin') {
+        role = AccessRole.admin;
+      }
+    } catch (_) {
+      // Tabel user_roles mungkin belum dimigrasikan; tetap fail-closed ke citizen.
+    }
+
+    // 2. Cek profil & status blokir dari tabel `profiles`
+    try {
+      final profileRow = await _client
+          .from('profiles')
+          .select('display_name, username, avatar_url, domicile_district_id, account_status')
+          .eq('id', user.id)
+          .maybeSingle();
+      if (profileRow != null) {
+        displayName = profileRow['display_name']?.toString() ?? displayName;
+        username = profileRow['username']?.toString() ?? username;
+        avatarUrl = profileRow['avatar_url']?.toString() ?? avatarUrl;
+        domicileDistrictId = profileRow['domicile_district_id']?.toString();
+        if (profileRow['account_status']?.toString() == 'blocked') {
+          accountStatus = AccountStatus.blocked;
+        }
+      }
+    } catch (_) {
+      // Fallback aman ke metadata auth jika tabel profiles belum dimigrasikan.
+    }
+
+    final emailVerified = user.emailConfirmedAt != null;
+
+    return UserSession(
+      role: role,
+      userId: user.id,
+      displayName: displayName ?? user.email?.split('@').first ?? 'Pengguna',
+      username: username ?? user.email?.split('@').first ?? 'warga',
+      email: user.email,
+      emailVerified: emailVerified,
+      accountStatus: accountStatus,
+      avatarUrl: avatarUrl,
+      domicileDistrictId: domicileDistrictId,
+    );
+  }
+
+  @override
+  Future<AuthResult> signInWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final res = await _client.auth.signInWithPassword(
+        email: email.trim(),
+        password: password,
+      );
+      final user = res.user;
+      if (user == null) {
+        return AuthResult.fail('Email atau kata sandi tidak valid.');
+      }
+      final session = await _buildSessionFromUser(user);
+      if (session.isBlocked) {
+        await _client.auth.signOut();
+        return AuthResult.fail(
+          'Akun Anda diblokir oleh administrator. Informasi publik dan layanan darurat tetap dapat diakses dalam Mode Tamu.',
+        );
+      }
+      return AuthResult.ok(
+        session,
+        requiresEmailVerification: !session.emailVerified,
+        requiresProfileCompletion:
+            session.username == null || session.username!.trim().isEmpty,
+      );
+    } on AuthException catch (e) {
+      if (e.message.toLowerCase().contains('email not confirmed')) {
+        return AuthResult(
+          success: false,
+          errorMessage:
+              'Email Anda belum diverifikasi. Silakan periksa kotak masuk atau kirim ulang tautan verifikasi.',
+          requiresEmailVerification: true,
+        );
+      }
+      return AuthResult.fail('Email atau kata sandi tidak valid.');
+    } catch (_) {
+      return AuthResult.fail(
+        'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi internet Anda.',
+      );
+    }
+  }
+
+  @override
+  Future<AuthResult> registerWithEmail({
+    required String fullName,
+    required String username,
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final cleanUsername = username.trim().toLowerCase();
+      final res = await _client.auth.signUp(
+        email: email.trim(),
+        password: password,
+        data: {
+          'display_name': fullName.trim(),
+          'username': cleanUsername,
+        },
+      );
+      final user = res.user;
+      if (user == null) {
+        return AuthResult.fail('Pendaftaran gagal. Silakan coba lagi.');
+      }
+
+      // Upsert profil awal jika tabel profiles sudah dimigrasikan (role selalu citizen di server).
+      try {
+        await _client.from('profiles').upsert({
+          'id': user.id,
+          'display_name': fullName.trim(),
+          'username': cleanUsername,
+        });
+      } catch (_) {}
+
+      final session = UserSession(
+        role: AccessRole.citizen,
+        userId: user.id,
+        displayName: fullName.trim(),
+        username: cleanUsername,
+        email: email.trim(),
+        emailVerified: user.emailConfirmedAt != null,
+      );
+
+      return AuthResult.ok(
+        session,
+        requiresEmailVerification: !session.emailVerified,
+      );
+    } on AuthException catch (e) {
+      return AuthResult.fail(e.message);
+    } catch (_) {
+      return AuthResult.fail(
+        'Gagal membuat akun. Periksa koneksi internet Anda dan coba lagi.',
+      );
+    }
+  }
+
+  @override
+  Future<AuthResult> resendVerificationEmail(String email) async {
+    try {
+      await _client.auth.resend(
+        type: OtpType.signup,
+        email: email.trim(),
+      );
+      return const AuthResult(success: true);
+    } catch (_) {
+      return AuthResult.fail(
+        'Gagal mengirim ulang tautan verifikasi. Coba beberapa saat lagi.',
+      );
+    }
+  }
+
+  @override
+  Future<AuthResult> sendPasswordResetEmail(String email) async {
+    try {
+      await _client.auth.resetPasswordForEmail(email.trim());
+      // Pesan aman: jangan bocorkan apakah email terdaftar atau tidak.
+      return const AuthResult(success: true);
+    } catch (_) {
+      return AuthResult.fail(
+        'Permintaan pemulihan kata sandi gagal diproses. Periksa koneksi internet Anda.',
+      );
+    }
+  }
+
+  @override
+  Future<AuthResult> updatePassword(String newPassword) async {
+    try {
+      final res = await _client.auth.updateUser(
+        UserAttributes(password: newPassword),
+      );
+      if (res.user == null) {
+        return AuthResult.fail('Sesi pemulihan tidak valid atau kedaluwarsa.');
+      }
+      final session = await _buildSessionFromUser(res.user!);
+      return AuthResult.ok(session);
+    } on AuthException catch (e) {
+      return AuthResult.fail(e.message);
+    } catch (_) {
+      return AuthResult.fail('Gagal memperbarui kata sandi.');
+    }
+  }
+
+  @override
+  Future<AuthResult> signInWithGoogle() async {
+    if (!AppConfig.googleAuthEnabled) {
+      return AuthResult.fail(
+        'Masuk dengan Google belum dikonfigurasi pada server saat ini. Gunakan masuk dengan Email atau lanjutkan sebagai Tamu.',
+      );
+    }
+    try {
+      await _client.auth.signInWithOAuth(OAuthProvider.google);
+      final session = await restoreSession();
+      if (session.isGuest) {
+        return AuthResult.fail('Autentikasi Google dibatalkan atau belum selesai.');
+      }
+      return AuthResult.ok(
+        session,
+        requiresEmailVerification: !session.emailVerified,
+      );
+    } catch (_) {
+      return AuthResult.fail('Gagal memulai masuk dengan Google.');
+    }
+  }
+
+  @override
+  Future<AuthResult> sendPhoneOtp(String phoneNumber) async {
+    if (!AppConfig.phoneOtpEnabled) {
+      return AuthResult.fail(
+        'Masuk dengan Nomor HP (OTP) belum dikonfigurasi pada provider SMS saat ini. Gunakan Email atau Mode Tamu.',
+      );
+    }
+    try {
+      await _client.auth.signInWithOtp(phone: phoneNumber.trim());
+      return const AuthResult(success: true);
+    } on AuthException catch (e) {
+      return AuthResult.fail(e.message);
+    } catch (_) {
+      return AuthResult.fail('Gagal mengirim kode OTP.');
+    }
+  }
+
+  @override
+  Future<AuthResult> verifyPhoneOtp({
+    required String phoneNumber,
+    required String otpCode,
+  }) async {
+    if (!AppConfig.phoneOtpEnabled) {
+      return AuthResult.fail(
+        'Verifikasi OTP belum dikonfigurasi pada provider SMS saat ini.',
+      );
+    }
+    try {
+      final res = await _client.auth.verifyOTP(
+        phone: phoneNumber.trim(),
+        token: otpCode.trim(),
+        type: OtpType.sms,
+      );
+      if (res.user == null) {
+        return AuthResult.fail('Kode OTP tidak valid atau sudah kedaluwarsa.');
+      }
+      final session = await _buildSessionFromUser(res.user!);
+      // OTP telepon TIDAK menggantikan verifikasi email.
+      return AuthResult.ok(
+        session,
+        requiresEmailVerification: !session.emailVerified,
+        requiresProfileCompletion: true,
+      );
+    } on AuthException catch (e) {
+      return AuthResult.fail(e.message);
+    } catch (_) {
+      return AuthResult.fail('Gagal memverifikasi kode OTP.');
+    }
+  }
+
+  @override
+  Future<AuthResult> updateProfile({
+    required String userId,
+    required String displayName,
+    required String username,
+    String? bio,
+    String? domicileDistrictId,
+  }) async {
+    try {
+      await _client.from('profiles').upsert({
+        'id': userId,
+        'display_name': displayName.trim(),
+        'username': username.trim().toLowerCase(),
+        'bio': bio?.trim() ?? '',
+        if (domicileDistrictId != null)
+          'domicile_district_id': domicileDistrictId,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      final session = await restoreSession();
+      return AuthResult.ok(session);
+    } catch (_) {
+      return AuthResult.fail(
+        'Gagal menyimpan profil ke server. Pastikan migrasi tabel profiles sudah aktif dan koneksi stabil.',
+      );
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    try {
+      await _client.auth.signOut();
+    } catch (_) {}
+  }
+}

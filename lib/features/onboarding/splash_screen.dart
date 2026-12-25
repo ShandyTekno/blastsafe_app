@@ -1,0 +1,158 @@
+// lib/features/onboarding/splash_screen.dart
+// Implementasi layar 01_splash_screen BlastSafe 2.0.
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../app/router/app_router.dart';
+import '../../app/theme/app_colors.dart';
+import '../../app/theme/app_typography.dart';
+import '../auth/auth_controller.dart';
+
+class BlastSplashScreen extends StatefulWidget {
+  final Duration minDisplayDuration;
+
+  const BlastSplashScreen({
+    super.key,
+    this.minDisplayDuration = const Duration(milliseconds: 1200),
+  });
+
+  @override
+  State<BlastSplashScreen> createState() => _BlastSplashScreenState();
+}
+
+class _BlastSplashScreenState extends State<BlastSplashScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
+  }
+
+  Future<void> _bootstrap() async {
+    final auth = context.read<AuthController>();
+    await Future.wait([
+      auth.initialize(),
+      Future<void>.delayed(widget.minDisplayDuration),
+    ]);
+    if (!mounted) return;
+
+    final session = auth.session;
+    if (session.isAdmin) {
+      Navigator.of(context).pushReplacementNamed(AppRoutes.adminRoot);
+      return;
+    }
+
+    if (!session.isGuest) {
+      if (!session.emailVerified) {
+        Navigator.of(context).pushReplacementNamed(AppRoutes.authVerifyEmail);
+        return;
+      }
+      Navigator.of(context).pushReplacementNamed(AppRoutes.wargaRoot);
+      return;
+    }
+
+    if (!auth.onboardingCompleted) {
+      Navigator.of(context).pushReplacementNamed(AppRoutes.onboarding);
+      return;
+    }
+
+    Navigator.of(context).pushReplacementNamed(AppRoutes.authGateway);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              AppColors.primaryDark,
+              Color(0xFF102A5C),
+              AppColors.primary,
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              const Spacer(flex: 3),
+              Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.22),
+                      blurRadius: 28,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.shield_rounded,
+                  color: AppColors.primary,
+                  size: 50,
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'BlastSafe',
+                style: AppTypography.displayMobile.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Pantau. Waspada. Selamat.',
+                style: AppTypography.titleM.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Bandar Lampung · Sistem Mitigasi Banjir',
+                style: AppTypography.bodyS.copyWith(color: Colors.white70),
+              ),
+              const Spacer(flex: 3),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        AppColors.accentCyan,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Menyiapkan data wilayah...',
+                    style: AppTypography.bodyS.copyWith(color: Colors.white),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Mengarahkan otomatis',
+                style: AppTypography.bodyS.copyWith(
+                  color: Colors.white70,
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 28),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
