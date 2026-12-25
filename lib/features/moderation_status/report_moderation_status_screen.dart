@@ -91,8 +91,16 @@ class ReportModerationStatusScreen extends StatelessWidget {
                         backgroundColor: AppColors.siagaSoft,
                         foregroundColor: AppColors.siagaText,
                       ),
-                      const Spacer(),
-                      Text(post.location, style: AppTypography.bodyS),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          post.location,
+                          textAlign: TextAlign.end,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.bodyS,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 10),
