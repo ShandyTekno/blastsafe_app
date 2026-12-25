@@ -48,7 +48,7 @@ Status yang digunakan:
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
 | 23 | `b1_detail_cuaca_bmkg` | `features/weather/weather_detail_screen.dart` | `implemented` | Detail BMKG + pemisahan data grid vs laporan warga + pilih kecamatan |
-| 24 | `b1_detail_notifikasi` | `features/notifications/notification_detail_screen.dart` | `not_started` | Dirombak pada Fase 7 |
+| 24 | `b1_detail_notifikasi` | `features/notifications/notification_center_screen.dart` (`NotificationDetailScreen`) | `implemented` | Detail notifikasi, badge sumber (AI vs Admin), & deep link (`notifications_broadcast_test.dart`) |
 | 25 | `b1_detail_status_banjir_kecamatan` | `features/district_status/district_status_detail_screen.dart` | `implemented` | Detail status banjir resmi per kecamatan + rekomendasi keselamatan |
 | 26 | `b1_panduan_sebelum_banjir` | `features/guides/guides_screen.dart` | `implemented` | Tab Sebelum Banjir |
 | 27 | `b1_panduan_setelah_banjir` | `features/guides/guides_screen.dart` | `implemented` | Tab Setelah Banjir |
@@ -165,14 +165,14 @@ Status yang digunakan:
 | 98 | `b6_riwayat_laporan_pengguna` | `features/admin/management/admin_crud_screens.dart` (`AdminUserDetailScreen`) | `implemented` | Riwayat laporan pengguna terkait |
 | 99 | `b6_konfirmasi_blokir_akun` | `features/admin/management/admin_crud_screens.dart` (`AdminUserDetailScreen`) | `implemented` | Dialog wajib alasan + audit (`admin_management_test.dart`) |
 | 100 | `b6_konfirmasi_buka_blokir_akun` | `features/admin/management/admin_crud_screens.dart` (`AdminUserDetailScreen`) | `implemented` | Dialog wajib alasan + audit |
-| 101 | `b6_pusat_pengelolaan_notifikasi` | `features/admin/broadcasts/admin_broadcast_hub_screen.dart` | `not_started` | Belum ada di v1 |
-| 102 | `b6_form_kirim_notifikasi` | `features/admin/broadcasts/admin_broadcast_form_screen.dart` | `not_started` | Refactor dari v1 |
-| 103 | `b6_pemilihan_target_notifikasi` | `features/admin/broadcasts/widgets/target_audience_sheet.dart` | `not_started` | All / Kecamatan |
-| 104 | `b6_pemilihan_kecamatan` | `features/admin/broadcasts/widgets/district_multi_select_sheet.dart` | `not_started` | Multi-select search |
-| 105 | `b6_preview_notifikasi` | `features/admin/broadcasts/admin_broadcast_preview_screen.dart` | `not_started` | Preview sebelum kirim |
-| 106 | `b6_konfirmasi_pengiriman` | `features/admin/broadcasts/widgets/confirm_broadcast_dialog.dart` | `not_started` | Konfirmasi + idempotent |
-| 107 | `b6_riwayat_notifikasi` | `features/admin/broadcasts/admin_broadcast_history_screen.dart` | `not_started` | Status delivery |
-| 108 | `b6_detail_notifikasi_admin` | `features/admin/broadcasts/admin_broadcast_detail_screen.dart` | `not_started` | Detail & target |
+| 101 | `b6_pusat_pengelolaan_notifikasi` | `features/admin/broadcasts/admin_broadcast_screens.dart` (`AdminBroadcastHubScreen`) | `implemented` | Hub pengumuman + banner status FCM jujur (`notifications_broadcast_test.dart`) |
+| 102 | `b6_form_kirim_notifikasi` | `features/admin/broadcasts/admin_broadcast_screens.dart` (`AdminBroadcastFormScreen`) | `implemented` | Judul, isi, kategori, prioritas, & target audiens |
+| 103 | `b6_pemilihan_target_notifikasi` | `features/admin/broadcasts/admin_broadcast_screens.dart` (`AdminBroadcastFormScreen`) | `implemented` | Pilihan Semua Pengguna / Kecamatan Tertentu |
+| 104 | `b6_pemilihan_kecamatan` | `features/admin/broadcasts/admin_broadcast_screens.dart` (`_DistrictMultiSelectSheet`) | `implemented` | Multi-select kecamatan dengan pencarian |
+| 105 | `b6_preview_notifikasi` | `features/admin/broadcasts/admin_broadcast_screens.dart` (`AdminBroadcastPreviewScreen`) | `implemented` | Mode pratinjau tidak memicu pengiriman |
+| 106 | `b6_konfirmasi_pengiriman` | `features/admin/broadcasts/admin_broadcast_screens.dart` (`AdminBroadcastPreviewScreen`) | `implemented` | Dialog konfirmasi + idempotencyKey cegah double-send |
+| 107 | `b6_riwayat_notifikasi` | `features/admin/broadcasts/admin_broadcast_screens.dart` (`AdminBroadcastHubScreen`) | `implemented` | Riwayat pengiriman & status delivery jujur |
+| 108 | `b6_detail_notifikasi_admin` | `features/admin/broadcasts/admin_broadcast_screens.dart` (`AdminBroadcastDetailScreen`) | `implemented` | Detail pengiriman, target, & status FCM |
 | 109 | `b6_edit_profil_admin` | `features/admin/settings/admin_profile_screen.dart` (`AdminEditProfileScreen`) | `implemented` | Edit nama tampilan & username admin |
 | 110 | `b6_ubah_kata_sandi_admin` | `features/admin/settings/admin_profile_screen.dart` (`AdminChangePasswordScreen`) | `implemented` | Ubah kata sandi via `AuthController` |
 | 111 | `b6_pengaturan_keamanan_admin` | `features/admin/settings/admin_profile_screen.dart` (`AdminSecuritySettingsScreen`) | `implemented` | Status MFA/2FA jujur (`Belum Dikonfigurasi`) (`admin_management_test.dart`) |

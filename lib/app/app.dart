@@ -13,6 +13,8 @@ import '../features/auth/auth_controller.dart';
 import '../features/auth/auth_repository.dart';
 import '../features/forum/forum_controller.dart';
 import '../features/forum/forum_repository.dart';
+import '../features/notifications/notification_controller.dart';
+import '../features/notifications/notification_repository.dart';
 import '../features/public_data/public_data_controller.dart';
 import '../features/public_data/public_data_repository.dart';
 import 'router/app_router.dart';
@@ -24,6 +26,7 @@ class BlastSafeApp extends StatelessWidget {
   final ForumRepository? forumRepository;
   final AdminModerationRepository? adminModerationRepository;
   final AdminManagementRepository? adminManagementRepository;
+  final NotificationRepository? notificationRepository;
 
   const BlastSafeApp({
     super.key,
@@ -32,6 +35,7 @@ class BlastSafeApp extends StatelessWidget {
     this.forumRepository,
     this.adminModerationRepository,
     this.adminManagementRepository,
+    this.notificationRepository,
   });
 
   @override
@@ -55,6 +59,11 @@ class BlastSafeApp extends StatelessWidget {
         ChangeNotifierProvider<AdminManagementController>(
           create: (_) => AdminManagementController(
             repository: adminManagementRepository,
+          ),
+        ),
+        ChangeNotifierProvider<NotificationController>(
+          create: (_) => NotificationController(
+            repository: notificationRepository,
           ),
         ),
         ChangeNotifierProvider<AppProvider>(

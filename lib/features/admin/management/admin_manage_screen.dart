@@ -7,6 +7,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../public_data/public_data_controller.dart';
+import '../broadcasts/admin_broadcast_screens.dart';
 import 'admin_crud_screens.dart';
 import 'admin_management_controller.dart';
 
@@ -88,16 +89,12 @@ class _AdminManageScreenState extends State<AdminManageScreen> {
             icon: Icons.campaign_outlined,
             color: AppColors.statusWaspada,
             title: 'Pusat Pengumuman & Notifikasi',
-            subtitle: 'Broadcast peringatan & riwayat notifikasi (Fase 7)',
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Pengumuman broadcast & FCM terintegrasi pada Fase 7 (Notifications & Broadcast).',
-                  ),
-                ),
-              );
-            },
+            subtitle: 'Broadcast peringatan & riwayat pengiriman resmi',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AdminBroadcastHubScreen(),
+              ),
+            ),
           ),
         ],
       ),

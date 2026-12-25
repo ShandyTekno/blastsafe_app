@@ -22,13 +22,13 @@ import '../../features/forum/forum_screen.dart';
 import '../../features/guides/guides_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/map/map_screen.dart';
+import '../../features/notifications/notification_center_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/onboarding/splash_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/profile/profile_sub_screens.dart';
 import '../../features/profile/settings_screens.dart';
 import '../../features/report_submission/create_report_screen.dart';
-import '../../screens/notifikasi_screen.dart';
 import '../shells/admin_shell.dart';
 import '../shells/warga_shell.dart';
 import '../theme/app_colors.dart';
@@ -200,7 +200,7 @@ class AppRouter {
       case AppRoutes.notifications:
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => const NotifikasiScreen(),
+          builder: (_) => const NotificationCenterScreen(),
         );
       case AppRoutes.guides:
         return MaterialPageRoute<void>(

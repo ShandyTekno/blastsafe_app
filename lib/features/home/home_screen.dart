@@ -17,6 +17,7 @@ import '../../core/widgets/status_badges.dart';
 import '../../models/app_models.dart';
 import '../auth/auth_controller.dart';
 import '../district_status/district_status_detail_screen.dart';
+import '../notifications/notification_controller.dart';
 import '../public_data/public_data_controller.dart';
 import '../public_data/public_data_repository.dart';
 import '../shelters/shelter_list_screen.dart';
@@ -61,8 +62,11 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
     final pub = context.watch<PublicDataController>();
+    final notifCtrl = Provider.of<NotificationController?>(context);
     final district = pub.selectedDistrict;
-    final unreadCount = pub.unreadAnnouncementCount;
+    final unreadCount = notifCtrl != null
+        ? notifCtrl.unreadCount(auth.session)
+        : pub.unreadAnnouncementCount;
 
     return Scaffold(
       backgroundColor: AppColors.surface,
