@@ -120,12 +120,18 @@ BEGIN
     p_report_id, p_idempotency_key, p_outcome, COALESCE(p_reason_codes, '[]'::jsonb), p_model_version, p_policy_version
   );
 
-  PERFORM set_config('app.allow_report_state_mutation', 'true', true);
+  INSERT INTO private.rpc_context (tx_id, scope)
+  VALUES (txid_current(), 'report_state_mutation')
+  ON CONFLICT DO NOTHING;
+
   UPDATE public.report_capture_metadata
   SET publication_state = v_target_state,
       publication_source = v_source,
       updated_at = NOW()
   WHERE report_id = p_report_id;
+
+  DELETE FROM private.rpc_context
+  WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
 
   RETURN v_target_state;
 END;
@@ -165,7 +171,9 @@ BEGIN
     RAISE EXCEPTION 'Report % not found', p_report_id;
   END IF;
 
-  PERFORM set_config('app.allow_report_state_mutation', 'true', true);
+  INSERT INTO private.rpc_context (tx_id, scope)
+  VALUES (txid_current(), 'report_state_mutation')
+  ON CONFLICT DO NOTHING;
 
   IF p_action = 'publish_manual' THEN
     IF v_before NOT IN ('pending_validation', 'pending_admin') THEN
@@ -217,8 +225,13 @@ BEGIN
     WHERE report_id = p_report_id;
 
   ELSE
+    DELETE FROM private.rpc_context
+    WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
     RAISE EXCEPTION 'Invalid moderation action: %', p_action;
   END IF;
+
+  DELETE FROM private.rpc_context
+  WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
 
   INSERT INTO public.moderation_actions (
     report_id, actor_id, action, reason, evidence_note, before_state, after_state

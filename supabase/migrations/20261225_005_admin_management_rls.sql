@@ -206,11 +206,17 @@ BEGIN
     RAISE EXCEPTION 'Forbidden: cannot block/unblock another administrator via app RPC';
   END IF;
 
-  PERFORM set_config('app.allow_admin_profile_mutation', 'true', true);
+  INSERT INTO private.rpc_context (tx_id, scope)
+  VALUES (txid_current(), 'admin_profile_mutation')
+  ON CONFLICT DO NOTHING;
+
   UPDATE public.profiles
   SET account_status = p_new_status,
       updated_at = NOW()
   WHERE id = p_target_user_id;
+
+  DELETE FROM private.rpc_context
+  WHERE tx_id = txid_current() AND scope = 'admin_profile_mutation';
 
   INSERT INTO public.admin_audit_logs (
     actor_id, action, target_type, target_id, reason, before_state, after_state

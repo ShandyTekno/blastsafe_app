@@ -121,15 +121,21 @@ FROM auth.users u
 WHERE NOT EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id = u.id)
 ON CONFLICT (user_id) DO NOTHING;
 
--- 5. Proteksi field internal `profiles` (SECURITY INVOKER + transaction GUC; tidak memakai current_user)
+-- 5. Proteksi field internal `profiles` (unforgeable private.rpc_context; kebal terhadap set_config GUC)
 CREATE OR REPLACE FUNCTION public.guard_profile_internal_fields()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-SET search_path = public, auth
+SECURITY DEFINER
+SET search_path = public, auth, private
 AS $$
+DECLARE
+  v_authorized_rpc BOOLEAN;
 BEGIN
-  IF COALESCE(current_setting('app.allow_admin_profile_mutation', true), '') <> 'true'
-     AND COALESCE(auth.role(), '') <> 'service_role' THEN
+  v_authorized_rpc := EXISTS (
+    SELECT 1 FROM private.rpc_context
+    WHERE tx_id = txid_current() AND scope = 'admin_profile_mutation'
+  );
+  IF NOT v_authorized_rpc AND COALESCE(auth.role(), '') <> 'service_role' THEN
     IF NEW.id IS DISTINCT FROM OLD.id THEN
       RAISE EXCEPTION 'Cannot change profile id';
     END IF;

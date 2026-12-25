@@ -145,16 +145,23 @@ $$;
 REVOKE ALL ON FUNCTION public.get_public_reports(INTEGER) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_public_reports(INTEGER) TO anon, authenticated, service_role;
 
--- 4. Guard Trigger State Laporan (SECURITY INVOKER + GUC transaksi; tidak memakai current_user)
+-- 4. Guard Trigger State Laporan (unforgeable private.rpc_context; kebal terhadap set_config GUC)
 CREATE OR REPLACE FUNCTION public.guard_report_state_transitions()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-SET search_path = public, auth
+SECURITY DEFINER
+SET search_path = public, auth, private
 AS $$
+DECLARE
+  v_authorized_rpc BOOLEAN;
 BEGIN
+  v_authorized_rpc := EXISTS (
+    SELECT 1 FROM private.rpc_context
+    WHERE tx_id = txid_current() AND scope = 'report_state_mutation'
+  );
+
   IF TG_OP = 'INSERT' THEN
-    IF COALESCE(auth.role(), '') <> 'service_role'
-       AND COALESCE(current_setting('app.allow_report_state_mutation', true), '') <> 'true' THEN
+    IF COALESCE(auth.role(), '') <> 'service_role' AND NOT v_authorized_rpc THEN
       NEW.publication_state := 'uploading';
       NEW.publication_source := 'none';
       NEW.official_verification := 'unverified';
@@ -164,8 +171,7 @@ BEGIN
   END IF;
 
   IF TG_OP = 'UPDATE' THEN
-    IF COALESCE(auth.role(), '') <> 'service_role'
-       AND COALESCE(current_setting('app.allow_report_state_mutation', true), '') <> 'true' THEN
+    IF COALESCE(auth.role(), '') <> 'service_role' AND NOT v_authorized_rpc THEN
       RAISE EXCEPTION 'Direct updates to report_capture_metadata are forbidden; use RPC';
     END IF;
     NEW.updated_at := NOW();
@@ -228,12 +234,18 @@ BEGIN
     RAISE EXCEPTION 'Media object % not found in private storage', p_media_object_key;
   END IF;
 
-  PERFORM set_config('app.allow_report_state_mutation', 'true', true);
+  INSERT INTO private.rpc_context (tx_id, scope)
+  VALUES (txid_current(), 'report_state_mutation')
+  ON CONFLICT DO NOTHING;
+
   UPDATE public.report_capture_metadata
   SET publication_state = 'pending_validation',
       media_object_key = p_media_object_key,
       updated_at = NOW()
   WHERE report_id = p_report_id;
+
+  DELETE FROM private.rpc_context
+  WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
 
   RETURN 'pending_validation';
 END;
@@ -353,11 +365,17 @@ AS $$
 DECLARE
   v_deleted INTEGER;
 BEGIN
-  PERFORM set_config('app.allow_report_state_mutation', 'true', true);
+  INSERT INTO private.rpc_context (tx_id, scope)
+  VALUES (txid_current(), 'report_state_mutation')
+  ON CONFLICT DO NOTHING;
+
   DELETE FROM public.report_capture_metadata
   WHERE publication_state = 'uploading'
     AND created_at < NOW() - INTERVAL '24 hours';
   GET DIAGNOSTICS v_deleted = ROW_COUNT;
+
+  DELETE FROM private.rpc_context
+  WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
   RETURN v_deleted;
 END;
 $$;

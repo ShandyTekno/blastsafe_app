@@ -5,6 +5,19 @@
 -- Prinsip: Additive & non-destruktif terhadap tabel v1 (app_status, shelter, laporan, notifikasi, admins).
 -- =============================================================================
 
+-- Schema internal privat untuk konteks RPC terotorisasi (tidak dapat diakses/dipalsukan oleh anon/authenticated)
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS private.rpc_context (
+  tx_id BIGINT NOT NULL,
+  scope TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (tx_id, scope)
+);
+
+REVOKE ALL ON TABLE private.rpc_context FROM PUBLIC, anon, authenticated;
+
 -- 1. Master Kecamatan (20 Kecamatan Kota Bandar Lampung sesuai Kode Wilayah Kemendagri 18.71)
 -- Catatan: bmkg_adm4_code & koordinat pusat dibiarkan NULL sampai diverifikasi per kelurahan resmi BMKG.
 CREATE TABLE IF NOT EXISTS public.districts (

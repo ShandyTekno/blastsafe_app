@@ -27,14 +27,16 @@ BEGIN
   END IF;
 END $$;
 
--- Simulasikan admin bootstrap eksplisit oleh pemilik & blokir akun 003 lewat GUC resmi
-SELECT set_config('app.allow_admin_profile_mutation', 'true', true);
+-- Simulasikan admin bootstrap eksplisit oleh pemilik & blokir akun 003 lewat private.rpc_context
+INSERT INTO private.rpc_context (tx_id, scope)
+VALUES (txid_current(), 'admin_profile_mutation')
+ON CONFLICT DO NOTHING;
 UPDATE public.profiles SET account_status = 'blocked', domicile_district_id = '18.71.06'
 WHERE id = '00000000-0000-0000-0000-000000000003';
 UPDATE public.profiles SET domicile_district_id = '18.71.06'
 WHERE id = '00000000-0000-0000-0000-000000000002';
 UPDATE public.user_roles SET role = 'admin' WHERE user_id = '00000000-0000-0000-0000-000000000004';
-SELECT set_config('app.allow_admin_profile_mutation', 'false', true);
+DELETE FROM private.rpc_context WHERE tx_id = txid_current() AND scope = 'admin_profile_mutation';
 
 -- B. Uji ANON: ditolak baca public_profiles, report_capture_metadata, broadcast
 SET LOCAL ROLE anon;
@@ -66,10 +68,18 @@ BEGIN
     -5.4173, 105.2580, NOW(), -5.4173, 105.2580, '00000000-0000-0000-0000-000000000002/rep_test_1.jpg'
   );
 
-  -- Citizen tidak boleh ubah publication_state langsung
+  -- Citizen tidak boleh ubah publication_state langsung, bahkan jika mencoba set_config GUC
+  PERFORM set_config('app.allow_report_state_mutation', 'true', true);
   BEGIN
     UPDATE public.report_capture_metadata SET publication_state = 'published' WHERE report_id = 'rep_test_1';
-    RAISE EXCEPTION 'FAIL: citizen must not update report_capture_metadata directly';
+    RAISE EXCEPTION 'FAIL: citizen bypassed report guard via GUC set_config';
+  EXCEPTION WHEN OTHERS THEN NULL;
+  END;
+
+  PERFORM set_config('app.allow_admin_profile_mutation', 'true', true);
+  BEGIN
+    UPDATE public.profiles SET account_status = 'blocked' WHERE id = '00000000-0000-0000-0000-000000000002';
+    RAISE EXCEPTION 'FAIL: citizen bypassed profile guard via GUC set_config';
   EXCEPTION WHEN OTHERS THEN NULL;
   END;
 
@@ -103,9 +113,11 @@ BEGIN
   END;
 
   -- Finalisasi menjadi pending_validation lalu uji review_required -> pending_admin
-  PERFORM set_config('app.allow_report_state_mutation', 'true', true);
+  INSERT INTO private.rpc_context (tx_id, scope)
+  VALUES (txid_current(), 'report_state_mutation')
+  ON CONFLICT DO NOTHING;
   UPDATE public.report_capture_metadata SET publication_state = 'pending_validation' WHERE report_id = 'rep_test_1';
-  PERFORM set_config('app.allow_report_state_mutation', 'false', true);
+  DELETE FROM private.rpc_context WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
 
   v_res := public.ai_apply_assessment('rep_test_1', 'ai_key_1', 'review_required', '["UNCERTAIN"]'::jsonb, 'v1', 'v1');
   IF v_res <> 'pending_admin' THEN
