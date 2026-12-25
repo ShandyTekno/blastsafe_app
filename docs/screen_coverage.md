@@ -124,11 +124,11 @@ Status yang digunakan:
 
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
-| 70 | `admin_dashboard` | `features/admin/dashboard/admin_dashboard_screen.dart` | `not_started` | Refactor dari `admin_screen.dart` |
-| 71 | `admin_monitoring` | `features/admin/monitoring/admin_monitoring_screen.dart` | `not_started` | Peta + status per kecamatan |
+| 70 | `admin_dashboard` | `features/admin/dashboard/admin_dashboard_screen.dart` | `implemented` | Statistik kanonik dari controller, tren 7 hari, pintasan & audit (`admin_management_test.dart`) |
+| 71 | `admin_monitoring` | `features/admin/monitoring/admin_monitoring_screen.dart` | `implemented` | Peta monitoring (`flutter_map`) + daftar status per kecamatan |
 | 72 | `admin_laporan` | `features/admin/moderation/admin_reports_screen.dart` (`AdminReportsScreen`) | `implemented` | AI Moderation Center + filter antrean manual/terpublikasi/ditolak (`ai_moderation_test.dart`) |
-| 73 | `admin_kelola` | `features/admin/admin_manage_screen.dart` | `not_started` | Hub Shelter, CCTV, User, Notif |
-| 74 | `admin_profil` | `features/admin/settings/admin_profile_screen.dart` | `not_started` | Profil & pratinjau warga |
+| 73 | `admin_kelola` | `features/admin/management/admin_manage_screen.dart` | `implemented` | Hub Shelter, CCTV, User (+ placeholder Pengumuman Fase 7) |
+| 74 | `admin_profil` | `features/admin/settings/admin_profile_screen.dart` | `implemented` | Profil admin & pratinjau tampilan warga (`enterAdminWargaPreview`) |
 
 ## 10. Monitoring & Moderasi Admin (10)
 
@@ -136,10 +136,10 @@ Status yang digunakan:
 |---|---|---|---|---|
 | 75 | `b5_ai_moderation_center` | `features/admin/moderation/admin_reports_screen.dart` | `implemented` | Ringkasan AI, metrik, dan status AI jujur (`ai_moderation_test.dart`) |
 | 76 | `b5_antrean_pemeriksaan_manual` | `features/admin/moderation/admin_reports_screen.dart` | `implemented` | Tab Antrean Manual (`pendingAdmin` & `pendingValidation`) |
-| 77 | `b5_daftar_status_banjir_kecamatan` | `features/admin/monitoring/district_status_list_screen.dart` | `not_started` | Fase 6 |
+| 77 | `b5_daftar_status_banjir_kecamatan` | `features/admin/monitoring/admin_monitoring_screen.dart` | `implemented` | Daftar status banjir kecamatan + pencarian & filter level |
 | 78 | `b5_detail_hasil_analisis_ai` | `features/admin/moderation/report_ai_review_detail_screen.dart` | `implemented` | Media, GPS tangkap, skor AI, Publish vs Verify resmi terpisah |
-| 79 | `b5_detail_monitoring_kecamatan` | `features/admin/monitoring/district_monitoring_detail_screen.dart` | `not_started` | Fase 6 |
-| 80 | `b5_form_ubah_status_banjir` | `features/admin/monitoring/update_district_status_screen.dart` | `not_started` | Fase 6 |
+| 79 | `b5_detail_monitoring_kecamatan` | `features/admin/monitoring/admin_monitoring_screen.dart` (`DistrictMonitoringDetailScreen`) | `implemented` | Detail status, jumlah laporan/CCTV terkait, & riwayat perubahan |
+| 80 | `b5_form_ubah_status_banjir` | `features/admin/monitoring/admin_monitoring_screen.dart` (`DistrictStatusEditScreen`) | `implemented` | Ubah status Aman/Waspada/Siaga/Bahaya wajib alasan + sinkron ke warga (`admin_management_test.dart`) |
 | 81 | `b5_konfirmasi_penolakan_laporan` | `features/admin/moderation/report_ai_review_detail_screen.dart` | `implemented` | Dialog alasan wajib untuk Tolak & Hapus |
 | 82 | `b5_konfirmasi_persetujuan_laporan` | `features/admin/moderation/report_ai_review_detail_screen.dart` | `implemented` | Publikasi manual (source=admin) terpisah dari verifikasi resmi |
 | 83 | `b5_moderasi_komentar` | `features/admin/moderation/admin_reports_screen.dart` (`CommentModerationScreen`) | `implemented` | Antrean komentar dilaporkan + pertahankan/hapus dengan audit |
@@ -149,22 +149,22 @@ Status yang digunakan:
 
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
-| 85 | `b6_daftar_shelter` | `features/admin/shelters/admin_shelter_list_screen.dart` | `not_started` | Refactor dari v1 |
-| 86 | `b6_detail_shelter_admin` | `features/admin/shelters/admin_shelter_detail_screen.dart` | `not_started` | Belum ada di v1 |
-| 87 | `b6_form_tambah_shelter` | `features/admin/shelters/admin_shelter_form_screen.dart` | `not_started` | Parity dengan edit |
-| 88 | `b6_form_edit_shelter` | `features/admin/shelters/admin_shelter_form_screen.dart` | `not_started` | Parity dengan tambah |
-| 89 | `b6_konfirmasi_hapus_shelter` | `features/admin/shelters/widgets/delete_shelter_dialog.dart` | `not_started` | Proteksi jika okupansi > 0 |
-| 90 | `b6_daftar_cctv` | `features/admin/cctv/admin_cctv_list_screen.dart` | `not_started` | Belum ada di v1 |
-| 91 | `b6_detail_cctv_admin` | `features/admin/cctv/admin_cctv_detail_screen.dart` | `not_started` | Belum ada di v1 |
-| 92 | `b6_form_tambah_cctv` | `features/admin/cctv/admin_cctv_form_screen.dart` | `not_started` | Parity dengan edit |
-| 93 | `b6_form_edit_cctv` | `features/admin/cctv/admin_cctv_form_screen.dart` | `not_started` | Parity dengan tambah |
-| 94 | `b6_preview_tes_koneksi_cctv` | `features/admin/cctv/admin_cctv_test_screen.dart` | `not_started` | Tes koneksi aktual |
-| 95 | `b6_konfirmasi_hapus_cctv` | `features/admin/cctv/widgets/delete_cctv_dialog.dart` | `not_started` | Konfirmasi destruktif |
-| 96 | `b6_manajemen_pengguna` | `features/admin/users/admin_user_list_screen.dart` | `not_started` | Belum ada di v1 |
-| 97 | `b6_detail_pengguna` | `features/admin/users/admin_user_detail_screen.dart` | `not_started` | Belum ada di v1 |
-| 98 | `b6_riwayat_laporan_pengguna` | `features/admin/users/admin_user_reports_screen.dart` | `not_started` | Belum ada di v1 |
-| 99 | `b6_konfirmasi_blokir_akun` | `features/admin/users/widgets/block_user_dialog.dart` | `not_started` | Wajib alasan + audit |
-| 100 | `b6_konfirmasi_buka_blokir_akun` | `features/admin/users/widgets/unblock_user_dialog.dart` | `not_started` | Wajib alasan + audit |
+| 85 | `b6_daftar_shelter` | `features/admin/management/admin_crud_screens.dart` (`AdminShelterListScreen`) | `implemented` | Daftar & pencarian shelter |
+| 86 | `b6_detail_shelter_admin` | `features/admin/management/admin_crud_screens.dart` (`AdminShelterDetailScreen`) | `implemented` | Detail shelter + Edit & Hapus |
+| 87 | `b6_form_tambah_shelter` | `features/admin/management/admin_crud_screens.dart` (`AdminShelterFormScreen`) | `implemented` | Parity dengan edit + picker koordinat peta |
+| 88 | `b6_form_edit_shelter` | `features/admin/management/admin_crud_screens.dart` (`AdminShelterFormScreen`) | `implemented` | Parity dengan tambah + validasi okupansi/kapasitas |
+| 89 | `b6_konfirmasi_hapus_shelter` | `features/admin/management/admin_crud_screens.dart` (`AdminShelterDetailScreen`) | `implemented` | Blokir penghapusan jika `currentOccupancy > 0` (`admin_management_test.dart`) |
+| 90 | `b6_daftar_cctv` | `features/admin/management/admin_crud_screens.dart` (`AdminCctvListScreen`) | `implemented` | Daftar CCTV & status kesehatan stream |
+| 91 | `b6_detail_cctv_admin` | `features/admin/management/admin_crud_screens.dart` (`AdminCctvDetailScreen`) | `implemented` | Detail CCTV + tombol Tes Koneksi Aktual |
+| 92 | `b6_form_tambah_cctv` | `features/admin/management/admin_crud_screens.dart` (`AdminCctvFormScreen`) | `implemented` | Parity dengan edit + picker koordinat peta |
+| 93 | `b6_form_edit_cctv` | `features/admin/management/admin_crud_screens.dart` (`AdminCctvFormScreen`) | `implemented` | Parity dengan tambah + validasi URL |
+| 94 | `b6_preview_tes_koneksi_cctv` | `features/admin/management/admin_crud_screens.dart` (`AdminCctvDetailScreen`) | `implemented` | Tes koneksi HTTP aktual tanpa memalsukan LIVE (`admin_management_test.dart`) |
+| 95 | `b6_konfirmasi_hapus_cctv` | `features/admin/management/admin_crud_screens.dart` (`AdminCctvDetailScreen`) | `implemented` | Dialog konfirmasi penghapusan |
+| 96 | `b6_manajemen_pengguna` | `features/admin/management/admin_crud_screens.dart` (`AdminUserListScreen`) | `implemented` | Pencarian & filter status aktif/diblokir |
+| 97 | `b6_detail_pengguna` | `features/admin/management/admin_crud_screens.dart` (`AdminUserDetailScreen`) | `implemented` | Status verifikasi email & status akun |
+| 98 | `b6_riwayat_laporan_pengguna` | `features/admin/management/admin_crud_screens.dart` (`AdminUserDetailScreen`) | `implemented` | Riwayat laporan pengguna terkait |
+| 99 | `b6_konfirmasi_blokir_akun` | `features/admin/management/admin_crud_screens.dart` (`AdminUserDetailScreen`) | `implemented` | Dialog wajib alasan + audit (`admin_management_test.dart`) |
+| 100 | `b6_konfirmasi_buka_blokir_akun` | `features/admin/management/admin_crud_screens.dart` (`AdminUserDetailScreen`) | `implemented` | Dialog wajib alasan + audit |
 | 101 | `b6_pusat_pengelolaan_notifikasi` | `features/admin/broadcasts/admin_broadcast_hub_screen.dart` | `not_started` | Belum ada di v1 |
 | 102 | `b6_form_kirim_notifikasi` | `features/admin/broadcasts/admin_broadcast_form_screen.dart` | `not_started` | Refactor dari v1 |
 | 103 | `b6_pemilihan_target_notifikasi` | `features/admin/broadcasts/widgets/target_audience_sheet.dart` | `not_started` | All / Kecamatan |
@@ -173,7 +173,7 @@ Status yang digunakan:
 | 106 | `b6_konfirmasi_pengiriman` | `features/admin/broadcasts/widgets/confirm_broadcast_dialog.dart` | `not_started` | Konfirmasi + idempotent |
 | 107 | `b6_riwayat_notifikasi` | `features/admin/broadcasts/admin_broadcast_history_screen.dart` | `not_started` | Status delivery |
 | 108 | `b6_detail_notifikasi_admin` | `features/admin/broadcasts/admin_broadcast_detail_screen.dart` | `not_started` | Detail & target |
-| 109 | `b6_edit_profil_admin` | `features/admin/settings/admin_edit_profile_screen.dart` | `not_started` | Belum ada di v1 |
-| 110 | `b6_ubah_kata_sandi_admin` | `features/admin/settings/admin_change_password_screen.dart` | `not_started` | Sesuai auth provider |
-| 111 | `b6_pengaturan_keamanan_admin` | `features/admin/settings/admin_security_screen.dart` | `not_started` | Status jujur (no fake MFA) |
-| 112 | `b6_riwayat_aktivitas_admin` | `features/admin/settings/admin_activity_log_screen.dart` | `not_started` | Audit log |
+| 109 | `b6_edit_profil_admin` | `features/admin/settings/admin_profile_screen.dart` (`AdminEditProfileScreen`) | `implemented` | Edit nama tampilan & username admin |
+| 110 | `b6_ubah_kata_sandi_admin` | `features/admin/settings/admin_profile_screen.dart` (`AdminChangePasswordScreen`) | `implemented` | Ubah kata sandi via `AuthController` |
+| 111 | `b6_pengaturan_keamanan_admin` | `features/admin/settings/admin_profile_screen.dart` (`AdminSecuritySettingsScreen`) | `implemented` | Status MFA/2FA jujur (`Belum Dikonfigurasi`) (`admin_management_test.dart`) |
+| 112 | `b6_riwayat_aktivitas_admin` | `features/admin/settings/admin_profile_screen.dart` (`AdminActivityHistoryScreen`) | `implemented` | Gabungan audit log manajemen & riwayat moderasi |

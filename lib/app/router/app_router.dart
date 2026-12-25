@@ -2,15 +2,21 @@
 // Konvensi route BlastSafe 2.0 mengikuti USER_FLOW.md dengan proteksi role.
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/models/blast_models.dart';
 import '../../core/widgets/state_views.dart';
+import '../../features/admin/dashboard/admin_dashboard_screen.dart';
+import '../../features/admin/management/admin_manage_screen.dart';
+import '../../features/admin/moderation/admin_reports_screen.dart';
+import '../../features/admin/monitoring/admin_monitoring_screen.dart';
+import '../../features/admin/settings/admin_profile_screen.dart';
+import '../../features/auth/auth_controller.dart';
 import '../../features/auth/auth_gateway_screen.dart';
 import '../../features/auth/email_login_screen.dart';
 import '../../features/auth/email_verification_screen.dart';
 import '../../features/auth/password_recovery_screens.dart';
 import '../../features/auth/phone_auth_screens.dart';
 import '../../features/auth/register_screen.dart';
-import '../../features/admin/moderation/admin_reports_screen.dart';
 import '../../features/emergency/emergency_screen.dart';
 import '../../features/forum/forum_screen.dart';
 import '../../features/guides/guides_screen.dart';
@@ -22,7 +28,6 @@ import '../../features/profile/profile_screen.dart';
 import '../../features/profile/profile_sub_screens.dart';
 import '../../features/profile/settings_screens.dart';
 import '../../features/report_submission/create_report_screen.dart';
-import '../../screens/admin_screen.dart';
 import '../../screens/notifikasi_screen.dart';
 import '../shells/admin_shell.dart';
 import '../shells/warga_shell.dart';
@@ -276,28 +281,45 @@ class AppRouter {
 
   static Widget _buildWargaShell({required int initialIndex}) {
     final shellKey = GlobalKey<WargaShellState>();
-    return WargaShell(
-      key: shellKey,
-      initialIndex: initialIndex,
-      pages: [
-        HomeScreenV2(onSwitchTab: (i) => shellKey.currentState?.switchTab(i)),
-        MapScreenV2(onSwitchTab: (i) => shellKey.currentState?.switchTab(i)),
-        ForumScreenV2(onSwitchTab: (i) => shellKey.currentState?.switchTab(i)),
-        const EmergencyScreenV2(),
-        const ProfileScreen(),
-      ],
+    return Builder(
+      builder: (context) {
+        final auth = context.watch<AuthController>();
+        return WargaShell(
+          key: shellKey,
+          initialIndex: initialIndex,
+          isAdminPreview: auth.session.isAdmin && auth.adminPreviewAsWarga,
+          onExitAdminPreview: () {
+            auth.exitAdminWargaPreview();
+            Navigator.of(context).pushNamedAndRemoveUntil(
+              AppRoutes.adminDashboard,
+              (_) => false,
+            );
+          },
+          pages: [
+            HomeScreenV2(onSwitchTab: (i) => shellKey.currentState?.switchTab(i)),
+            MapScreenV2(onSwitchTab: (i) => shellKey.currentState?.switchTab(i)),
+            ForumScreenV2(onSwitchTab: (i) => shellKey.currentState?.switchTab(i)),
+            const EmergencyScreenV2(),
+            const ProfileScreen(),
+          ],
+        );
+      },
     );
   }
 
   static Widget _buildAdminShell({required int initialIndex}) {
+    final adminShellKey = GlobalKey<AdminShellState>();
     return AdminShell(
+      key: adminShellKey,
       initialIndex: initialIndex,
-      pages: const [
-        AdminScreen(),
-        AdminScreen(),
-        AdminReportsScreen(),
-        AdminScreen(),
-        AdminScreen(),
+      pages: [
+        AdminDashboardScreen(
+          onSwitchTab: (i) => adminShellKey.currentState?.switchTab(i),
+        ),
+        const AdminMonitoringScreen(),
+        const AdminReportsScreen(),
+        const AdminManageScreen(),
+        const AdminProfileScreen(),
       ],
     );
   }

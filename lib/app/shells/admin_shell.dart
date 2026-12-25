@@ -57,10 +57,10 @@ class AdminShell extends StatefulWidget {
   ];
 
   @override
-  State<AdminShell> createState() => _AdminShellState();
+  State<AdminShell> createState() => AdminShellState();
 }
 
-class _AdminShellState extends State<AdminShell> {
+class AdminShellState extends State<AdminShell> {
   late int _currentIndex;
 
   @override

@@ -1,0 +1,794 @@
+// lib/features/admin/dashboard/admin_dashboard_screen.dart
+// Dashboard Administrator BlastSafe 2.0 (admin_dashboard).
+// Seluruh statistik berasal dari sumber data kanonik (tanpa angka hardcoded).
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import '../../../app/theme/app_colors.dart';
+import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/app_typography.dart';
+import '../../../core/models/blast_models.dart';
+import '../../../core/widgets/status_badges.dart';
+import '../../auth/auth_controller.dart';
+import '../../public_data/public_data_controller.dart';
+import '../management/admin_crud_screens.dart';
+import '../management/admin_management_controller.dart';
+import '../moderation/admin_moderation_controller.dart';
+
+class AdminDashboardScreen extends StatefulWidget {
+  final void Function(int tabIndex)? onSwitchTab;
+
+  const AdminDashboardScreen({super.key, this.onSwitchTab});
+
+  @override
+  State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
+}
+
+class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshAll();
+    });
+  }
+
+  Future<void> _refreshAll() async {
+    if (!mounted) return;
+    final pub = context.read<PublicDataController>();
+    final mod = context.read<AdminModerationController>();
+    final mgmt = context.read<AdminManagementController>();
+    await Future.wait([
+      if (pub.districts.isEmpty) pub.refreshAll(),
+      if (mod.allItems.isEmpty) mod.loadAll(),
+      if (mgmt.users.isEmpty && mgmt.auditLogs.isEmpty) mgmt.loadAll(),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.watch<AuthController>().session;
+    final pub = context.watch<PublicDataController>();
+    final mod = context.watch<AdminModerationController>();
+    final mgmt = context.watch<AdminManagementController>();
+
+    final totalUsers = mgmt.users.length;
+    final totalReports = mod.allItems.length;
+    final publishedCount = mod.publishedItems.length;
+    final pendingCount = mod.manualReviewQueue.length;
+    final rejectedCount = mod.rejectedItems.length;
+    final aiPublishedCount = mod.aiPublishedItems.length;
+    final verifiedCount = mod.verifiedItems.length;
+
+    final districts = pub.districts;
+    final dangerCount = districts
+        .where((d) =>
+            d.floodLevel == DistrictFloodLevel.bahaya ||
+            d.floodLevel == DistrictFloodLevel.siaga)
+        .length;
+    final waspadaCount = districts
+        .where((d) => d.floodLevel == DistrictFloodLevel.waspada)
+        .length;
+    final amanCount = districts
+        .where((d) => d.floodLevel == DistrictFloodLevel.aman)
+        .length;
+    final unknownCount = districts
+        .where((d) => d.floodLevel == DistrictFloodLevel.unknown)
+        .length;
+
+    final offlineCctvCount = pub.cctvCameras
+        .where((c) => !c.isActive || c.healthStatus != CctvStreamStatus.live)
+        .length;
+
+    final trendCounts = _computeLast7DaysTrend(mod);
+    final recentActivities = _combineActivities(mgmt, mod);
+
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: () async {
+            await Future.wait([
+              pub.refreshAll(),
+              mod.loadAll(),
+              mgmt.loadAll(),
+            ]);
+          },
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            children: [
+              // Header Command Center
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryDark,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.shield_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Pusat Kendali Admin',
+                          style: AppTypography.headlineM.copyWith(fontSize: 20),
+                        ),
+                        Text(
+                          'Halo, ${session.displayName ?? "Administrator"} · Bandar Lampung',
+                          style: AppTypography.bodyS.copyWith(
+                            color: AppColors.onSurfaceSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Muat ulang data',
+                    onPressed: () {
+                      pub.refreshAll();
+                      mod.loadAll();
+                      mgmt.loadAll();
+                    },
+                    icon: const Icon(Icons.refresh_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+
+              // Grid Metrik Utama (Kanonik)
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: 1.52,
+                children: [
+                  _MetricTile(
+                    label: 'Pengguna Terdaftar',
+                    value: '$totalUsers',
+                    subtitle:
+                        '${mgmt.users.where((u) => u.emailVerified).length} terverifikasi',
+                    icon: Icons.people_alt_outlined,
+                    color: AppColors.primary,
+                  ),
+                  _MetricTile(
+                    label: 'Total Laporan Masuk',
+                    value: '$totalReports',
+                    subtitle: '$publishedCount tayang · $rejectedCount ditolak',
+                    icon: Icons.article_outlined,
+                    color: AppColors.primaryDark,
+                  ),
+                  _MetricTile(
+                    label: 'Menunggu Pemeriksaan',
+                    value: '$pendingCount',
+                    subtitle: 'Antrean moderasi manual',
+                    icon: Icons.hourglass_top_rounded,
+                    color: pendingCount > 0 ? AppColors.statusWaspada : AppColors.statusAman,
+                  ),
+                  _MetricTile(
+                    label: 'Publikasi Otomatis AI',
+                    value: '$aiPublishedCount',
+                    subtitle: '$verifiedCount terverifikasi resmi',
+                    icon: Icons.auto_awesome_outlined,
+                    color: AppColors.cctv,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Baris Statistik Shelter & CCTV
+              Row(
+                children: [
+                  Expanded(
+                    child: _CompactStatCard(
+                      icon: Icons.home_work_outlined,
+                      color: AppColors.statusAman,
+                      title: 'Shelter Tersedia',
+                      value: '${pub.availableShelters} / ${pub.totalShelters}',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _CompactStatCard(
+                      icon: Icons.videocam_outlined,
+                      color: AppColors.cctv,
+                      title: 'CCTV Aktif',
+                      value:
+                          '${pub.activeCctvCount} / ${pub.cctvCameras.length}',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              // Ringkasan Status Banjir Kecamatan
+              _SectionCard(
+                title: 'Status Banjir Kecamatan',
+                trailing: TextButton(
+                  onPressed: () => widget.onSwitchTab?.call(1),
+                  child: const Text('Monitoring'),
+                ),
+                child: Column(
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _LevelCountChip(
+                          label: 'Siaga/Bahaya',
+                          count: dangerCount,
+                          bg: AppColors.bahayaSoft,
+                          fg: AppColors.statusBahaya,
+                        ),
+                        _LevelCountChip(
+                          label: 'Waspada',
+                          count: waspadaCount,
+                          bg: AppColors.waspadaSoft,
+                          fg: AppColors.statusWaspada,
+                        ),
+                        _LevelCountChip(
+                          label: 'Aman',
+                          count: amanCount,
+                          bg: AppColors.amanSoft,
+                          fg: AppColors.statusAman,
+                        ),
+                        _LevelCountChip(
+                          label: 'Belum Ada Info',
+                          count: unknownCount,
+                          bg: AppColors.outdatedSoft,
+                          fg: AppColors.outdated,
+                        ),
+                      ],
+                    ),
+                    if (districts.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      ...districts.take(4).map(
+                            (d) => Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      d.name,
+                                      style: AppTypography.bodyM.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  FloodStatusBadge(level: d.floodLevel),
+                                ],
+                              ),
+                            ),
+                          ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Grafik Tren Laporan 7 Hari Terakhir
+              _SectionCard(
+                title: 'Tren Laporan (7 Hari Terakhir)',
+                child: SizedBox(
+                  height: 128,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: trendCounts.map((entry) {
+                      final maxCount = trendCounts
+                          .map((e) => e.count)
+                          .fold<int>(1, (a, b) => a > b ? a : b);
+                      final ratio = entry.count / maxCount;
+                      return Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${entry.count}',
+                              style: AppTypography.bodyS.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              width: 20,
+                              height: (72 * ratio).clamp(6.0, 72.0),
+                              decoration: BoxDecoration(
+                                color: entry.count > 0
+                                    ? AppColors.primary
+                                    : AppColors.outline,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              entry.dayLabel,
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.onSurfaceSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Tindakan yang Membutuhkan Perhatian
+              _SectionCard(
+                title: 'Membutuhkan Perhatian',
+                child: Column(
+                  children: [
+                    _AttentionTile(
+                      icon: Icons.assignment_late_outlined,
+                      color: pendingCount > 0 ? AppColors.statusWaspada : AppColors.statusAman,
+                      title: '$pendingCount laporan menunggu tinjauan manual',
+                      subtitle: 'Periksa bukti foto & keputusan AI',
+                      onTap: () => widget.onSwitchTab?.call(2),
+                    ),
+                    const Divider(height: 16),
+                    _AttentionTile(
+                      icon: Icons.flag_outlined,
+                      color: mod.reportedComments.isNotEmpty
+                          ? AppColors.statusBahaya
+                          : AppColors.statusAman,
+                      title:
+                          '${mod.reportedComments.length} komentar dilaporkan warga',
+                      subtitle: 'Tinjau & hapus komentar melanggar aturan',
+                      onTap: () => widget.onSwitchTab?.call(2),
+                    ),
+                    const Divider(height: 16),
+                    _AttentionTile(
+                      icon: Icons.videocam_off_outlined,
+                      color: offlineCctvCount > 0
+                          ? AppColors.statusWaspada
+                          : AppColors.statusAman,
+                      title: '$offlineCctvCount CCTV belum berstatus LIVE',
+                      subtitle: 'Jalankan tes koneksi stream di Kelola CCTV',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const AdminCctvListScreen(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Pintasan Pengelolaan
+              Text('Pintasan Pengelolaan', style: AppTypography.titleL),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _ShortcutPill(
+                    icon: Icons.map_outlined,
+                    label: 'Status Kecamatan',
+                    onTap: () => widget.onSwitchTab?.call(1),
+                  ),
+                  _ShortcutPill(
+                    icon: Icons.home_work_outlined,
+                    label: 'Kelola Shelter',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AdminShelterListScreen(),
+                      ),
+                    ),
+                  ),
+                  _ShortcutPill(
+                    icon: Icons.videocam_outlined,
+                    label: 'Kelola CCTV',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AdminCctvListScreen(),
+                      ),
+                    ),
+                  ),
+                  _ShortcutPill(
+                    icon: Icons.manage_accounts_outlined,
+                    label: 'Kelola Pengguna',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AdminUserListScreen(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              // Riwayat Aktivitas Admin Terbaru
+              _SectionCard(
+                title: 'Riwayat Aktivitas Administrator',
+                child: recentActivities.isEmpty
+                    ? Text(
+                        'Belum ada aktivitas administrator yang tercatat pada sesi ini.',
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.onSurfaceSecondary,
+                        ),
+                      )
+                    : Column(
+                        children: recentActivities
+                            .take(6)
+                            .map(
+                              (act) => Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(
+                                      Icons.history_rounded,
+                                      size: 16,
+                                      color: AppColors.primary,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            act.title,
+                                            style: AppTypography.bodyS.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${act.actor} · ${DateFormat('dd MMM HH:mm', 'id_ID').format(act.time)}',
+                                            style:
+                                                AppTypography.bodyS.copyWith(
+                                              color: AppColors.onSurfaceSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<_DayTrend> _computeLast7DaysTrend(AdminModerationController mod) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final fmt = DateFormat('E', 'id_ID');
+    return List.generate(7, (idx) {
+      final day = today.subtract(Duration(days: 6 - idx));
+      final count = mod.allItems.where((item) {
+        final d = item.post.createdAt;
+        return d.year == day.year &&
+            d.month == day.month &&
+            d.day == day.day;
+      }).length;
+      return _DayTrend(dayLabel: fmt.format(day), count: count);
+    });
+  }
+
+  List<_ActivityPreview> _combineActivities(
+    AdminManagementController mgmt,
+    AdminModerationController mod,
+  ) {
+    final items = <_ActivityPreview>[
+      ...mgmt.auditLogs.map(
+        (l) => _ActivityPreview(
+          title: '${l.action} (${l.targetId}): ${l.reason}',
+          actor: l.actorName,
+          time: l.createdAt,
+        ),
+      ),
+      ...mod.history.map(
+        (h) => _ActivityPreview(
+          title: '${h.action}: ${h.reason}',
+          actor: h.actorName,
+          time: h.createdAt,
+        ),
+      ),
+    ];
+    items.sort((a, b) => b.time.compareTo(a.time));
+    return items;
+  }
+}
+
+class _DayTrend {
+  final String dayLabel;
+  final int count;
+  const _DayTrend({required this.dayLabel, required this.count});
+}
+
+class _ActivityPreview {
+  final String title;
+  final String actor;
+  final DateTime time;
+  const _ActivityPreview({
+    required this.title,
+    required this.actor,
+    required this.time,
+  });
+}
+
+class _MetricTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+
+  const _MetricTile({
+    required this.label,
+    required this.value,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
+        border: Border.all(color: AppColors.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.onSurfaceSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            value,
+            style: AppTypography.headlineL.copyWith(fontSize: 24, color: color),
+          ),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.bodyS.copyWith(
+              color: AppColors.onSurfaceSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactStatCard extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String value;
+
+  const _CompactStatCard({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
+        border: Border.all(color: AppColors.outline),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.onSurfaceSecondary,
+                  ),
+                ),
+                Text(
+                  value,
+                  style: AppTypography.titleL.copyWith(fontSize: 16),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionCard extends StatelessWidget {
+  final String title;
+  final Widget? trailing;
+  final Widget child;
+
+  const _SectionCard({
+    required this.title,
+    this.trailing,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
+        border: Border.all(color: AppColors.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(title, style: AppTypography.titleL)),
+              if (trailing != null) trailing!,
+            ],
+          ),
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _LevelCountChip extends StatelessWidget {
+  final String label;
+  final int count;
+  final Color bg;
+  final Color fg;
+
+  const _LevelCountChip({
+    required this.label,
+    required this.count,
+    required this.bg,
+    required this.fg,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '$label: $count',
+        style: AppTypography.bodyS.copyWith(
+          color: fg,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _AttentionTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _AttentionTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: AppTypography.bodyM.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.onSurfaceSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.onSurfaceSecondary),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShortcutPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _ShortcutPill({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ActionChip(
+      avatar: Icon(icon, size: 18, color: AppColors.primary),
+      label: Text(label),
+      onPressed: onTap,
+      backgroundColor: AppColors.surfaceCard,
+      side: const BorderSide(color: AppColors.outline),
+      labelStyle: AppTypography.labelM.copyWith(color: AppColors.onSurface),
+    );
+  }
+}

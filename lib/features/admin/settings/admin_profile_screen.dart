@@ -1,0 +1,526 @@
+// lib/features/admin/settings/admin_profile_screen.dart
+// Profil Administrator, Edit Profil, Ubah Kata Sandi, Pengaturan Keamanan (MFA jujur),
+// Riwayat Aktivitas Admin, Pratinjau Tampilan Warga, dan Logout.
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import '../../../app/router/app_router.dart';
+import '../../../app/theme/app_colors.dart';
+import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/app_typography.dart';
+import '../../../core/widgets/app_buttons.dart';
+import '../../../core/widgets/status_badges.dart';
+import '../../auth/auth_controller.dart';
+import '../management/admin_management_controller.dart';
+import '../moderation/admin_moderation_controller.dart';
+
+class AdminProfileScreen extends StatelessWidget {
+  const AdminProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthController>();
+    final session = auth.session;
+
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      appBar: AppBar(title: const Text('Profil Administrator')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppColors.primaryDark,
+              borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
+            ),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 28,
+                  backgroundColor: Colors.white.withValues(alpha: 0.16),
+                  child: const Icon(
+                    Icons.admin_panel_settings_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        session.displayName ?? 'Administrator BlastSafe',
+                        style: AppTypography.titleL.copyWith(color: Colors.white),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '@${session.username ?? "admin"} · ${session.email ?? "-"}',
+                        style: AppTypography.bodyS.copyWith(
+                          color: Colors.white70,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const BlastBadge(
+                        label: 'Administrator Berwenang',
+                        backgroundColor: Colors.white24,
+                        foregroundColor: Colors.white,
+                        icon: Icons.verified_user_outlined,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          _ProfileActionTile(
+            icon: Icons.edit_outlined,
+            title: 'Edit Profil Administrator',
+            subtitle: 'Ubah nama tampilan dan username',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AdminEditProfileScreen(),
+              ),
+            ),
+          ),
+          _ProfileActionTile(
+            icon: Icons.security_outlined,
+            title: 'Pengaturan Keamanan & MFA',
+            subtitle: 'Status autentikasi & keamanan sesi admin',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AdminSecuritySettingsScreen(),
+              ),
+            ),
+          ),
+          _ProfileActionTile(
+            icon: Icons.lock_reset_outlined,
+            title: 'Ubah Kata Sandi',
+            subtitle: 'Perbarui kata sandi akun administrator',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AdminChangePasswordScreen(),
+              ),
+            ),
+          ),
+          _ProfileActionTile(
+            icon: Icons.history_rounded,
+            title: 'Riwayat Aktivitas Administrator',
+            subtitle: 'Audit perubahan status, moderasi, dan CRUD',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AdminActivityHistoryScreen(),
+              ),
+            ),
+          ),
+          _ProfileActionTile(
+            icon: Icons.visibility_outlined,
+            title: 'Pratinjau Tampilan Warga',
+            subtitle: 'Lihat aplikasi dari sudut pandang masyarakat',
+            onTap: () {
+              auth.enterAdminWargaPreview();
+              Navigator.of(context).pushNamedAndRemoveUntil(
+                AppRoutes.wargaRoot,
+                (_) => false,
+              );
+            },
+          ),
+          const SizedBox(height: 20),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.statusBahaya,
+              side: const BorderSide(color: AppColors.statusBahaya),
+              minimumSize: const Size(double.infinity, 48),
+            ),
+            onPressed: () async {
+              await auth.signOut();
+              if (!context.mounted) return;
+              Navigator.of(context).pushNamedAndRemoveUntil(
+                AppRoutes.wargaRoot,
+                (_) => false,
+              );
+            },
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Keluar dari Akun Admin'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AdminEditProfileScreen extends StatefulWidget {
+  const AdminEditProfileScreen({super.key});
+
+  @override
+  State<AdminEditProfileScreen> createState() => _AdminEditProfileScreenState();
+}
+
+class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _usernameCtrl;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final session = context.read<AuthController>().session;
+    _nameCtrl = TextEditingController(text: session.displayName ?? '');
+    _usernameCtrl = TextEditingController(text: session.username ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _usernameCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_nameCtrl.text.trim().length < 2 ||
+        _usernameCtrl.text.trim().length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nama dan username wajib diisi dengan benar.'),
+        ),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    final res = await context.read<AuthController>().updateProfile(
+          displayName: _nameCtrl.text.trim(),
+          username: _usernameCtrl.text.trim(),
+        );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res.success
+              ? 'Profil administrator diperbarui.'
+              : (res.errorMessage ?? 'Gagal memperbarui profil.'),
+        ),
+      ),
+    );
+    if (res.success) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      appBar: AppBar(title: const Text('Edit Profil Admin')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          TextField(
+            controller: _nameCtrl,
+            decoration: const InputDecoration(labelText: 'Nama Tampilan'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _usernameCtrl,
+            decoration: const InputDecoration(labelText: 'Username'),
+          ),
+          const SizedBox(height: 20),
+          BlastPrimaryButton(
+            label: 'Simpan Profil',
+            isLoading: _saving,
+            onPressed: _save,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AdminChangePasswordScreen extends StatefulWidget {
+  const AdminChangePasswordScreen({super.key});
+
+  @override
+  State<AdminChangePasswordScreen> createState() =>
+      _AdminChangePasswordScreenState();
+}
+
+class _AdminChangePasswordScreenState extends State<AdminChangePasswordScreen> {
+  final _passCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _passCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final p1 = _passCtrl.text;
+    final p2 = _confirmCtrl.text;
+    if (p1.length < 8) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Kata sandi minimal 8 karakter.')),
+      );
+      return;
+    }
+    if (p1 != p2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Konfirmasi kata sandi tidak cocok.')),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    final res = await context.read<AuthController>().updatePassword(p1);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res.success
+              ? 'Kata sandi berhasil diperbarui.'
+              : (res.errorMessage ?? 'Gagal memperbarui kata sandi.'),
+        ),
+      ),
+    );
+    if (res.success) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      appBar: AppBar(title: const Text('Ubah Kata Sandi Admin')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          TextField(
+            controller: _passCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Kata Sandi Baru'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _confirmCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'Konfirmasi Kata Sandi Baru',
+            ),
+          ),
+          const SizedBox(height: 20),
+          BlastPrimaryButton(
+            label: 'Simpan Kata Sandi',
+            isLoading: _saving,
+            onPressed: _submit,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AdminSecuritySettingsScreen extends StatelessWidget {
+  const AdminSecuritySettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.watch<AuthController>().session;
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      appBar: AppBar(title: const Text('Pengaturan Keamanan')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceCard,
+              borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
+              border: Border.all(color: AppColors.outline),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Autentikasi Dua Faktor (MFA / 2FA)', style: AppTypography.titleL),
+                const SizedBox(height: 8),
+                const BlastBadge(
+                  label: 'Belum Dikonfigurasi',
+                  backgroundColor: AppColors.waspadaSoft,
+                  foregroundColor: AppColors.statusWaspada,
+                  icon: Icons.info_outline_rounded,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'MFA/2FA belum dikonfigurasi pada proyek Supabase saat ini. Jangan menganggap fitur MFA aktif sebelum TOTP/MFA diaktifkan di dashboard autentikasi Supabase.',
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.onSurfaceSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceCard,
+              borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
+              border: Border.all(color: AppColors.outline),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Sesi & Otorisasi Server', style: AppTypography.titleL),
+                const SizedBox(height: 8),
+                Text(
+                  'Email Terverifikasi: ${session.emailVerified ? "Ya" : "Belum"}\n'
+                  'Role Server: Administrator\n'
+                  'Proteksi: Row Level Security (RLS) + Validasi Role Backend',
+                  style: AppTypography.bodyS,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AdminActivityHistoryScreen extends StatelessWidget {
+  const AdminActivityHistoryScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final mgmt = context.watch<AdminManagementController>();
+    final mod = context.watch<AdminModerationController>();
+
+    final entries = [
+      ...mgmt.auditLogs.map(
+        (l) => (
+          title: '${l.action} · ${l.targetId}',
+          reason: l.reason,
+          actor: l.actorName,
+          time: l.createdAt,
+        ),
+      ),
+      ...mod.history.map(
+        (h) => (
+          title: '${h.action} · ${h.reportId}',
+          reason: h.reason,
+          actor: h.actorName,
+          time: h.createdAt,
+        ),
+      ),
+    ]..sort((a, b) => b.time.compareTo(a.time));
+
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      appBar: AppBar(title: const Text('Riwayat Aktivitas Admin')),
+      body: entries.isEmpty
+          ? const Center(
+              child: Text('Belum ada aktivitas administrator yang tercatat.'),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: entries.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (_, idx) {
+                final e = entries[idx];
+                return Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceCard,
+                    borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
+                    border: Border.all(color: AppColors.outline),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        e.title,
+                        style: AppTypography.bodyM.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(e.reason, style: AppTypography.bodyS),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${e.actor} · ${DateFormat('dd MMM yyyy HH:mm', 'id_ID').format(e.time)}',
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.onSurfaceSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+    );
+  }
+}
+
+class _ProfileActionTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _ProfileActionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceCard,
+            borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
+            border: Border.all(color: AppColors.outline),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: AppColors.primary),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: AppTypography.bodyL.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: AppTypography.bodyS.copyWith(
+                        color: AppColors.onSurfaceSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.onSurfaceSecondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
