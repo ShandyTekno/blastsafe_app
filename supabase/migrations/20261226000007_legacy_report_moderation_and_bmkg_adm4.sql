@@ -23,6 +23,42 @@ BEGIN
   END IF;
 END $$;
 
+-- Guard trigger: mutasi/soft-remove pada `public.laporan` wajib lewat RPC `admin_moderate_report`
+CREATE OR REPLACE FUNCTION public.guard_legacy_laporan_moderation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth, private
+AS $$
+DECLARE
+  v_authorized_rpc BOOLEAN;
+BEGIN
+  v_authorized_rpc := EXISTS (
+    SELECT 1 FROM private.rpc_context
+    WHERE tx_id = txid_current() AND scope = 'report_state_mutation'
+  );
+
+  IF COALESCE(auth.role(), '') <> 'service_role' AND NOT v_authorized_rpc THEN
+    RAISE EXCEPTION 'Direct updates or deletes on legacy laporan are forbidden; use admin_moderate_report RPC';
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DO $$
+BEGIN
+  IF to_regclass('public.laporan') IS NOT NULL THEN
+    DROP TRIGGER IF EXISTS trg_guard_legacy_laporan_moderation ON public.laporan;
+    CREATE TRIGGER trg_guard_legacy_laporan_moderation
+      BEFORE UPDATE OR DELETE ON public.laporan
+      FOR EACH ROW EXECUTE FUNCTION public.guard_legacy_laporan_moderation();
+  END IF;
+END $$;
+
 -- 2. Perbarui `is_public_report` agar menghormati `is_removed` pada laporan legacy
 CREATE OR REPLACE FUNCTION public.is_public_report(p_report_id TEXT)
 RETURNS BOOLEAN
@@ -167,14 +203,24 @@ BEGIN
     v_before := CASE WHEN v_legacy_removed THEN 'removed' ELSE 'published' END;
     v_before_verif := CASE WHEN v_legacy_verified THEN 'verified' ELSE 'unverified' END;
 
+    INSERT INTO private.rpc_context (tx_id, scope)
+    VALUES (txid_current(), 'report_state_mutation')
+    ON CONFLICT DO NOTHING;
+
     IF p_action = 'official_verify' THEN
       IF v_legacy_removed THEN
+        DELETE FROM private.rpc_context
+        WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
         RAISE EXCEPTION 'official_verify only allowed on published reports (current: removed)';
       END IF;
       IF v_legacy_verified THEN
+        DELETE FROM private.rpc_context
+        WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
         RAISE EXCEPTION 'Report % is already officially verified', p_report_id;
       END IF;
       IF LENGTH(TRIM(COALESCE(p_evidence_note, ''))) = 0 THEN
+        DELETE FROM private.rpc_context
+        WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
         RAISE EXCEPTION 'Evidence note is required for official verification';
       END IF;
       v_after := 'published';
@@ -184,9 +230,13 @@ BEGIN
 
     ELSIF p_action = 'remove' THEN
       IF v_legacy_removed THEN
+        DELETE FROM private.rpc_context
+        WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
         RAISE EXCEPTION 'Invalid transition: report % is already removed', p_report_id;
       END IF;
       IF LENGTH(TRIM(COALESCE(p_reason, ''))) = 0 THEN
+        DELETE FROM private.rpc_context
+        WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
         RAISE EXCEPTION 'Removal reason is required';
       END IF;
       v_after := 'removed';
@@ -197,8 +247,13 @@ BEGIN
       WHERE id::text = p_report_id;
 
     ELSE
+      DELETE FROM private.rpc_context
+      WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
       RAISE EXCEPTION 'Legacy reports only support official_verify or remove (got: %)', p_action;
     END IF;
+
+    DELETE FROM private.rpc_context
+    WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
   ELSE
     RAISE EXCEPTION 'Report % not found', p_report_id;
   END IF;
@@ -256,3 +311,8 @@ FROM (
     ('18.71.20', '18.71.20.1001', -5.444513, 105.290694)
 ) AS v(id, adm4, lat, lng)
 WHERE d.id = v.id;
+
+-- 5. Catat migration history 007
+INSERT INTO supabase_migrations.schema_migrations (version, name)
+VALUES ('20261226000007', 'legacy_report_moderation_and_bmkg_adm4')
+ON CONFLICT (version) DO NOTHING;
