@@ -1,0 +1,179 @@
+# BlastSafe 2.0 — Screen Coverage Tracker
+
+**Referensi:** `docs/design_reference/stitch_blastsafe_flood_emergency_app/` (112 folder desain final Google Stitch)  
+**Terakhir diperbarui:** Tahap 0 (Audit Baseline)
+
+Status yang digunakan:
+- `not_started`: belum diimplementasikan untuk BlastSafe 2.0
+- `in_progress`: sedang dikerjakan
+- `partial`: UI/alur sebagian tersedia, backend/state/integrasi belum lengkap
+- `implemented`: UI + state + integrasi terhubung dan teruji
+
+---
+
+## 1. Autentikasi & Onboarding (15)
+
+| No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
+|---|---|---|---|---|
+| 1 | `01_splash_screen` | `features/onboarding/splash_screen.dart` | `not_started` | Legacy v1 ada (`lib/screens/splash_screen.dart`), perlu rombak 2.0 |
+| 2 | `02_onboarding_1_kesiapsiagaan` | `features/onboarding/onboarding_screen.dart` | `not_started` | Belum ada di v1 |
+| 3 | `03_onboarding_2_pantau_sekitar` | `features/onboarding/onboarding_screen.dart` | `not_started` | Belum ada di v1 |
+| 4 | `04_onboarding_3_berbagi_info` | `features/onboarding/onboarding_screen.dart` | `not_started` | Belum ada di v1 |
+| 5 | `05_onboarding_4_bantuan_darurat` | `features/onboarding/onboarding_screen.dart` | `not_started` | Belum ada di v1 |
+| 6 | `06_gerbang_masuk_tamu` | `features/auth/auth_gateway_screen.dart` | `not_started` | Belum ada di v1 |
+| 7 | `07_masuk_email_warga_admin` | `features/auth/email_login_screen.dart` | `not_started` | Login v1 hanya tabel `admins` plaintext |
+| 8 | `08_daftar_akun` | `features/auth/register_screen.dart` | `not_started` | Belum ada di v1 |
+| 9 | `09_verifikasi_email` | `features/auth/email_verification_screen.dart` | `not_started` | Belum ada di v1 |
+| 10 | `10_masuk_nomor_hp` | `features/auth/phone_login_screen.dart` | `not_started` | Belum ada di v1 |
+| 11 | `11_verifikasi_otp` | `features/auth/otp_verification_screen.dart` | `not_started` | Belum ada di v1 |
+| 12 | `12_lengkapi_profil` | `features/auth/complete_profile_screen.dart` | `not_started` | Belum ada di v1 |
+| 13 | `13_lupa_kata_sandi` | `features/auth/forgot_password_screen.dart` | `not_started` | Belum ada di v1 |
+| 14 | `14_reset_kata_sandi` | `features/auth/reset_password_screen.dart` | `not_started` | Belum ada di v1 |
+| 15 | `15_sheet_login_kontekstual` | `features/auth/widgets/contextual_login_sheet.dart` | `not_started` | Belum ada di v1 |
+
+## 2. Shell Warga (7)
+
+| No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
+|---|---|---|---|---|
+| 16 | `warga_beranda` | `features/home/home_screen.dart` | `not_started` | Legacy v1 ada, perlu rombak total |
+| 17 | `warga_peta_interaktif` | `features/map/map_screen.dart` | `not_started` | v1 hanya peta mini di modal shelter |
+| 18 | `warga_forum_warga` | `features/forum/forum_screen.dart` | `not_started` | v1 form+list digabung |
+| 19 | `warga_darurat_sos` | `features/emergency/emergency_screen.dart` | `not_started` | Legacy v1 ada (`kontak_screen.dart`) |
+| 20 | `warga_profil` | `features/profile/profile_screen.dart` | `not_started` | Belum ada di v1 |
+| 21 | `warga_notifikasi` | `features/notifications/notifications_screen.dart` | `not_started` | Legacy v1 ada (`notifikasi_screen.dart`) |
+| 22 | `warga_panduan_keselamatan` | `features/guides/guides_screen.dart` | `not_started` | Legacy v1 ada (`panduan_screen.dart`) |
+
+## 3. Beranda: Cuaca, Wilayah, Panduan, Notifikasi (6)
+
+| No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
+|---|---|---|---|---|
+| 23 | `b1_detail_cuaca_bmkg` | `features/weather/weather_detail_screen.dart` | `not_started` | v1 hanya bottom sheet sederhana |
+| 24 | `b1_detail_notifikasi` | `features/notifications/notification_detail_screen.dart` | `not_started` | v1 dialog sederhana |
+| 25 | `b1_detail_status_banjir_kecamatan` | `features/district_status/district_status_detail_screen.dart` | `not_started` | v1 status global (bukan per kecamatan) |
+| 26 | `b1_panduan_sebelum_banjir` | `features/guides/guides_screen.dart` (tab Persiapan) | `not_started` | Refactor dari v1 |
+| 27 | `b1_panduan_setelah_banjir` | `features/guides/guides_screen.dart` (tab Pasca Banjir) | `not_started` | Refactor dari v1 |
+| 28 | `b1_pemilihan_lokasi_kecamatan` | `features/home/widgets/district_selector_sheet.dart` | `not_started` | Belum ada di v1 |
+
+## 4. Peta, Shelter & CCTV (14)
+
+| No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
+|---|---|---|---|---|
+| 29 | `b2_cctv_buka_di_browser` | `features/cctv/widgets/cctv_browser_fallback_view.dart` | `not_started` | Wajib terhubung dari detail CCTV |
+| 30 | `b2_cctv_layar_penuh` | `features/cctv/cctv_fullscreen_screen.dart` | `not_started` | Belum ada di v1 |
+| 31 | `b2_cctv_offline_gagal` | `features/cctv/widgets/cctv_offline_state.dart` | `not_started` | Belum ada di v1 |
+| 32 | `b2_daftar_cctv_publik` | `features/cctv/cctv_list_screen.dart` | `not_started` | Belum ada di v1 |
+| 33 | `b2_daftar_shelter_evakuasi` | `features/shelters/shelter_list_screen.dart` | `not_started` | Refactor dari `shelter_screen.dart` |
+| 34 | `b2_detail_shelter` | `features/shelters/shelter_detail_screen.dart` | `not_started` | Refactor dari `_ShelterDetailSheet` |
+| 35 | `b2_detail_tayangan_cctv` | `features/cctv/cctv_detail_screen.dart` | `not_started` | Belum ada di v1 |
+| 36 | `b2_filter_lapisan_peta` | `features/map/widgets/map_layer_filter_sheet.dart` | `not_started` | Belum ada di v1 |
+| 37 | `b2_peta_cctv_terpilih` | `features/map/widgets/map_cctv_sheet.dart` | `not_started` | Belum ada di v1 |
+| 38 | `b2_peta_cuaca_lama` | `features/map/widgets/map_report_sheet.dart` (stale) | `not_started` | Belum ada di v1 |
+| 39 | `b2_peta_laporan_banjir` | `features/map/widgets/map_report_sheet.dart` | `not_started` | Belum ada di v1 |
+| 40 | `b2_peta_laporan_hujan` | `features/map/widgets/map_report_sheet.dart` | `not_started` | Belum ada di v1 |
+| 41 | `b2_peta_shelter_terpilih` | `features/map/widgets/map_shelter_sheet.dart` | `not_started` | Belum ada di v1 |
+| 42 | `b2_rute_evakuasi` | `features/shelters/evacuation_route_screen.dart` | `not_started` | v1 hanya launch external Google Maps |
+
+## 5. Forum: Pencarian, Detail, Interaksi (5)
+
+| No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
+|---|---|---|---|---|
+| 43 | `forum_detail_postingan` | `features/forum/report_detail_screen.dart` | `not_started` | Wajib ada tombol Share |
+| 44 | `forum_fullscreen_media` | `features/forum/media_fullscreen_screen.dart` | `not_started` | Foto & video viewer |
+| 45 | `forum_komentar_balasan` | `features/forum/comments_screen.dart` | `not_started` | Nested reply |
+| 46 | `forum_laporkan_konten` | `features/forum/widgets/report_abuse_sheet.dart` | `not_started` | Belum ada di v1 |
+| 47 | `forum_pencarian_filter` | `features/forum/forum_search_filter_screen.dart` | `not_started` | Belum ada di v1 |
+
+## 6. Pembuatan Laporan & Kamera (6)
+
+| No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
+|---|---|---|---|---|
+| 48 | `laporan_buat_laporan` | `features/report_submission/create_report_screen.dart` | `not_started` | Terpisah dari feed |
+| 49 | `laporan_kamera_foto` | `features/report_submission/camera_capture_screen.dart` | `not_started` | Kamera langsung only (no gallery) |
+| 50 | `laporan_kamera_video` | `features/report_submission/camera_capture_screen.dart` | `not_started` | Video kamera langsung only |
+| 51 | `laporan_konfirmasi_gps` | `features/report_submission/gps_confirmation_screen.dart` | `not_started` | Koordinat capture & incident pin |
+| 52 | `laporan_pilih_kategori` | `features/report_submission/widgets/category_picker_sheet.dart` | `not_started` | 6 kategori resmi |
+| 53 | `laporan_preview_dokumentasi` | `features/report_submission/media_preview_screen.dart` | `not_started` | Preview & retake |
+
+## 7. Status Upload & Pemeriksaan AI (6)
+
+| No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
+|---|---|---|---|---|
+| 54 | `ai_proses_upload` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | 0–100% private upload |
+| 55 | `ai_proses_pemeriksaan_ai` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | CTA published hanya aktif jika published |
+| 56 | `ai_laporan_dipublikasikan` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Badge Lolos Pemeriksaan AI |
+| 57 | `ai_menunggu_peninjauan` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Privat (pending_admin) |
+| 58 | `ai_pemeriksaan_ai_tidak_tersedia` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Fail-closed (pending_validation) |
+| 59 | `ai_laporan_ditolak` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Privat + alasan admin |
+
+## 8. Darurat & Profil Warga (10)
+
+| No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
+|---|---|---|---|---|
+| 60 | `b4_bagikan_lokasi_saat_ini` | `features/emergency/share_location_sheet.dart` | `not_started` | Dengan explicit consent |
+| 61 | `b4_konfirmasi_panggilan_darurat` | `features/emergency/call_confirm_sheet.dart` | `not_started` | Konfirmasi sebelum dialer |
+| 62 | `b4_profil_pengguna_tamu` | `features/profile/widgets/guest_profile_view.dart` | `not_started` | CTA Masuk/Daftar |
+| 63 | `b4_edit_profil_pribadi` | `features/profile/edit_profile_screen.dart` | `not_started` | Nama, username, bio, domisili |
+| 64 | `b4_riwayat_laporan_saya` | `features/profile/my_reports_screen.dart` | `not_started` | Semua state publik & privat |
+| 65 | `b4_laporan_tersimpan` | `features/profile/saved_reports_screen.dart` | `not_started` | Privat |
+| 66 | `b4_pengaturan_akun` | `features/profile/account_settings_screen.dart` | `not_started` | Password, hapus akun, logout |
+| 67 | `b4_pengaturan_notifikasi` | `features/profile/notification_settings_screen.dart` | `not_started` | Radius tetap 5 km |
+| 68 | `b4_pengaturan_privasi` | `features/profile/privacy_settings_screen.dart` | `not_started` | Izin & visibilitas |
+| 69 | `b4_profil_pengguna_lain` | `features/profile/public_user_profile_screen.dart` | `not_started` | Tanpa follow/follower |
+
+## 9. Shell Admin (5)
+
+| No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
+|---|---|---|---|---|
+| 70 | `admin_dashboard` | `features/admin/dashboard/admin_dashboard_screen.dart` | `not_started` | Refactor dari `admin_screen.dart` |
+| 71 | `admin_monitoring` | `features/admin/monitoring/admin_monitoring_screen.dart` | `not_started` | Peta + status per kecamatan |
+| 72 | `admin_laporan` | `features/admin/moderation/admin_reports_screen.dart` | `not_started` | AI & manual moderation |
+| 73 | `admin_kelola` | `features/admin/admin_manage_screen.dart` | `not_started` | Hub Shelter, CCTV, User, Notif |
+| 74 | `admin_profil` | `features/admin/settings/admin_profile_screen.dart` | `not_started` | Profil & pratinjau warga |
+
+## 10. Monitoring & Moderasi Admin (10)
+
+| No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
+|---|---|---|---|---|
+| 75 | `b5_ai_moderation_center` | `features/admin/moderation/ai_moderation_center_screen.dart` | `not_started` | Belum ada di v1 |
+| 76 | `b5_antrean_pemeriksaan_manual` | `features/admin/moderation/manual_review_queue_screen.dart` | `not_started` | Belum ada di v1 |
+| 77 | `b5_daftar_status_banjir_kecamatan` | `features/admin/monitoring/district_status_list_screen.dart` | `not_started` | Belum ada di v1 |
+| 78 | `b5_detail_hasil_analisis_ai` | `features/admin/moderation/report_ai_review_detail_screen.dart` | `not_started` | Publish vs Verify terpisah |
+| 79 | `b5_detail_monitoring_kecamatan` | `features/admin/monitoring/district_monitoring_detail_screen.dart` | `not_started` | Belum ada di v1 |
+| 80 | `b5_form_ubah_status_banjir` | `features/admin/monitoring/update_district_status_screen.dart` | `not_started` | Wajib alasan + histori |
+| 81 | `b5_konfirmasi_penolakan_laporan` | `features/admin/moderation/widgets/reject_report_dialog.dart` | `not_started` | Wajib alasan |
+| 82 | `b5_konfirmasi_persetujuan_laporan` | `features/admin/moderation/widgets/approve_report_dialog.dart` | `not_started` | Publikasi manual (bukan auto-verify) |
+| 83 | `b5_moderasi_komentar` | `features/admin/moderation/comment_moderation_screen.dart` | `not_started` | Belum ada di v1 |
+| 84 | `b5_riwayat_moderasi` | `features/admin/moderation/moderation_history_screen.dart` | `not_started` | Audit log |
+
+## 11. CRUD, Pengguna, Notifikasi & Profil Admin (28)
+
+| No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
+|---|---|---|---|---|
+| 85 | `b6_daftar_shelter` | `features/admin/shelters/admin_shelter_list_screen.dart` | `not_started` | Refactor dari v1 |
+| 86 | `b6_detail_shelter_admin` | `features/admin/shelters/admin_shelter_detail_screen.dart` | `not_started` | Belum ada di v1 |
+| 87 | `b6_form_tambah_shelter` | `features/admin/shelters/admin_shelter_form_screen.dart` | `not_started` | Parity dengan edit |
+| 88 | `b6_form_edit_shelter` | `features/admin/shelters/admin_shelter_form_screen.dart` | `not_started` | Parity dengan tambah |
+| 89 | `b6_konfirmasi_hapus_shelter` | `features/admin/shelters/widgets/delete_shelter_dialog.dart` | `not_started` | Proteksi jika okupansi > 0 |
+| 90 | `b6_daftar_cctv` | `features/admin/cctv/admin_cctv_list_screen.dart` | `not_started` | Belum ada di v1 |
+| 91 | `b6_detail_cctv_admin` | `features/admin/cctv/admin_cctv_detail_screen.dart` | `not_started` | Belum ada di v1 |
+| 92 | `b6_form_tambah_cctv` | `features/admin/cctv/admin_cctv_form_screen.dart` | `not_started` | Parity dengan edit |
+| 93 | `b6_form_edit_cctv` | `features/admin/cctv/admin_cctv_form_screen.dart` | `not_started` | Parity dengan tambah |
+| 94 | `b6_preview_tes_koneksi_cctv` | `features/admin/cctv/admin_cctv_test_screen.dart` | `not_started` | Tes koneksi aktual |
+| 95 | `b6_konfirmasi_hapus_cctv` | `features/admin/cctv/widgets/delete_cctv_dialog.dart` | `not_started` | Konfirmasi destruktif |
+| 96 | `b6_manajemen_pengguna` | `features/admin/users/admin_user_list_screen.dart` | `not_started` | Belum ada di v1 |
+| 97 | `b6_detail_pengguna` | `features/admin/users/admin_user_detail_screen.dart` | `not_started` | Belum ada di v1 |
+| 98 | `b6_riwayat_laporan_pengguna` | `features/admin/users/admin_user_reports_screen.dart` | `not_started` | Belum ada di v1 |
+| 99 | `b6_konfirmasi_blokir_akun` | `features/admin/users/widgets/block_user_dialog.dart` | `not_started` | Wajib alasan + audit |
+| 100 | `b6_konfirmasi_buka_blokir_akun` | `features/admin/users/widgets/unblock_user_dialog.dart` | `not_started` | Wajib alasan + audit |
+| 101 | `b6_pusat_pengelolaan_notifikasi` | `features/admin/broadcasts/admin_broadcast_hub_screen.dart` | `not_started` | Belum ada di v1 |
+| 102 | `b6_form_kirim_notifikasi` | `features/admin/broadcasts/admin_broadcast_form_screen.dart` | `not_started` | Refactor dari v1 |
+| 103 | `b6_pemilihan_target_notifikasi` | `features/admin/broadcasts/widgets/target_audience_sheet.dart` | `not_started` | All / Kecamatan |
+| 104 | `b6_pemilihan_kecamatan` | `features/admin/broadcasts/widgets/district_multi_select_sheet.dart` | `not_started` | Multi-select search |
+| 105 | `b6_preview_notifikasi` | `features/admin/broadcasts/admin_broadcast_preview_screen.dart` | `not_started` | Preview sebelum kirim |
+| 106 | `b6_konfirmasi_pengiriman` | `features/admin/broadcasts/widgets/confirm_broadcast_dialog.dart` | `not_started` | Konfirmasi + idempotent |
+| 107 | `b6_riwayat_notifikasi` | `features/admin/broadcasts/admin_broadcast_history_screen.dart` | `not_started` | Status delivery |
+| 108 | `b6_detail_notifikasi_admin` | `features/admin/broadcasts/admin_broadcast_detail_screen.dart` | `not_started` | Detail & target |
+| 109 | `b6_edit_profil_admin` | `features/admin/settings/admin_edit_profile_screen.dart` | `not_started` | Belum ada di v1 |
+| 110 | `b6_ubah_kata_sandi_admin` | `features/admin/settings/admin_change_password_screen.dart` | `not_started` | Sesuai auth provider |
+| 111 | `b6_pengaturan_keamanan_admin` | `features/admin/settings/admin_security_screen.dart` | `not_started` | Status jujur (no fake MFA) |
+| 112 | `b6_riwayat_aktivitas_admin` | `features/admin/settings/admin_activity_log_screen.dart` | `not_started` | Audit log |
