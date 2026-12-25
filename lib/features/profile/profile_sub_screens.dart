@@ -6,14 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
-import '../../core/models/blast_models.dart';
 import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
-import '../../data/app_provider.dart';
 import '../auth/auth_controller.dart';
+import '../forum/forum_controller.dart';
+import '../forum/report_detail_screen.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -130,16 +130,26 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 }
 
-class MyReportsScreen extends StatelessWidget {
+class MyReportsScreen extends StatefulWidget {
   const MyReportsScreen({super.key});
 
   @override
+  State<MyReportsScreen> createState() => _MyReportsScreenState();
+}
+
+class _MyReportsScreenState extends State<MyReportsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final auth = context.read<AuthController>();
+      context.read<ForumController>().loadMyReports(auth.session);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthController>();
-    final reports = context.watch<AppProvider>().reports.where((r) {
-      final me = (auth.session.displayName ?? '').toLowerCase();
-      return me.isNotEmpty && r.reporterName.toLowerCase() == me;
-    }).toList();
+    final reports = context.watch<ForumController>().myReports;
 
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -162,15 +172,20 @@ class MyReportsScreen extends StatelessWidget {
                 final r = reports[i];
                 return BlastCard(
                   padding: const EdgeInsets.all(16),
+                  onTap: r.isPublic
+                      ? () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ReportDetailScreen(post: r),
+                            ),
+                          )
+                      : null,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       PublicationBadge(
-                        state: PublicationState.published,
-                        source: PublicationSource.legacy,
-                        verification: r.isVerified
-                            ? OfficialVerification.verified
-                            : OfficialVerification.unverified,
+                        state: r.publicationState,
+                        source: r.publicationSource,
+                        verification: r.officialVerification,
                       ),
                       const SizedBox(height: 10),
                       Text(r.description, style: AppTypography.titleS),
@@ -179,6 +194,16 @@ class MyReportsScreen extends StatelessWidget {
                         sourceText: r.location,
                         icon: Icons.location_on_outlined,
                       ),
+                      if (r.rejectionReason != null &&
+                          r.rejectionReason!.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Alasan: ${r.rejectionReason}',
+                          style: AppTypography.bodyS.copyWith(
+                            color: AppColors.statusBahaya,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 );
@@ -188,23 +213,73 @@ class MyReportsScreen extends StatelessWidget {
   }
 }
 
-class SavedReportsScreen extends StatelessWidget {
+class SavedReportsScreen extends StatefulWidget {
   const SavedReportsScreen({super.key});
 
   @override
+  State<SavedReportsScreen> createState() => _SavedReportsScreenState();
+}
+
+class _SavedReportsScreenState extends State<SavedReportsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final auth = context.read<AuthController>();
+      context.read<ForumController>().loadSavedReports(auth.session);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return const Scaffold(
+    final saved = context.watch<ForumController>().savedReports;
+
+    return Scaffold(
       backgroundColor: AppColors.surface,
-      appBar: BlastAppBar(
+      appBar: const BlastAppBar(
         title: 'Tersimpan',
         subtitle: 'Daftar tersimpan bersifat privat hanya untuk Anda',
       ),
-      body: BlastEmptyState(
-        icon: Icons.bookmark_outline_rounded,
-        title: 'Belum Ada Laporan Tersimpan',
-        description:
-            'Simpan laporan penting dari Forum Warga agar mudah ditemukan kembali saat dibutuhkan.',
-      ),
+      body: saved.isEmpty
+          ? const BlastEmptyState(
+              icon: Icons.bookmark_outline_rounded,
+              title: 'Belum Ada Laporan Tersimpan',
+              description:
+                  'Simpan laporan penting dari Forum Warga agar mudah ditemukan kembali saat dibutuhkan.',
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: saved.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 12),
+              itemBuilder: (ctx, i) {
+                final r = saved[i];
+                return BlastCard(
+                  padding: const EdgeInsets.all(16),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ReportDetailScreen(post: r),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PublicationBadge(
+                        state: r.publicationState,
+                        source: r.publicationSource,
+                        verification: r.officialVerification,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(r.description, style: AppTypography.titleS),
+                      const SizedBox(height: 6),
+                      SourceLabel(
+                        sourceText: '${r.authorName} · ${r.location}',
+                        icon: Icons.location_on_outlined,
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
     );
   }
 }

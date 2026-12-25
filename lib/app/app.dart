@@ -1,5 +1,5 @@
 // lib/app/app.dart
-// Root widget BlastSafe 2.0 menggunakan MultiProvider (AuthController, PublicDataController, AppProvider).
+// Root widget BlastSafe 2.0 dengan MultiProvider (Auth, PublicData, Forum, AppProvider).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import '../data/app_provider.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/auth/auth_repository.dart';
+import '../features/forum/forum_controller.dart';
+import '../features/forum/forum_repository.dart';
 import '../features/public_data/public_data_controller.dart';
 import '../features/public_data/public_data_repository.dart';
 import 'router/app_router.dart';
@@ -15,11 +17,13 @@ import 'theme/app_theme.dart';
 class BlastSafeApp extends StatelessWidget {
   final AuthRepository? authRepository;
   final PublicDataRepository? publicDataRepository;
+  final ForumRepository? forumRepository;
 
   const BlastSafeApp({
     super.key,
     this.authRepository,
     this.publicDataRepository,
+    this.forumRepository,
   });
 
   @override
@@ -31,6 +35,9 @@ class BlastSafeApp extends StatelessWidget {
         ),
         ChangeNotifierProvider<PublicDataController>(
           create: (_) => PublicDataController(repository: publicDataRepository),
+        ),
+        ChangeNotifierProvider<ForumController>(
+          create: (_) => ForumController(repository: forumRepository),
         ),
         ChangeNotifierProvider<AppProvider>(
           create: (_) => AppProvider(),

@@ -1,0 +1,736 @@
+// lib/features/report_submission/create_report_screen.dart
+// Implementasi laporan_buat_laporan, laporan_pilih_kategori, laporan_konfirmasi_gps,
+// serta state pasca-upload (ai_proses_upload / Menunggu Validasi privat).
+
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
+import '../../app/router/app_router.dart';
+import '../../app/theme/app_colors.dart';
+import '../../app/theme/app_typography.dart';
+import '../../core/models/blast_models.dart';
+import '../../core/widgets/app_buttons.dart';
+import '../../core/widgets/app_form_field.dart';
+import '../../core/widgets/app_header.dart';
+import '../../core/widgets/blast_bottom_sheet.dart';
+import '../../core/widgets/status_badges.dart';
+import '../auth/auth_controller.dart';
+import '../forum/forum_controller.dart';
+import '../forum/forum_models.dart';
+import '../public_data/public_data_controller.dart';
+import 'camera_capture_screen.dart';
+
+class CreateReportScreen extends StatefulWidget {
+  const CreateReportScreen({super.key});
+
+  @override
+  State<CreateReportScreen> createState() => _CreateReportScreenState();
+}
+
+class _CreateReportScreenState extends State<CreateReportScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _descCtrl = TextEditingController();
+  final _locationLabelCtrl = TextEditingController();
+
+  ReportCategory _category = ReportCategory.banjir;
+  CapturedMediaResult? _capturedMedia;
+
+  double? _captureLat;
+  double? _captureLng;
+  double _captureAccuracy = 0;
+  double? _incidentLat;
+  double? _incidentLng;
+  bool _isPinAdjusted = false;
+  bool _loadingGps = false;
+  String? _gpsError;
+
+  late final String _idempotencyKey;
+  bool _isUploading = false;
+  double _uploadProgress = 0;
+  String? _submitError;
+
+  @override
+  void initState() {
+    super.initState();
+    _idempotencyKey = 'rep_${DateTime.now().millisecondsSinceEpoch}';
+    WidgetsBinding.instance.addPostFrameCallback((_) => _fetchGps());
+  }
+
+  @override
+  void dispose() {
+    _descCtrl.dispose();
+    _locationLabelCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fetchGps() async {
+    setState(() {
+      _loadingGps = true;
+      _gpsError = null;
+    });
+    try {
+      final pub = context.read<PublicDataController>();
+      await pub.refreshGpsAndWeather();
+      if (!mounted) return;
+
+      if (pub.gpsServiceDisabled) {
+        setState(
+          () => _gpsError = 'Layanan GPS mati. Aktifkan GPS perangkat Anda.',
+        );
+        return;
+      }
+      if (pub.gpsPermissionDenied || pub.gpsPosition == null) {
+        setState(
+          () => _gpsError =
+              'Izin lokasi ditolak atau koordinat tidak tersedia. Laporan wajib menyertakan koordinat GPS asli.',
+        );
+        return;
+      }
+
+      final pos = pub.gpsPosition!;
+      final district = pub.selectedDistrict.name;
+      setState(() {
+        _captureLat = pos.latitude;
+        _captureLng = pos.longitude;
+        _captureAccuracy = pos.accuracy;
+        _incidentLat ??= pos.latitude;
+        _incidentLng ??= pos.longitude;
+        if (_locationLabelCtrl.text.trim().isEmpty) {
+          _locationLabelCtrl.text = 'Kec. $district, Bandar Lampung';
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _gpsError = 'Gagal memperoleh titik GPS. Coba ulangi.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingGps = false);
+    }
+  }
+
+  Future<void> _openCamera({required bool video}) async {
+    final result = await Navigator.of(context).push<CapturedMediaResult>(
+      MaterialPageRoute<CapturedMediaResult>(
+        builder: (_) => CameraCaptureScreen(
+          initialVideoMode: video,
+          gpsLat: _captureLat,
+          gpsLng: _captureLng,
+        ),
+      ),
+    );
+    if (result != null && mounted) {
+      setState(() => _capturedMedia = result);
+    }
+  }
+
+  void _openCategorySheet() {
+    showBlastBottomSheet<void>(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Pilih Kategori Kejadian', style: AppTypography.titleL),
+            const SizedBox(height: 12),
+            ...ReportCategory.values.map(
+              (c) => ListTile(
+                onTap: () {
+                  setState(() => _category = c);
+                  Navigator.of(ctx).pop();
+                },
+                leading: const Icon(
+                  Icons.category_outlined,
+                  color: AppColors.primary,
+                ),
+                title: Text(c.label, style: AppTypography.titleS),
+                trailing: _category == c
+                    ? const Icon(
+                        Icons.check_circle_rounded,
+                        color: AppColors.primary,
+                      )
+                    : null,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openPinConfirmation() async {
+    if (_incidentLat == null || _incidentLng == null) {
+      await _fetchGps();
+      return;
+    }
+    final adjusted = await Navigator.of(context).push<LatLng>(
+      MaterialPageRoute<LatLng>(
+        builder: (_) => GpsConfirmationScreen(
+          initialPoint: LatLng(_incidentLat!, _incidentLng!),
+          accuracyMeters: _captureAccuracy,
+        ),
+      ),
+    );
+    if (adjusted != null && mounted) {
+      setState(() {
+        _incidentLat = adjusted.latitude;
+        _incidentLng = adjusted.longitude;
+        _isPinAdjusted = true;
+      });
+    }
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (_capturedMedia == null) {
+      setState(
+        () => _submitError =
+            'Dokumentasi foto atau video dari kamera langsung wajib dilampirkan.',
+      );
+      return;
+    }
+    if (_captureLat == null ||
+        _captureLng == null ||
+        _incidentLat == null ||
+        _incidentLng == null) {
+      setState(
+        () => _submitError =
+            'Koordinat GPS wajib tersedia. Aktifkan lokasi lalu coba lagi.',
+      );
+      return;
+    }
+
+    setState(() {
+      _isUploading = true;
+      _uploadProgress = 0.05;
+      _submitError = null;
+    });
+
+    final auth = context.read<AuthController>();
+    final forum = context.read<ForumController>();
+
+    final draft = ReportSubmissionDraft(
+      idempotencyKey: _idempotencyKey,
+      category: _category,
+      description: _descCtrl.text.trim(),
+      locationLabel: _locationLabelCtrl.text.trim(),
+      mediaFilePath: _capturedMedia!.filePath,
+      isVideo: _capturedMedia!.isVideo,
+      captureLat: _captureLat!,
+      captureLng: _captureLng!,
+      captureAccuracyMeters: _captureAccuracy,
+      capturedAt: _capturedMedia!.capturedAt,
+      incidentLat: _incidentLat!,
+      incidentLng: _incidentLng!,
+      isPinAdjusted: _isPinAdjusted,
+    );
+
+    final res = await forum.submitNewReport(
+      draft: draft,
+      session: auth.session,
+      onProgress: (p) {
+        if (mounted) setState(() => _uploadProgress = p);
+      },
+    );
+
+    if (!mounted) return;
+    setState(() => _isUploading = false);
+
+    if (!res.success) {
+      setState(() => _submitError = res.errorMessage);
+      return;
+    }
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => const ReportUploadStatusScreen(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthController>();
+
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      appBar: BlastAppBar(
+        title: 'Buat Laporan',
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: BlastBadge(
+                label: auth.session.canPerformCitizenActions
+                    ? 'Warga Terverifikasi'
+                    : 'Akses Terbatas',
+                backgroundColor: AppColors.infoSoft,
+                foregroundColor: AppColors.infoText,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: Stack(
+        children: [
+          SafeArea(
+            child: Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  // ── KATEGORI KEJADIAN ───────────────────────────────────
+                  BlastCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Kategori Kejadian',
+                              style: AppTypography.titleS,
+                            ),
+                            GestureDetector(
+                              onTap: _openCategorySheet,
+                              child: Text(
+                                'Ubah Kategori',
+                                style: AppTypography.labelM.copyWith(
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        ListTile(
+                          onTap: _openCategorySheet,
+                          tileColor: AppColors.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          leading: const Icon(
+                            Icons.water_drop_outlined,
+                            color: AppColors.statusSiaga,
+                          ),
+                          title: Text(_category.label, style: AppTypography.titleS),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // ── DESKRIPSI ───────────────────────────────────────────
+                  BlastCard(
+                    padding: const EdgeInsets.all(16),
+                    child: BlastTextField(
+                      label: 'Deskripsi Kondisi Lapangan',
+                      hint:
+                          'Jelaskan kondisi genangan, arus air, akses jalan, atau hujan di sekitar Anda...',
+                      controller: _descCtrl,
+                      maxLines: 4,
+                      requiredField: true,
+                      validator: (v) {
+                        if (v == null || v.trim().length < 10) {
+                          return 'Deskripsi minimal 10 karakter agar informatif.';
+                        }
+                        return null;
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // ── DOKUMENTASI KAMERA LANGSUNG (TANPA GALERI) ──────────
+                  BlastCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Dokumentasi Kamera Langsung *',
+                                style: AppTypography.titleS,
+                              ),
+                            ),
+                            const BlastBadge(
+                              label: 'Wajib',
+                              backgroundColor: AppColors.amanSoft,
+                              foregroundColor: AppColors.amanText,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Unggahan dari galeri dinonaktifkan untuk membantu menjaga keaslian laporan.',
+                          style: AppTypography.bodyS,
+                        ),
+                        const SizedBox(height: 12),
+                        if (_capturedMedia != null) ...[
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: SizedBox(
+                              height: 170,
+                              width: double.infinity,
+                              child: _capturedMedia!.isVideo
+                                  ? Container(
+                                      color: AppColors.primaryDark,
+                                      child: const Center(
+                                        child: Icon(
+                                          Icons.videocam_rounded,
+                                          color: Colors.white,
+                                          size: 40,
+                                        ),
+                                      ),
+                                    )
+                                  : Image.file(
+                                      File(_capturedMedia!.filePath),
+                                      fit: BoxFit.cover,
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Diambil langsung: ${DateFormat('HH:mm', 'id_ID').format(_capturedMedia!.capturedAt)} WIB',
+                            style: AppTypography.bodyS,
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        Row(
+                          children: [
+                            Expanded(
+                              child: BlastSecondaryButton(
+                                label: _capturedMedia == null
+                                    ? 'Ambil Foto'
+                                    : 'Foto Ulang',
+                                icon: Icons.camera_alt_outlined,
+                                onPressed: () => _openCamera(video: false),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: BlastSecondaryButton(
+                                label: 'Rekam Video',
+                                icon: Icons.videocam_outlined,
+                                onPressed: () => _openCamera(video: true),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // ── LOKASI GPS & WAKTU ──────────────────────────────────
+                  BlastCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Lokasi GPS & Waktu',
+                              style: AppTypography.titleS,
+                            ),
+                            GestureDetector(
+                              onTap: _openPinConfirmation,
+                              child: Text(
+                                _incidentLat == null
+                                    ? 'Ambil GPS'
+                                    : 'Sesuaikan Pin',
+                                style: AppTypography.labelM.copyWith(
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        BlastTextField(
+                          label: 'Nama Lokasi / Jalan',
+                          hint: 'Contoh: Jl. Yos Sudarso, Teluk Betung Selatan',
+                          controller: _locationLabelCtrl,
+                          requiredField: true,
+                          validator: (v) => (v == null || v.trim().length < 3)
+                              ? 'Nama lokasi wajib diisi'
+                              : null,
+                        ),
+                        const SizedBox(height: 10),
+                        if (_loadingGps)
+                          const Text(
+                            'Mengambil koordinat GPS...',
+                            style: AppTypography.bodyS,
+                          )
+                        else if (_gpsError != null)
+                          Text(
+                            _gpsError!,
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.statusBahaya,
+                            ),
+                          )
+                        else if (_incidentLat != null)
+                          SourceLabel(
+                            sourceText:
+                                'Koordinat: ${_incidentLat!.toStringAsFixed(5)}, ${_incidentLng!.toStringAsFixed(5)} · Akurasi ±${_captureAccuracy.toInt()} m',
+                            icon: Icons.my_location_rounded,
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // ── PERINGATAN KESELAMATAN ──────────────────────────────
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.waspadaSoft,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.shield_outlined,
+                          size: 18,
+                          color: AppColors.waspadaText,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Utamakan keselamatan: Ambil dokumentasi dari jarak aman dan jangan memasuki area genangan berarus deras atau berbahaya.',
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.waspadaText,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  if (_submitError != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.bahayaSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _submitError!,
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.bahayaText,
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 18),
+                  BlastPrimaryButton(
+                    label: 'Kirim Laporan',
+                    icon: Icons.send_rounded,
+                    isLoading: _isUploading,
+                    onPressed: _submit,
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              ),
+            ),
+          ),
+          if (_isUploading)
+            Container(
+              color: Colors.black.withOpacity(0.55),
+              child: Center(
+                child: BlastCard(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(value: _uploadProgress),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Mengunggah Dokumentasi Privat (${(_uploadProgress * 100).toInt()}%)',
+                        style: AppTypography.titleS,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class GpsConfirmationScreen extends StatefulWidget {
+  final LatLng initialPoint;
+  final double accuracyMeters;
+
+  const GpsConfirmationScreen({
+    super.key,
+    required this.initialPoint,
+    required this.accuracyMeters,
+  });
+
+  @override
+  State<GpsConfirmationScreen> createState() => _GpsConfirmationScreenState();
+}
+
+class _GpsConfirmationScreenState extends State<GpsConfirmationScreen> {
+  late LatLng _pin;
+
+  @override
+  void initState() {
+    super.initState();
+    _pin = widget.initialPoint;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: const BlastAppBar(
+        title: 'Konfirmasi Titik Kejadian',
+        subtitle: 'Ketuk peta jika titik kejadian sedikit bergeser',
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: FlutterMap(
+              options: MapOptions(
+                initialCenter: _pin,
+                initialZoom: 16,
+                onTap: (_, point) => setState(() => _pin = point),
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.group.blastsafe',
+                ),
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: _pin,
+                      width: 44,
+                      height: 44,
+                      child: const Icon(
+                        Icons.location_on_rounded,
+                        color: AppColors.statusBahaya,
+                        size: 40,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Pin Kejadian: ${_pin.latitude.toStringAsFixed(5)}, ${_pin.longitude.toStringAsFixed(5)} (Akurasi GPS ±${widget.accuracyMeters.toInt()} m)',
+                    style: AppTypography.bodyS,
+                  ),
+                  const SizedBox(height: 12),
+                  BlastPrimaryButton(
+                    label: 'Gunakan Titik Ini',
+                    onPressed: () => Navigator.of(context).pop(_pin),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Layar pasca-upload Fase 4 (fail-closed: Menunggu Validasi, belum terbit publik).
+class ReportUploadStatusScreen extends StatelessWidget {
+  const ReportUploadStatusScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      appBar: const BlastAppBar(title: 'Status Pengiriman Laporan'),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Center(
+            child: BlastCard(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: const BoxDecoration(
+                      color: AppColors.waspadaSoft,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.schedule_outlined,
+                      size: 32,
+                      color: AppColors.waspadaText,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const PublicationBadge(
+                    state: PublicationState.pendingValidation,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Laporan Tersimpan Secara Privat',
+                    style: AppTypography.headlineM,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Dokumentasi Anda telah diunggah dengan aman. Karena pemeriksaan otomatis AI belum aktif pada tahap ini, laporan berstatus Menunggu Validasi dan hanya dapat dilihat oleh Anda dan Administrator sampai disetujui untuk publik.',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.bodyM.copyWith(
+                      color: AppColors.onSurfaceSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  BlastPrimaryButton(
+                    label: 'Lihat di Laporan Saya',
+                    onPressed: () => Navigator.of(context)
+                        .pushReplacementNamed(AppRoutes.profileMyReports),
+                  ),
+                  const SizedBox(height: 10),
+                  BlastSecondaryButton(
+                    label: 'Kembali ke Forum',
+                    onPressed: () => Navigator.of(context)
+                        .pushNamedAndRemoveUntil(
+                          AppRoutes.wargaForum,
+                          (_) => false,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,7 +1,7 @@
 # BlastSafe 2.0 — Screen Coverage Tracker
 
 **Referensi:** `docs/design_reference/stitch_blastsafe_flood_emergency_app/` (112 folder desain final Google Stitch)  
-**Terakhir diperbarui:** Fase 3 (Public Core)
+**Terakhir diperbarui:** Fase 4 (Forum & Create Report)
 
 Status yang digunakan:
 - `not_started`: belum diimplementasikan untuk BlastSafe 2.0
@@ -37,7 +37,7 @@ Status yang digunakan:
 |---|---|---|---|---|
 | 16 | `warga_beranda` | `features/home/home_screen.dart` (`HomeScreenV2`) | `implemented` | Header lokasi + dropdown kecamatan, status banjir kecamatan, cuaca BMKG, akses cepat, observasi warga, laporan terkini (`public_core_test.dart`) |
 | 17 | `warga_peta_interaktif` | `features/map/map_screen.dart` (`MapScreenV2`) | `implemented` | `flutter_map` pan/zoom, recenter, search, filter chips, legenda, marker shelter/laporan/CCTV |
-| 18 | `warga_forum_warga` | `features/forum/forum_screen.dart` | `not_started` | Masih memakai `LaporanScreen` v1 sementara sampai Fase 4 |
+| 18 | `warga_forum_warga` | `features/forum/forum_screen.dart` (`ForumScreenV2`) | `implemented` | Feed sosial bersih tanpa form di atas feed, filter/search, like/comment/share/bookmark + guest gate (`forum_report_test.dart`) |
 | 19 | `warga_darurat_sos` | `features/emergency/emergency_screen.dart` (`EmergencyScreenV2`) | `implemented` | Akses tanpa login & GPS, hero SOS 112, konfirmasi panggilan, bagikan lokasi (`public_core_test.dart`) |
 | 20 | `warga_profil` | `features/profile/profile_screen.dart` | `implemented` | Profil Saya 2.0 (statistik nyata, edit, laporan saya, tersimpan, pengaturan, keluar) |
 | 21 | `warga_notifikasi` | `features/notifications/notifications_screen.dart` | `not_started` | Legacy v1 aktif (`notifikasi_screen.dart`); dirombak 3 kategori di Fase 7 |
@@ -77,33 +77,33 @@ Status yang digunakan:
 
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
-| 43 | `forum_detail_postingan` | `features/forum/report_detail_screen.dart` | `not_started` | Wajib ada tombol Share |
-| 44 | `forum_fullscreen_media` | `features/forum/media_fullscreen_screen.dart` | `not_started` | Foto & video viewer |
-| 45 | `forum_komentar_balasan` | `features/forum/comments_screen.dart` | `not_started` | Nested reply |
-| 46 | `forum_laporkan_konten` | `features/forum/widgets/report_abuse_sheet.dart` | `not_started` | Belum ada di v1 |
-| 47 | `forum_pencarian_filter` | `features/forum/forum_search_filter_screen.dart` | `not_started` | Belum ada di v1 |
+| 43 | `forum_detail_postingan` | `features/forum/report_detail_screen.dart` (`ReportDetailScreen`) | `implemented` | Detail + Share + Like + Bookmark + catatan AI vs Admin |
+| 44 | `forum_fullscreen_media` | `features/forum/report_detail_screen.dart` (`FullscreenMediaScreen`) | `implemented` | InteractiveViewer foto & AppVideoPlayer |
+| 45 | `forum_komentar_balasan` | `features/forum/report_detail_screen.dart` | `implemented` | Komentar & balasan bersarang (`parentId`) |
+| 46 | `forum_laporkan_konten` | `features/forum/report_detail_screen.dart` (`showAbuseReportSheet`) | `implemented` | Bottom sheet pelaporan konten |
+| 47 | `forum_pencarian_filter` | `features/forum/forum_screen.dart` | `implemented` | Pencarian teks + filter kategori & status |
 
 ## 6. Pembuatan Laporan & Kamera (6)
 
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
-| 48 | `laporan_buat_laporan` | `features/report_submission/create_report_screen.dart` | `not_started` | Terpisah dari feed |
-| 49 | `laporan_kamera_foto` | `features/report_submission/camera_capture_screen.dart` | `not_started` | Kamera langsung only (no gallery) |
-| 50 | `laporan_kamera_video` | `features/report_submission/camera_capture_screen.dart` | `not_started` | Video kamera langsung only |
-| 51 | `laporan_konfirmasi_gps` | `features/report_submission/gps_confirmation_screen.dart` | `not_started` | Koordinat capture & incident pin |
-| 52 | `laporan_pilih_kategori` | `features/report_submission/widgets/category_picker_sheet.dart` | `not_started` | 6 kategori resmi |
-| 53 | `laporan_preview_dokumentasi` | `features/report_submission/media_preview_screen.dart` | `not_started` | Preview & retake |
+| 48 | `laporan_buat_laporan` | `features/report_submission/create_report_screen.dart` | `implemented` | Form terpisah, tanpa galeri (`forum_report_test.dart`) |
+| 49 | `laporan_kamera_foto` | `features/report_submission/camera_capture_screen.dart` | `implemented` | Kamera langsung only + safety banner + disabled gallery icon |
+| 50 | `laporan_kamera_video` | `features/report_submission/camera_capture_screen.dart` | `implemented` | Mode rekam video kamera langsung |
+| 51 | `laporan_konfirmasi_gps` | `features/report_submission/create_report_screen.dart` (`GpsConfirmationScreen`) | `implemented` | Peta pin kejadian + koordinat capture & akurasi terpisah |
+| 52 | `laporan_pilih_kategori` | `features/report_submission/create_report_screen.dart` (`_openCategorySheet`) | `implemented` | 6 kategori resmi |
+| 53 | `laporan_preview_dokumentasi` | `features/report_submission/camera_capture_screen.dart` (`MediaPreviewScreen`) | `implemented` | Pratinjau & tombol Ambil Ulang |
 
 ## 7. Status Upload & Pemeriksaan AI (6)
 
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
-| 54 | `ai_proses_upload` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | 0–100% private upload |
-| 55 | `ai_proses_pemeriksaan_ai` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | CTA published hanya aktif jika published |
-| 56 | `ai_laporan_dipublikasikan` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Badge Lolos Pemeriksaan AI |
-| 57 | `ai_menunggu_peninjauan` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Privat (pending_admin) |
-| 58 | `ai_pemeriksaan_ai_tidak_tersedia` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Fail-closed (pending_validation) |
-| 59 | `ai_laporan_ditolak` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Privat + alasan admin |
+| 54 | `ai_proses_upload` | `features/report_submission/create_report_screen.dart` (`ReportUploadStatusScreen`) | `partial` | Progress upload 0–100% + retry; transisi AI lengkap di Fase 5 |
+| 55 | `ai_proses_pemeriksaan_ai` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Fase 5 |
+| 56 | `ai_laporan_dipublikasikan` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Fase 5 |
+| 57 | `ai_menunggu_peninjauan` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Fase 5 |
+| 58 | `ai_pemeriksaan_ai_tidak_tersedia` | `features/report_submission/create_report_screen.dart` (`ReportUploadStatusScreen`) | `partial` | Menunggu Validasi privat saat AI belum aktif |
+| 59 | `ai_laporan_ditolak` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Fase 5 |
 
 ## 8. Darurat & Profil Warga (10)
 
@@ -113,8 +113,8 @@ Status yang digunakan:
 | 61 | `b4_konfirmasi_panggilan_darurat` | `features/emergency/emergency_screen.dart` (`_confirmCall`) | `implemented` | Bottom sheet konfirmasi sebelum membuka dialer `tel:` |
 | 62 | `b4_profil_pengguna_tamu` | `features/profile/profile_screen.dart` (`_GuestProfileView`) | `implemented` | Profil Tamu + CTA Masuk/Daftar/Google/HP + Keuntungan Akun Warga |
 | 63 | `b4_edit_profil_pribadi` | `features/profile/profile_sub_screens.dart` (`EditProfileScreen`) | `implemented` | Edit nama, username, bio terhubung ke `AuthController` |
-| 64 | `b4_riwayat_laporan_saya` | `features/profile/profile_sub_screens.dart` (`MyReportsScreen`) | `partial` | Menampilkan laporan milik pengguna; integrasi state privat AI lengkap di Fase 4–5 |
-| 65 | `b4_laporan_tersimpan` | `features/profile/profile_sub_screens.dart` (`SavedReportsScreen`) | `partial` | UI siap + empty state privat; terhubung tabel `report_bookmarks` di Fase 4 |
+| 64 | `b4_riwayat_laporan_saya` | `features/profile/profile_sub_screens.dart` (`MyReportsScreen`) | `implemented` | Menampilkan semua state milik pengguna (`pendingValidation` hingga `published`) |
+| 65 | `b4_laporan_tersimpan` | `features/profile/profile_sub_screens.dart` (`SavedReportsScreen`) | `implemented` | Daftar tersimpan privat terhubung ke `ForumController` |
 | 66 | `b4_pengaturan_akun` | `features/profile/settings_screens.dart` (`AccountSettingsScreen`) | `implemented` | Status verifikasi email, ubah sandi, alur jujur hapus akun |
 | 67 | `b4_pengaturan_notifikasi` | `features/profile/settings_screens.dart` (`NotificationSettingsScreen`) | `implemented` | Preferensi 3 kategori + radius tetap 5 km tanpa slider (`auth_profile_test.dart`) |
 | 68 | `b4_pengaturan_privasi` | `features/profile/settings_screens.dart` (`PrivacySettingsScreen`) | `implemented` | Prinsip privasi + pintasan `openAppSettings()` |

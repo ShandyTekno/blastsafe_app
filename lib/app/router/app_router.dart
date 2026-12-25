@@ -11,6 +11,7 @@ import '../../features/auth/password_recovery_screens.dart';
 import '../../features/auth/phone_auth_screens.dart';
 import '../../features/auth/register_screen.dart';
 import '../../features/emergency/emergency_screen.dart';
+import '../../features/forum/forum_screen.dart';
 import '../../features/guides/guides_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/map/map_screen.dart';
@@ -19,8 +20,8 @@ import '../../features/onboarding/splash_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/profile/profile_sub_screens.dart';
 import '../../features/profile/settings_screens.dart';
+import '../../features/report_submission/create_report_screen.dart';
 import '../../screens/admin_screen.dart';
-import '../../screens/laporan_screen.dart';
 import '../../screens/notifikasi_screen.dart';
 import '../shells/admin_shell.dart';
 import '../shells/warga_shell.dart';
@@ -49,6 +50,7 @@ class AppRoutes {
   static const String wargaForum = '/warga/forum';
   static const String wargaDarurat = '/warga/darurat';
   static const String wargaProfil = '/warga/profil';
+  static const String createReport = '/report/new';
   static const String notifications = '/notifications';
   static const String guides = '/guides';
 
@@ -171,6 +173,24 @@ class AppRouter {
           settings: settings,
           builder: (_) => _buildWargaShell(initialIndex: 4),
         );
+      case AppRoutes.createReport:
+        if (!session.canPerformCitizenActions) {
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => const Scaffold(
+              backgroundColor: AppColors.surface,
+              body: BlastErrorState(
+                title: 'Verifikasi Diperlukan',
+                message:
+                    'Hanya warga aktif dengan email terverifikasi yang dapat membuat laporan baru.',
+              ),
+            ),
+          );
+        }
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const CreateReportScreen(),
+        );
       case AppRoutes.notifications:
         return MaterialPageRoute<void>(
           settings: settings,
@@ -261,7 +281,7 @@ class AppRouter {
       pages: [
         HomeScreenV2(onSwitchTab: (i) => shellKey.currentState?.switchTab(i)),
         MapScreenV2(onSwitchTab: (i) => shellKey.currentState?.switchTab(i)),
-        const LaporanScreen(),
+        ForumScreenV2(onSwitchTab: (i) => shellKey.currentState?.switchTab(i)),
         const EmergencyScreenV2(),
         const ProfileScreen(),
       ],
