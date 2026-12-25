@@ -64,37 +64,46 @@ ALTER TABLE public.user_device_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.broadcast_campaigns ENABLE ROW LEVEL SECURITY;
 
 -- Publik hanya boleh membaca broadcast publik; user hanya membaca notifikasi miliknya.
-CREATE POLICY "notifications_read_public_or_owner"
-  ON public.notifications FOR SELECT
-  USING (is_public_broadcast = true OR auth.uid() = recipient_user_id);
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'notifications' AND policyname = 'notifications_read_public_or_owner') THEN
+    CREATE POLICY "notifications_read_public_or_owner"
+      ON public.notifications FOR SELECT
+      USING (is_public_broadcast = true OR auth.uid() = recipient_user_id OR public.is_active_admin());
+  END IF;
 
-CREATE POLICY "notifications_update_owner"
-  ON public.notifications FOR UPDATE
-  USING (auth.uid() = recipient_user_id)
-  WITH CHECK (auth.uid() = recipient_user_id);
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'notifications' AND policyname = 'notifications_update_owner') THEN
+    CREATE POLICY "notifications_update_owner"
+      ON public.notifications FOR UPDATE
+      USING (auth.uid() = recipient_user_id)
+      WITH CHECK (auth.uid() = recipient_user_id);
+  END IF;
 
--- Hanya admin berwenang yang dapat membuat broadcast resmi.
-CREATE POLICY "broadcast_admin_only"
-  ON public.broadcast_campaigns FOR ALL
-  USING (
-    EXISTS (
-      SELECT 1 FROM public.profiles p
-      WHERE p.id = auth.uid() AND p.role = 'admin' AND p.account_status = 'active'
-    )
-  )
-  WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.profiles p
-      WHERE p.id = auth.uid() AND p.role = 'admin' AND p.account_status = 'active'
-    )
-  );
+  -- Hanya admin aktif berwenang (via user_roles + is_active_admin()) yang dapat membuat broadcast resmi.
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'broadcast_campaigns' AND policyname = 'broadcast_admin_only') THEN
+    CREATE POLICY "broadcast_admin_only"
+      ON public.broadcast_campaigns FOR ALL
+      USING (public.is_active_admin())
+      WITH CHECK (public.is_active_admin());
+  END IF;
 
-CREATE POLICY "prefs_owner_only"
-  ON public.user_notification_preferences FOR ALL
-  USING (auth.uid() = user_id)
-  WITH CHECK (auth.uid() = user_id);
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'notifications' AND policyname = 'notifications_admin_insert_broadcast') THEN
+    CREATE POLICY "notifications_admin_insert_broadcast"
+      ON public.notifications FOR INSERT
+      WITH CHECK (public.is_active_admin() AND is_public_broadcast = true);
+  END IF;
 
-CREATE POLICY "device_tokens_owner_only"
-  ON public.user_device_tokens FOR ALL
-  USING (auth.uid() = user_id)
-  WITH CHECK (auth.uid() = user_id);
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_notification_preferences' AND policyname = 'prefs_owner_only') THEN
+    CREATE POLICY "prefs_owner_only"
+      ON public.user_notification_preferences FOR ALL
+      USING (auth.uid() = user_id)
+      WITH CHECK (auth.uid() = user_id);
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'user_device_tokens' AND policyname = 'device_tokens_owner_only') THEN
+    CREATE POLICY "device_tokens_owner_only"
+      ON public.user_device_tokens FOR ALL
+      USING (auth.uid() = user_id)
+      WITH CHECK (auth.uid() = user_id);
+  END IF;
+END $$;
