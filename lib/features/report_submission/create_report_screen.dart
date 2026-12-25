@@ -20,6 +20,7 @@ import '../../core/widgets/status_badges.dart';
 import '../auth/auth_controller.dart';
 import '../forum/forum_controller.dart';
 import '../forum/forum_models.dart';
+import '../moderation_status/report_moderation_status_screen.dart';
 import '../public_data/public_data_controller.dart';
 import 'camera_capture_screen.dart';
 
@@ -242,14 +243,14 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     if (!mounted) return;
     setState(() => _isUploading = false);
 
-    if (!res.success) {
+    if (!res.success || res.createdPost == null) {
       setState(() => _submitError = res.errorMessage);
       return;
     }
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => const ReportUploadStatusScreen(),
+        builder: (_) => ReportModerationStatusScreen(post: res.createdPost!),
       ),
     );
   }

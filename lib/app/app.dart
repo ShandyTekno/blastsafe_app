@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import '../data/app_provider.dart';
+import '../features/admin/moderation/admin_moderation_controller.dart';
+import '../features/admin/moderation/admin_moderation_repository.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/auth/auth_repository.dart';
 import '../features/forum/forum_controller.dart';
@@ -18,12 +20,14 @@ class BlastSafeApp extends StatelessWidget {
   final AuthRepository? authRepository;
   final PublicDataRepository? publicDataRepository;
   final ForumRepository? forumRepository;
+  final AdminModerationRepository? adminModerationRepository;
 
   const BlastSafeApp({
     super.key,
     this.authRepository,
     this.publicDataRepository,
     this.forumRepository,
+    this.adminModerationRepository,
   });
 
   @override
@@ -38,6 +42,11 @@ class BlastSafeApp extends StatelessWidget {
         ),
         ChangeNotifierProvider<ForumController>(
           create: (_) => ForumController(repository: forumRepository),
+        ),
+        ChangeNotifierProvider<AdminModerationController>(
+          create: (_) => AdminModerationController(
+            repository: adminModerationRepository,
+          ),
         ),
         ChangeNotifierProvider<AppProvider>(
           create: (_) => AppProvider(),

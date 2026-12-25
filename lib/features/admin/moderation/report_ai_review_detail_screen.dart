@@ -1,0 +1,347 @@
+// lib/features/admin/moderation/report_ai_review_detail_screen.dart
+// Implementasi b5_detail_hasil_analisis_ai, b5_konfirmasi_persetujuan_laporan,
+// dan b5_konfirmasi_penolakan_laporan.
+// Memisahkan persetujuan publikasi manual dan verifikasi resmi dengan bukti.
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import '../../../app/theme/app_colors.dart';
+import '../../../app/theme/app_typography.dart';
+import '../../../core/widgets/app_buttons.dart';
+import '../../../core/widgets/app_form_field.dart';
+import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/blast_bottom_sheet.dart';
+import '../../../core/widgets/status_badges.dart';
+import '../../../widgets/video_player_widget.dart';
+import '../../auth/auth_controller.dart';
+import '../../moderation_status/moderation_models.dart';
+import 'admin_moderation_controller.dart';
+
+class ReportAiReviewDetailScreen extends StatelessWidget {
+  final ModerationQueueItem item;
+
+  const ReportAiReviewDetailScreen({super.key, required this.item});
+
+  Future<void> _promptReasonAndRun(
+    BuildContext context, {
+    required String title,
+    required String fieldLabel,
+    required String confirmLabel,
+    bool isDestructive = false,
+    required Future<bool> Function(String reason) onConfirm,
+  }) async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title, style: AppTypography.titleL),
+        content: BlastTextField(
+          label: fieldLabel,
+          hint: 'Tulis catatan atau alasan yang jelas...',
+          controller: ctrl,
+          maxLines: 3,
+          requiredField: true,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor:
+                  isDestructive ? AppColors.statusBahaya : AppColors.primary,
+            ),
+            onPressed: () {
+              if (ctrl.text.trim().isEmpty) return;
+              Navigator.of(ctx).pop(true);
+            },
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final done = await onConfirm(ctrl.text.trim());
+    if (done && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$title berhasil dicatat.')),
+      );
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mod = context.watch<AdminModerationController>();
+    final auth = context.watch<AuthController>();
+    final current = mod.allItems.firstWhere(
+      (i) => i.post.id == item.post.id,
+      orElse: () => item,
+    );
+    final post = current.post;
+    final ai = current.aiAssessment;
+
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      appBar: BlastAppBar(
+        title: 'Detail Analisis & Moderasi',
+        subtitle: post.id,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          BlastCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(post.authorName, style: AppTypography.titleS),
+                          Text(
+                            '@${post.authorUsername} · ${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(post.createdAt)}',
+                            style: AppTypography.bodyS,
+                          ),
+                        ],
+                      ),
+                    ),
+                    BlastBadge(
+                      label: post.category.label,
+                      backgroundColor: AppColors.siagaSoft,
+                      foregroundColor: AppColors.siagaText,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                PublicationBadge(
+                  state: post.publicationState,
+                  source: post.publicationSource,
+                  verification: post.officialVerification,
+                ),
+                if (post.mediaUrl != null &&
+                    post.mediaUrl!.startsWith('http')) ...[
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: post.isVideo
+                          ? AppVideoPlayer(url: post.mediaUrl)
+                          : CachedNetworkImage(
+                              imageUrl: post.mediaUrl!,
+                              fit: BoxFit.cover,
+                            ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Text(post.description, style: AppTypography.bodyM),
+                const SizedBox(height: 10),
+                SourceLabel(
+                  sourceText: post.location,
+                  icon: Icons.location_on_outlined,
+                ),
+                if (current.captureLat != null &&
+                    current.captureLng != null) ...[
+                  const SizedBox(height: 4),
+                  SourceLabel(
+                    sourceText:
+                        'GPS Tangkap: ${current.captureLat!.toStringAsFixed(5)}, ${current.captureLng!.toStringAsFixed(5)}${current.isPinAdjusted ? ' (Pin Disesuaikan)' : ''}',
+                    icon: Icons.my_location_rounded,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // ── HASIL ANALISIS AI ──────────────────────────────────────────
+          BlastCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.auto_awesome_outlined,
+                      color: AppColors.cctv,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Hasil Analisis Pemeriksaan AI',
+                        style: AppTypography.titleM,
+                      ),
+                    ),
+                    BlastBadge(
+                      label: ai == null ? 'Belum Dianalisis' : 'Indikasi Awal AI',
+                      backgroundColor: AppColors.purpleSoft,
+                      foregroundColor: AppColors.purpleText,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (ai == null)
+                  Text(
+                    'Belum ada catatan evaluasi AI otomatis untuk laporan ini. Keputusan publikasi dan verifikasi berada di tangan administrator.',
+                    style: AppTypography.bodyS,
+                  )
+                else ...[
+                  _AiRow('Relevansi Media', ai.mediaRelevance),
+                  _AiRow('Konsistensi Deskripsi', ai.descriptionConsistency),
+                  _AiRow('Konsistensi Kategori', ai.categoryConsistency),
+                  _AiRow('Kepatuhan Kebijakan', ai.policyCompliance),
+                  _AiRow('Indikasi Spam/Duplikasi', ai.spamOrDuplicate),
+                  _AiRow('Konsistensi Metadata', ai.metadataConsistency),
+                  _AiRow('Versi Model / Policy',
+                      '${ai.modelVersion} / ${ai.policyVersion}'),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // ── TINDAKAN PUBLIKASI & VERIFIKASI (TERPISAH) ─────────────────
+          BlastCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Tindakan Publikasi & Verifikasi',
+                  style: AppTypography.titleS,
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Persetujuan publikasi dan verifikasi resmi adalah dua tindakan terpisah.',
+                  style: AppTypography.bodyS,
+                ),
+                const SizedBox(height: 14),
+                BlastPrimaryButton(
+                  label: 'Setujui & Publikasikan (Sumber Admin)',
+                  onPressed: () async {
+                    final ok = await showBlastConfirmDialog(
+                      context: context,
+                      title: 'Setujui Publikasi Laporan?',
+                      message:
+                          'Laporan akan tampil ke publik dengan label Dipublikasikan oleh Admin (belum berstatus Terverifikasi Resmi).',
+                      confirmLabel: 'Publikasikan',
+                    );
+                    if (!ok || !context.mounted) return;
+                    await mod.approvePublication(
+                      item: current,
+                      admin: auth.session,
+                      reason: 'Disetujui untuk publikasi oleh admin',
+                    );
+                    if (context.mounted) Navigator.of(context).pop();
+                  },
+                ),
+                const SizedBox(height: 10),
+                BlastSecondaryButton(
+                  label: 'Verifikasi Resmi Admin (Wajib Bukti)',
+                  icon: Icons.verified_outlined,
+                  onPressed: () => _promptReasonAndRun(
+                    context,
+                    title: 'Verifikasi Resmi Laporan',
+                    fieldLabel: 'Bukti / Catatan Verifikasi Lapangan',
+                    confirmLabel: 'Verifikasi Resmi',
+                    onConfirm: (evidence) => mod.officialVerify(
+                      item: current,
+                      admin: auth.session,
+                      evidenceNote: evidence,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // ── PENOLAKAN & PENGHAPUSAN ────────────────────────────────────
+          BlastCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Penolakan & Penghapusan',
+                  style: AppTypography.titleS.copyWith(
+                    color: AppColors.statusBahaya,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: BlastDestructiveButton(
+                        label: 'Tolak Laporan',
+                        onPressed: () => _promptReasonAndRun(
+                          context,
+                          title: 'Tolak Laporan',
+                          fieldLabel: 'Alasan Penolakan (Privat ke Pelapor)',
+                          confirmLabel: 'Tolak',
+                          isDestructive: true,
+                          onConfirm: (reason) => mod.rejectReport(
+                            item: current,
+                            admin: auth.session,
+                            reason: reason,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: BlastDestructiveButton(
+                        label: 'Hapus Publik',
+                        onPressed: () => _promptReasonAndRun(
+                          context,
+                          title: 'Hapus dari Publik',
+                          fieldLabel: 'Alasan Penghapusan Konten',
+                          confirmLabel: 'Hapus',
+                          isDestructive: true,
+                          onConfirm: (reason) => mod.removeReport(
+                            item: current,
+                            admin: auth.session,
+                            reason: reason,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+}
+
+class _AiRow extends StatelessWidget {
+  final String label;
+  final String value;
+  const _AiRow(this.label, this.value);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: AppTypography.bodyS)),
+          Text(value, style: AppTypography.labelM),
+        ],
+      ),
+    );
+  }
+}

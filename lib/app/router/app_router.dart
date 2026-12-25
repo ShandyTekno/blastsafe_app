@@ -10,6 +10,7 @@ import '../../features/auth/email_verification_screen.dart';
 import '../../features/auth/password_recovery_screens.dart';
 import '../../features/auth/phone_auth_screens.dart';
 import '../../features/auth/register_screen.dart';
+import '../../features/admin/moderation/admin_reports_screen.dart';
 import '../../features/emergency/emergency_screen.dart';
 import '../../features/forum/forum_screen.dart';
 import '../../features/guides/guides_screen.dart';
@@ -294,7 +295,7 @@ class AppRouter {
       pages: const [
         AdminScreen(),
         AdminScreen(),
-        AdminScreen(),
+        AdminReportsScreen(),
         AdminScreen(),
         AdminScreen(),
       ],

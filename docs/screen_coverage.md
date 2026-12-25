@@ -1,7 +1,7 @@
 # BlastSafe 2.0 — Screen Coverage Tracker
 
 **Referensi:** `docs/design_reference/stitch_blastsafe_flood_emergency_app/` (112 folder desain final Google Stitch)  
-**Terakhir diperbarui:** Fase 4 (Forum & Create Report)
+**Terakhir diperbarui:** Fase 5 (AI Moderation Engine & Admin Moderation)
 
 Status yang digunakan:
 - `not_started`: belum diimplementasikan untuk BlastSafe 2.0
@@ -98,12 +98,12 @@ Status yang digunakan:
 
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
-| 54 | `ai_proses_upload` | `features/report_submission/create_report_screen.dart` (`ReportUploadStatusScreen`) | `partial` | Progress upload 0–100% + retry; transisi AI lengkap di Fase 5 |
-| 55 | `ai_proses_pemeriksaan_ai` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Fase 5 |
-| 56 | `ai_laporan_dipublikasikan` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Fase 5 |
-| 57 | `ai_menunggu_peninjauan` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Fase 5 |
-| 58 | `ai_pemeriksaan_ai_tidak_tersedia` | `features/report_submission/create_report_screen.dart` (`ReportUploadStatusScreen`) | `partial` | Menunggu Validasi privat saat AI belum aktif |
-| 59 | `ai_laporan_ditolak` | `features/moderation_status/report_submission_status_screen.dart` | `not_started` | Fase 5 |
+| 54 | `ai_proses_upload` | `features/moderation_status/report_moderation_status_screen.dart` | `implemented` | Progress upload 0–100% + state `uploading` |
+| 55 | `ai_proses_pemeriksaan_ai` | `features/moderation_status/report_moderation_status_screen.dart` | `implemented` | State `reviewingAi`; CTA posting terbit hanya aktif jika `published` (`ai_moderation_test.dart`) |
+| 56 | `ai_laporan_dipublikasikan` | `features/moderation_status/report_moderation_status_screen.dart` | `implemented` | Badge Lolos Pemeriksaan AI + catatan transparansi |
+| 57 | `ai_menunggu_peninjauan` | `features/moderation_status/report_moderation_status_screen.dart` | `implemented` | State privat `pendingAdmin` |
+| 58 | `ai_pemeriksaan_ai_tidak_tersedia` | `features/moderation_status/report_moderation_status_screen.dart` | `implemented` | Fail-closed `pendingValidation` + retry / ajukan manual |
+| 59 | `ai_laporan_ditolak` | `features/moderation_status/report_moderation_status_screen.dart` | `implemented` | State privat `rejected` + alasan admin + buat laporan baru |
 
 ## 8. Darurat & Profil Warga (10)
 
@@ -126,7 +126,7 @@ Status yang digunakan:
 |---|---|---|---|---|
 | 70 | `admin_dashboard` | `features/admin/dashboard/admin_dashboard_screen.dart` | `not_started` | Refactor dari `admin_screen.dart` |
 | 71 | `admin_monitoring` | `features/admin/monitoring/admin_monitoring_screen.dart` | `not_started` | Peta + status per kecamatan |
-| 72 | `admin_laporan` | `features/admin/moderation/admin_reports_screen.dart` | `not_started` | AI & manual moderation |
+| 72 | `admin_laporan` | `features/admin/moderation/admin_reports_screen.dart` (`AdminReportsScreen`) | `implemented` | AI Moderation Center + filter antrean manual/terpublikasi/ditolak (`ai_moderation_test.dart`) |
 | 73 | `admin_kelola` | `features/admin/admin_manage_screen.dart` | `not_started` | Hub Shelter, CCTV, User, Notif |
 | 74 | `admin_profil` | `features/admin/settings/admin_profile_screen.dart` | `not_started` | Profil & pratinjau warga |
 
@@ -134,16 +134,16 @@ Status yang digunakan:
 
 | No | Folder Stitch | Target Route / Component Dart | Status | Catatan Uji |
 |---|---|---|---|---|
-| 75 | `b5_ai_moderation_center` | `features/admin/moderation/ai_moderation_center_screen.dart` | `not_started` | Belum ada di v1 |
-| 76 | `b5_antrean_pemeriksaan_manual` | `features/admin/moderation/manual_review_queue_screen.dart` | `not_started` | Belum ada di v1 |
-| 77 | `b5_daftar_status_banjir_kecamatan` | `features/admin/monitoring/district_status_list_screen.dart` | `not_started` | Belum ada di v1 |
-| 78 | `b5_detail_hasil_analisis_ai` | `features/admin/moderation/report_ai_review_detail_screen.dart` | `not_started` | Publish vs Verify terpisah |
-| 79 | `b5_detail_monitoring_kecamatan` | `features/admin/monitoring/district_monitoring_detail_screen.dart` | `not_started` | Belum ada di v1 |
-| 80 | `b5_form_ubah_status_banjir` | `features/admin/monitoring/update_district_status_screen.dart` | `not_started` | Wajib alasan + histori |
-| 81 | `b5_konfirmasi_penolakan_laporan` | `features/admin/moderation/widgets/reject_report_dialog.dart` | `not_started` | Wajib alasan |
-| 82 | `b5_konfirmasi_persetujuan_laporan` | `features/admin/moderation/widgets/approve_report_dialog.dart` | `not_started` | Publikasi manual (bukan auto-verify) |
-| 83 | `b5_moderasi_komentar` | `features/admin/moderation/comment_moderation_screen.dart` | `not_started` | Belum ada di v1 |
-| 84 | `b5_riwayat_moderasi` | `features/admin/moderation/moderation_history_screen.dart` | `not_started` | Audit log |
+| 75 | `b5_ai_moderation_center` | `features/admin/moderation/admin_reports_screen.dart` | `implemented` | Ringkasan AI, metrik, dan status AI jujur (`ai_moderation_test.dart`) |
+| 76 | `b5_antrean_pemeriksaan_manual` | `features/admin/moderation/admin_reports_screen.dart` | `implemented` | Tab Antrean Manual (`pendingAdmin` & `pendingValidation`) |
+| 77 | `b5_daftar_status_banjir_kecamatan` | `features/admin/monitoring/district_status_list_screen.dart` | `not_started` | Fase 6 |
+| 78 | `b5_detail_hasil_analisis_ai` | `features/admin/moderation/report_ai_review_detail_screen.dart` | `implemented` | Media, GPS tangkap, skor AI, Publish vs Verify resmi terpisah |
+| 79 | `b5_detail_monitoring_kecamatan` | `features/admin/monitoring/district_monitoring_detail_screen.dart` | `not_started` | Fase 6 |
+| 80 | `b5_form_ubah_status_banjir` | `features/admin/monitoring/update_district_status_screen.dart` | `not_started` | Fase 6 |
+| 81 | `b5_konfirmasi_penolakan_laporan` | `features/admin/moderation/report_ai_review_detail_screen.dart` | `implemented` | Dialog alasan wajib untuk Tolak & Hapus |
+| 82 | `b5_konfirmasi_persetujuan_laporan` | `features/admin/moderation/report_ai_review_detail_screen.dart` | `implemented` | Publikasi manual (source=admin) terpisah dari verifikasi resmi |
+| 83 | `b5_moderasi_komentar` | `features/admin/moderation/admin_reports_screen.dart` (`CommentModerationScreen`) | `implemented` | Antrean komentar dilaporkan + pertahankan/hapus dengan audit |
+| 84 | `b5_riwayat_moderasi` | `features/admin/moderation/admin_reports_screen.dart` (`ModerationHistoryScreen`) | `implemented` | Riwayat tindakan moderasi & audit log |
 
 ## 11. CRUD, Pengguna, Notifikasi & Profil Admin (28)
 
