@@ -27,7 +27,7 @@ SET public = TRUE,
     file_size_limit = 5242880,
     allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp'];
 
--- 3. RLS ketat bucket `avatars`: baca publik, tulis/hapus HANYA folder UID pemilik
+-- 3. RLS ketat bucket `avatars`: baca publik, tulis/hapus HANYA folder UID pemilik yang berstatus akun `active` (akun diblokir ditolak)
 DO $$
 BEGIN
   DROP POLICY IF EXISTS "Public read avatars" ON storage.objects;
@@ -42,6 +42,11 @@ BEGIN
       bucket_id = 'avatars'
       AND auth.uid() IS NOT NULL
       AND auth.uid()::text = (storage.foldername(name))[1]
+      AND EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = auth.uid()
+          AND p.account_status = 'active'
+      )
     );
 
   DROP POLICY IF EXISTS "Owner update own avatar" ON storage.objects;
@@ -51,11 +56,21 @@ BEGIN
       bucket_id = 'avatars'
       AND auth.uid() IS NOT NULL
       AND auth.uid()::text = (storage.foldername(name))[1]
+      AND EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = auth.uid()
+          AND p.account_status = 'active'
+      )
     )
     WITH CHECK (
       bucket_id = 'avatars'
       AND auth.uid() IS NOT NULL
       AND auth.uid()::text = (storage.foldername(name))[1]
+      AND EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = auth.uid()
+          AND p.account_status = 'active'
+      )
     );
 
   DROP POLICY IF EXISTS "Owner delete own avatar" ON storage.objects;
@@ -65,6 +80,11 @@ BEGIN
       bucket_id = 'avatars'
       AND auth.uid() IS NOT NULL
       AND auth.uid()::text = (storage.foldername(name))[1]
+      AND EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = auth.uid()
+          AND p.account_status = 'active'
+      )
     );
 END $$;
 

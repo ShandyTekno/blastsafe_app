@@ -210,6 +210,7 @@ class SupabaseAuthRepository implements AuthRepository {
       final res = await _client.auth.signUp(
         email: email.trim(),
         password: password,
+        emailRedirectTo: 'blastsafe://auth-callback',
         data: {
           'display_name': fullName.trim(),
           'username': cleanUsername,
@@ -257,6 +258,7 @@ class SupabaseAuthRepository implements AuthRepository {
       await _client.auth.resend(
         type: OtpType.signup,
         email: email.trim(),
+        emailRedirectTo: 'blastsafe://auth-callback',
       );
       return const AuthResult(success: true);
     } catch (_) {
@@ -269,7 +271,10 @@ class SupabaseAuthRepository implements AuthRepository {
   @override
   Future<AuthResult> sendPasswordResetEmail(String email) async {
     try {
-      await _client.auth.resetPasswordForEmail(email.trim());
+      await _client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: 'blastsafe://reset-password',
+      );
       // Pesan aman: jangan bocorkan apakah email terdaftar atau tidak.
       return const AuthResult(success: true);
     } catch (_) {
@@ -305,7 +310,10 @@ class SupabaseAuthRepository implements AuthRepository {
       );
     }
     try {
-      await _client.auth.signInWithOAuth(OAuthProvider.google);
+      await _client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: 'blastsafe://auth-callback',
+      );
       final session = await restoreSession();
       if (session.isGuest) {
         return AuthResult.fail('Autentikasi Google dibatalkan atau belum selesai.');

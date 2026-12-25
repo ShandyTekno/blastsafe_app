@@ -1,9 +1,12 @@
 // lib/features/auth/auth_controller.dart
 // Controller state autentikasi, onboarding, profil, dan contextual guest gate.
 
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../app/router/app_router.dart';
 import '../../core/models/blast_models.dart';
 import 'auth_repository.dart';
 
@@ -11,6 +14,7 @@ class AuthController extends ChangeNotifier {
   static const String _kOnboardingCompletedKey = 'blastsafe_onboarding_done_v2';
 
   final AuthRepository _repo;
+  StreamSubscription<AuthState>? _authSub;
 
   UserSession _session = const UserSession.guest();
   bool _isInitialized = false;
@@ -40,6 +44,7 @@ class AuthController extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       _onboardingCompleted = prefs.getBool(_kOnboardingCompletedKey) ?? false;
       _session = await _repo.restoreSession();
+      _bindSupabaseAuthListener();
     } catch (_) {
       _session = const UserSession.guest();
     } finally {
@@ -47,6 +52,39 @@ class AuthController extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  void _bindSupabaseAuthListener() {
+    if (_repo is! SupabaseAuthRepository || _authSub != null) return;
+    try {
+      _authSub = Supabase.instance.client.auth.onAuthStateChange.listen(
+        (data) async {
+          final event = data.event;
+          if (event == AuthChangeEvent.passwordRecovery) {
+            _session = await _repo.restoreSession();
+            notifyListeners();
+            AppRouter.navigatorKey.currentState
+                ?.pushNamed(AppRoutes.authResetPassword);
+          } else if (event == AuthChangeEvent.signedIn ||
+              event == AuthChangeEvent.userUpdated ||
+              event == AuthChangeEvent.tokenRefreshed) {
+            final restored = await _repo.restoreSession();
+            if (!restored.isBlocked) {
+              _session = restored;
+              notifyListeners();
+            }
+          }
+        },
+      );
+    } catch (_) {
+      // Supabase belum diinisialisasi pada lingkungan widget test mock.
+    }
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
   }
 
   Future<void> completeOnboarding() async {
