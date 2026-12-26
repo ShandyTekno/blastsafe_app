@@ -111,21 +111,24 @@ class SupabaseAdminManagementRepository implements AdminManagementRepository {
 
   @override
   Future<void> saveCctvCamera(CctvCamera camera) async {
-    await _client.from('cctv_cameras').upsert({
-      if (camera.id.isNotEmpty) 'id': camera.id,
-      'district_id': camera.districtId.isEmpty ? null : camera.districtId,
-      'name': camera.name,
-      'address': camera.address,
-      'lat': camera.lat,
-      'lng': camera.lng,
-      'stream_url': camera.streamUrl,
-      'official_portal_url': camera.officialPortalUrl,
-      'provider_name': camera.providerName,
-      'stream_type': camera.streamType,
-      'is_active': camera.isActive,
-      'health_status': camera.healthStatus.name,
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    });
+    await _client
+        .from('cctv_cameras')
+        .upsert({
+          if (camera.id.isNotEmpty) 'id': camera.id,
+          'district_id': camera.districtId.isEmpty ? null : camera.districtId,
+          'name': camera.name,
+          'address': camera.address,
+          'lat': camera.lat,
+          'lng': camera.lng,
+          'stream_url': camera.streamUrl,
+          'official_portal_url': camera.officialPortalUrl,
+          'provider_name': camera.providerName,
+          'stream_type': camera.streamType,
+          'is_active': camera.isActive,
+          'health_status': camera.healthStatus.name,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .timeout(const Duration(seconds: 20));
   }
 
   @override

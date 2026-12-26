@@ -223,13 +223,20 @@ class SupabaseAuthRepository implements AuthRepository {
         return AuthResult.fail('Pendaftaran gagal. Silakan coba lagi.');
       }
 
-      // Upsert profil awal jika tabel profiles sudah dimigrasikan (role selalu citizen di server).
+      // Upsert profil awal jika belum dibuat oleh trigger server (role selalu citizen).
       try {
-        await _client.from('profiles').upsert({
-          'id': user.id,
-          'display_name': fullName.trim(),
-          'username': cleanUsername,
-        });
+        final existing = await _client
+            .from('profiles')
+            .select('id')
+            .eq('id', user.id)
+            .maybeSingle();
+        if (existing == null) {
+          await _client.from('profiles').insert({
+            'id': user.id,
+            'display_name': fullName.trim(),
+            'username': cleanUsername,
+          });
+        }
       } catch (_) {}
 
       final session = UserSession(
@@ -498,8 +505,7 @@ class SupabaseAuthRepository implements AuthRepository {
             _client.storage.from('avatars').getPublicUrl(objectPath);
       }
 
-      final payload = <String, dynamic>{
-        'id': userId,
+      final updatePayload = <String, dynamic>{
         'display_name': displayName.trim(),
         'username': username.trim().toLowerCase(),
         if (bio != null) 'bio': bio.trim(),
@@ -510,7 +516,20 @@ class SupabaseAuthRepository implements AuthRepository {
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       };
 
-      await _client.from('profiles').upsert(payload);
+      final updated = await _client
+          .from('profiles')
+          .update(updatePayload)
+          .eq('id', userId)
+          .select('id')
+          .maybeSingle();
+
+      if (updated == null) {
+        await _client.from('profiles').insert({
+          'id': userId,
+          ...updatePayload,
+        });
+      }
+
       final session = await restoreSession();
       return AuthResult.ok(session);
     } on PostgrestException catch (e) {

@@ -418,12 +418,34 @@ class EvacuationRouteScreen extends StatelessWidget {
   final Shelter shelter;
   const EvacuationRouteScreen({super.key, required this.shelter});
 
-  Future<void> _openExternalMaps() async {
-    final uri = Uri.parse(
-      'https://www.google.com/maps/dir/?api=1&destination=${shelter.lat},${shelter.lng}',
-    );
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+  Future<void> _openExternalMaps(BuildContext context) async {
+    final candidates = [
+      Uri.parse(
+        'google.navigation:q=${shelter.lat},${shelter.lng}&mode=d',
+      ),
+      Uri.parse(
+        'geo:${shelter.lat},${shelter.lng}?q=${shelter.lat},${shelter.lng}(${Uri.encodeComponent(shelter.name)})',
+      ),
+      Uri.parse(
+        'https://www.google.com/maps/dir/?api=1&destination=${shelter.lat},${shelter.lng}',
+      ),
+    ];
+
+    for (final uri in candidates) {
+      try {
+        final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (ok) return;
+      } catch (_) {}
+    }
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Tidak dapat membuka Google Maps atau browser navigasi di perangkat ini.',
+          ),
+        ),
+      );
     }
   }
 
@@ -494,7 +516,7 @@ class EvacuationRouteScreen extends StatelessWidget {
                   BlastPrimaryButton(
                     label: 'Buka Navigasi di Google Maps',
                     icon: Icons.open_in_new_rounded,
-                    onPressed: _openExternalMaps,
+                    onPressed: () => _openExternalMaps(context),
                   ),
                 ],
               ),

@@ -54,3 +54,32 @@ Karena biaya tersebut, `FEATURE_PHONE_OTP_ENABLED` **tetap nonaktif (`false`)** 
   flutter run --dart-define=FEATURE_PHONE_OTP_ENABLED=true
   ```
 - **Catatan Keamanan:** Akun administrator tetap wajib autentikasi terverifikasi email (`is_active_admin()` memeriksa `email_confirmed_at IS NOT NULL`).
+
+---
+
+## 4. Pemasangan Template Email HTML BlastSafe (Supabase Dashboard)
+
+Empat template HTML responsif (kompatibel Gmail, berbahasa Indonesia, memakai variabel `{{ .ConfirmationURL }}` / `{{ .Token }}`) telah disiapkan di `docs/email_templates/`:
+1. `docs/email_templates/01_confirm_signup.html` → tempel ke **Confirm signup**
+2. `docs/email_templates/02_reset_password.html` → tempel ke **Reset password**
+3. `docs/email_templates/03_magic_link_otp.html` → tempel ke **Magic Link**
+4. `docs/email_templates/04_change_email.html` → tempel ke **Change Email Address**
+
+Buka **Supabase Dashboard → `blastsafe-app` → Authentication → Email Templates**, pilih masing-masing tipe, sesuaikan **Subject** (misalnya `Konfirmasi Email Akun BlastSafe 2.0`), lalu tempel HTML-nya dan klik **Save**.
+
+---
+
+## 5. Audit Phone OTP melalui WhatsApp (+62)
+
+Supabase mendukung WhatsApp OTP secara resmi melalui **Twilio** (mengisi `Twilio Content SID` pada **Authentication → Providers → Phone**). Bot WhatsApp tidak resmi dilarang karena melanggar ketentuan layanan dan rawan pemblokiran.
+
+### Perbandingan SMS vs WhatsApp OTP (Indonesia `+62`)
+| Aspek | SMS OTP (Twilio) | WhatsApp OTP (Twilio + Meta Cloud) |
+| :--- | :--- | :--- |
+| **Biaya aktual per OTP** | ~USD 0.03 – 0.08/SMS (~Rp 480 – Rp 1.300) | Meta Authentication Conversation Indonesia ~USD 0.030 – 0.043 + biaya Twilio ~$0.005 (~Rp 560 – Rp 770) |
+| **Persyaratan akun** | Akun Twilio berbayar + Messaging Service SID | Akun Twilio berbayar + **Meta Business Verification** + persetujuan WhatsApp Sender + template Authentication (`Content SID`) disetujui Meta |
+| **Free Trial** | Terbatas ke nomor terverifikasi manual saja | Twilio WhatsApp Sandbox hanya untuk nomor yang sudah *opt-in* manual; **tidak** untuk warga umum |
+| **Rate limit & anti-abuse** | Cooldown 60 detik + Supabase Auth Rate Limits | Cooldown 60 detik + Supabase Auth Rate Limits + limit kualitas template Meta |
+| **Penyesuaian RLS jika diaktifkan** | `is_verified_active_citizen()` perlu `(email_confirmed_at IS NOT NULL OR phone_confirmed_at IS NOT NULL)`, `is_active_admin()` tetap wajib email | Sama seperti SMS |
+
+Karena memerlukan akun Twilio berbayar & verifikasi Meta Business, fitur WhatsApp/SMS OTP **tetap nonaktif (`FEATURE_PHONE_OTP_ENABLED=false`)** hingga pemilik menyetujui biaya dan menyelesaikan konfigurasi provider.

@@ -66,12 +66,27 @@ class AuthController extends ChangeNotifier {
             AppRouter.navigatorKey.currentState
                 ?.pushNamed(AppRoutes.authResetPassword);
           } else if (event == AuthChangeEvent.signedIn ||
+              event == AuthChangeEvent.initialSession ||
               event == AuthChangeEvent.userUpdated ||
               event == AuthChangeEvent.tokenRefreshed) {
+            final wasPendingVerification =
+                _pendingEmailForVerification != null && !_session.emailVerified;
             final restored = await _repo.restoreSession();
             if (!restored.isBlocked) {
               _session = restored;
+              if (_session.emailVerified) {
+                _pendingEmailForVerification = null;
+              }
               notifyListeners();
+              if (event == AuthChangeEvent.signedIn &&
+                  wasPendingVerification &&
+                  _session.emailVerified) {
+                final target = _session.isAdmin
+                    ? AppRoutes.adminRoot
+                    : (consumeReturnRoute() ?? AppRoutes.wargaRoot);
+                AppRouter.navigatorKey.currentState
+                    ?.pushNamedAndRemoveUntil(target, (_) => false);
+              }
             }
           }
         },
@@ -180,7 +195,16 @@ class AuthController extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
     try {
-      _session = await _repo.restoreSession();
+      if (_repo is SupabaseAuthRepository) {
+        try {
+          await Supabase.instance.client.auth
+              .refreshSession()
+              .timeout(const Duration(seconds: 12));
+        } catch (_) {}
+      }
+      _session = await _repo
+          .restoreSession()
+          .timeout(const Duration(seconds: 12), onTimeout: () => _session);
       if (_session.emailVerified) {
         _pendingEmailForVerification = null;
       }

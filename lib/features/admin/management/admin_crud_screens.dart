@@ -1097,44 +1097,58 @@ class _AdminCctvFormScreenState extends State<AdminCctvFormScreen> {
     }
 
     setState(() => _saving = true);
-    final cam = CctvCamera(
-      id: widget.initialCamera?.id ??
-          'cctv_${DateTime.now().millisecondsSinceEpoch}',
-      name: _nameCtrl.text.trim(),
-      districtId: _districtId,
-      address: _addressCtrl.text.trim(),
-      lat: _lat,
-      lng: _lng,
-      streamUrl: _streamUrlCtrl.text.trim().isEmpty
-          ? null
-          : _streamUrlCtrl.text.trim(),
-      officialPortalUrl: _portalUrlCtrl.text.trim().isEmpty
-          ? null
-          : _portalUrlCtrl.text.trim(),
-      providerName: _providerCtrl.text.trim().isEmpty
-          ? 'Diskominfo'
-          : _providerCtrl.text.trim(),
-      streamType: _streamType,
-      isActive: _isActive,
-      healthStatus: _isActive
-          ? (widget.initialCamera?.healthStatus ?? CctvStreamStatus.offline)
-          : CctvStreamStatus.inactive,
-    );
-
-    final ok = await mgmt.saveCctvCamera(camera: cam, admin: admin);
-    if (ok) await pub.refreshAll();
-    if (!mounted) return;
-    setState(() => _saving = false);
-
-    if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Kamera CCTV berhasil disimpan.')),
+    try {
+      final cam = CctvCamera(
+        id: widget.initialCamera?.id ??
+            'cctv_${DateTime.now().millisecondsSinceEpoch}',
+        name: _nameCtrl.text.trim(),
+        districtId: _districtId,
+        address: _addressCtrl.text.trim(),
+        lat: _lat,
+        lng: _lng,
+        streamUrl: _streamUrlCtrl.text.trim().isEmpty
+            ? null
+            : _streamUrlCtrl.text.trim(),
+        officialPortalUrl: _portalUrlCtrl.text.trim().isEmpty
+            ? null
+            : _portalUrlCtrl.text.trim(),
+        providerName: _providerCtrl.text.trim().isEmpty
+            ? 'Diskominfo'
+            : _providerCtrl.text.trim(),
+        streamType: _streamType,
+        isActive: _isActive,
+        healthStatus: _isActive
+            ? (widget.initialCamera?.healthStatus ?? CctvStreamStatus.offline)
+            : CctvStreamStatus.inactive,
       );
-      Navigator.of(context).pop();
-    } else {
+
+      final ok = await mgmt
+          .saveCctvCamera(camera: cam, admin: admin)
+          .timeout(const Duration(seconds: 25));
+      if (ok) {
+        await pub.refreshAll().timeout(const Duration(seconds: 15));
+      }
+      if (!mounted) return;
+
+      if (ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Kamera CCTV berhasil disimpan.')),
+        );
+        Navigator.of(context).pop();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Hanya administrator aktif yang dapat menyimpan CCTV.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal menyimpan data CCTV.')),
+        SnackBar(content: Text('Gagal menyimpan data CCTV: $e')),
       );
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 

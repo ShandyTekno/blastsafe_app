@@ -19,6 +19,8 @@ import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
 import '../auth/auth_controller.dart';
 import '../profile/profile_sub_screens.dart';
+import '../public_data/public_data_controller.dart';
+import '../public_data/public_data_repository.dart';
 import 'forum_controller.dart';
 import 'forum_models.dart';
 import 'report_detail_screen.dart';
@@ -291,8 +293,40 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                                         ),
                                       );
                                     },
-                                    onTapLocation: () =>
-                                        widget.onSwitchTab?.call(1),
+                                    onTapLocation: () {
+                                      if (post.lat == null ||
+                                          post.lng == null) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Lokasi peta tidak tersedia untuk laporan ini.',
+                                            ),
+                                          ),
+                                        );
+                                        return;
+                                      }
+                                      context
+                                          .read<PublicDataController>()
+                                          .focusReportOnMap(
+                                            PublicReportItem(
+                                              id: post.id,
+                                              category: post.category,
+                                              description: post.description,
+                                              location: post.location,
+                                              reporterName: post.authorName,
+                                              createdAt: post.createdAt,
+                                              isVerified: post.isOfficiallyVerified,
+                                              lat: post.lat,
+                                              lng: post.lng,
+                                              mediaUrl: post.mediaUrl,
+                                              isVideo: post.isVideo,
+                                              publicationSource:
+                                                  post.publicationSource,
+                                            ),
+                                          );
+                                      widget.onSwitchTab?.call(1);
+                                    },
                                     onLike: () async {
                                       final ok =
                                           await _ensureAuthenticatedCitizen(

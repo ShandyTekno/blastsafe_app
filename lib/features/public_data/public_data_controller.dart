@@ -55,6 +55,7 @@ class PublicDataController extends ChangeNotifier {
   List<CctvCamera> _cctvCameras = [];
   List<PublicReportItem> _publicReports = [];
   List<AdminNotification> _announcements = [];
+  PublicReportItem? _focusedReport;
 
   BmkgWeather? _weather;
   bool _weatherFromCache = false;
@@ -110,6 +111,19 @@ class PublicDataController extends ChangeNotifier {
   String? get loadError => _loadError;
   DateTime? get lastSyncedAt => _lastSyncedAt;
   MapLayerFilter get activeMapLayer => _activeMapLayer;
+  PublicReportItem? get focusedReport => _focusedReport;
+
+  void focusReportOnMap(PublicReportItem report) {
+    _focusedReport = report;
+    if (_activeMapLayer != MapLayerFilter.all) {
+      _activeMapLayer = MapLayerFilter.all;
+    }
+    notifyListeners();
+  }
+
+  void clearFocusedReport() {
+    _focusedReport = null;
+  }
 
   // Canonical Shelter KPIs (konsisten di Home, Peta, Daftar Shelter, & Admin)
   int get totalShelters => _shelters.length;

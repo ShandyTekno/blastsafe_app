@@ -38,6 +38,7 @@ class _MapScreenV2State extends State<MapScreenV2> {
   static const LatLng _defaultCenter = LatLng(-5.4292, 105.2610);
   double _currentZoom = 13.0;
   bool _locatingUser = false;
+  String? _highlightedReportId;
 
   @override
   void dispose() {
@@ -373,6 +374,19 @@ class _MapScreenV2State extends State<MapScreenV2> {
   @override
   Widget build(BuildContext context) {
     final pub = context.watch<PublicDataController>();
+    final focused = pub.focusedReport;
+    if (focused != null && focused.lat != null && focused.lng != null) {
+      pub.clearFocusedReport();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _highlightedReportId = focused.id;
+          _currentZoom = 16.5;
+        });
+        _mapController.move(LatLng(focused.lat!, focused.lng!), 16.5);
+        _showReportSheet(focused);
+      });
+    }
     final layer = pub.activeMapLayer;
     final query = _searchCtrl.text.trim().toLowerCase();
 
@@ -476,6 +490,7 @@ class _MapScreenV2State extends State<MapScreenV2> {
       if (!matchesLayer) continue;
 
       final isStale = r.isStaleWeather();
+      final isHighlighted = r.id == _highlightedReportId;
       final color = isStale
           ? AppColors.outdated
           : (r.category == ReportCategory.banjir
@@ -485,19 +500,25 @@ class _MapScreenV2State extends State<MapScreenV2> {
       markers.add(
         Marker(
           point: deconflictPoint(r.lat!, r.lng!),
-          width: 40,
-          height: 40,
+          width: isHighlighted ? 48 : 40,
+          height: isHighlighted ? 48 : 40,
           child: GestureDetector(
-            onTap: () => _showReportSheet(r),
+            onTap: () {
+              setState(() => _highlightedReportId = r.id);
+              _showReportSheet(r);
+            },
             child: Container(
               decoration: BoxDecoration(
                 color: color,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2),
+                border: Border.all(
+                  color: isHighlighted ? Colors.amberAccent : Colors.white,
+                  width: isHighlighted ? 3.5 : 2,
+                ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.18),
-                    blurRadius: 6,
+                    color: Colors.black.withOpacity(isHighlighted ? 0.35 : 0.18),
+                    blurRadius: isHighlighted ? 10 : 6,
                   ),
                 ],
               ),
@@ -506,7 +527,7 @@ class _MapScreenV2State extends State<MapScreenV2> {
                     ? Icons.history_toggle_off_rounded
                     : Icons.water_drop_outlined,
                 color: Colors.white,
-                size: 18,
+                size: isHighlighted ? 22 : 18,
               ),
             ),
           ),

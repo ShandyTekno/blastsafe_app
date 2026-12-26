@@ -335,36 +335,78 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                     final replies =
                         comments.where((r) => r.parentId == c.id).toList();
                     return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.only(bottom: 12),
                       child: BlastCard(
                         padding: const EdgeInsets.all(14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(c.authorName, style: AppTypography.titleS),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '@${c.authorUsername}',
-                                  style: AppTypography.bodyS,
+                                CircleAvatar(
+                                  radius: 18,
+                                  backgroundColor: AppColors.primaryContainer,
+                                  child: Text(
+                                    c.authorName.trim().isNotEmpty
+                                        ? c.authorName.trim()[0].toUpperCase()
+                                        : 'W',
+                                    style: AppTypography.labelM.copyWith(
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                 ),
-                                const Spacer(),
-                                TextButton(
-                                  onPressed: () =>
-                                      setState(() => _replyingTo = c),
-                                  child: const Text('Balas'),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              c.authorName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: AppTypography.titleS,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            _formatRelativeTime(c.createdAt),
+                                            style: AppTypography.bodyS.copyWith(
+                                              color: AppColors.onSurfaceMuted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(c.body, style: AppTypography.bodyM),
+                                      const SizedBox(height: 4),
+                                      GestureDetector(
+                                        onTap: () =>
+                                            setState(() => _replyingTo = c),
+                                        child: Text(
+                                          'Balas',
+                                          style: AppTypography.labelM.copyWith(
+                                            color: AppColors.primary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
-                            Text(c.body, style: AppTypography.bodyM),
                             if (replies.isNotEmpty) ...[
                               const SizedBox(height: 10),
                               ...replies.map(
                                 (rep) => Container(
                                   margin: const EdgeInsets.only(
-                                    left: 14,
-                                    top: 6,
+                                    left: 28,
+                                    top: 8,
                                   ),
                                   padding: const EdgeInsets.all(10),
                                   decoration: BoxDecoration(
@@ -373,20 +415,68 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                     border: const Border(
                                       left: BorderSide(
                                         color: AppColors.primary,
-                                        width: 3,
+                                        width: 2.5,
                                       ),
                                     ),
                                   ),
-                                  child: Column(
+                                  child: Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        rep.authorName,
-                                        style: AppTypography.labelM,
+                                      CircleAvatar(
+                                        radius: 13,
+                                        backgroundColor:
+                                            AppColors.primaryContainer,
+                                        child: Text(
+                                          rep.authorName.trim().isNotEmpty
+                                              ? rep.authorName
+                                                  .trim()[0]
+                                                  .toUpperCase()
+                                              : 'W',
+                                          style: AppTypography.bodyS.copyWith(
+                                            color: AppColors.primary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(rep.body, style: AppTypography.bodyS),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    rep.authorName,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: AppTypography.labelM,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  _formatRelativeTime(
+                                                    rep.createdAt,
+                                                  ),
+                                                  style: AppTypography.bodyS
+                                                      .copyWith(
+                                                    color: AppColors
+                                                        .onSurfaceMuted,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              rep.body,
+                                              style: AppTypography.bodyS,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -461,6 +551,15 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
       ),
     );
   }
+
+  String _formatRelativeTime(DateTime t) {
+    final diff = DateTime.now().difference(t.toLocal());
+    if (diff.inMinutes < 1) return 'Baru saja';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} menit lalu';
+    if (diff.inHours < 24) return '${diff.inHours} jam lalu';
+    if (diff.inDays < 7) return '${diff.inDays} hari lalu';
+    return DateFormat('dd MMM', 'id_ID').format(t.toLocal());
+  }
 }
 
 class FullscreenMediaScreen extends StatelessWidget {
@@ -490,6 +589,15 @@ class FullscreenMediaScreen extends StatelessWidget {
               ),
       ),
     );
+  }
+
+  String _formatRelativeTime(DateTime t) {
+    final diff = DateTime.now().difference(t.toLocal());
+    if (diff.inMinutes < 1) return 'Baru saja';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} menit lalu';
+    if (diff.inHours < 24) return '${diff.inHours} jam lalu';
+    if (diff.inDays < 7) return '${diff.inDays} hari lalu';
+    return DateFormat('dd MMM', 'id_ID').format(t.toLocal());
   }
 }
 
