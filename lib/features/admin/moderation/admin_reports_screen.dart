@@ -3,6 +3,7 @@
 // b5_moderasi_komentar, dan b5_riwayat_moderasi.
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -113,6 +114,33 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (kDebugMode) ...[
+              BlastCard(
+                color: mod.isAiDemoMode
+                    ? AppColors.purpleSoft.withOpacity(0.55)
+                    : null,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  value: mod.isAiDemoMode,
+                  onChanged: mod.toggleAiDemoMode,
+                  title: const Text(
+                    'Mode Pengujian AI (Fixture Sintetis 11D)',
+                    style: AppTypography.titleS,
+                  ),
+                  subtitle: Text(
+                    mod.isAiDemoMode
+                        ? 'Aktif lokal: menampilkan 4 hasil aktual Gemini Fase 11D tanpa mengirim data warga nyata.'
+                        : 'Aktifkan untuk menguji panel rekomendasi, filter, dan periksa ulang AI secara lokal.',
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             BlastCard(
               color: AppColors.infoSoft.withOpacity(0.55),
               padding: const EdgeInsets.all(14),
@@ -194,27 +222,6 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 10),
-            BlastCard(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                value: mod.isAiDemoMode,
-                onChanged: mod.toggleAiDemoMode,
-                title: const Text(
-                  'Mode Pengujian AI (Fixture Sintetis 11D)',
-                  style: AppTypography.titleS,
-                ),
-                subtitle: Text(
-                  mod.isAiDemoMode
-                      ? 'Aktif lokal: menampilkan 4 hasil aktual Gemini Fase 11D tanpa mengirim data warga nyata.'
-                      : 'Aktifkan untuk menguji panel rekomendasi, filter, dan periksa ulang AI secara lokal.',
-                  style: AppTypography.bodyS.copyWith(
-                    color: AppColors.textSecondaryOf(context),
-                  ),
-                ),
-              ),
             ),
             const SizedBox(height: 14),
             BlastSearchField(
