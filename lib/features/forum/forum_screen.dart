@@ -315,12 +315,16 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                                               description: post.description,
                                               location: post.location,
                                               reporterName: post.authorName,
+                                              reporterUsername:
+                                                  post.authorUsername,
                                               createdAt: post.createdAt,
-                                              isVerified: post.isOfficiallyVerified,
+                                              publicationState:
+                                                  post.publicationState,
+                                              officialVerification:
+                                                  post.officialVerification,
                                               lat: post.lat,
                                               lng: post.lng,
                                               mediaUrl: post.mediaUrl,
-                                              isVideo: post.isVideo,
                                               publicationSource:
                                                   post.publicationSource,
                                             ),
