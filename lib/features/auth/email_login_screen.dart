@@ -101,6 +101,7 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Flexible(
                       child: TextButton.icon(
@@ -113,12 +114,13 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                         style: TextButton.styleFrom(
                           foregroundColor: AppColors.textPrimaryOf(context),
                           padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 40),
                         ),
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     const BlastBrandLogo(
-                      size: 30,
+                      size: 28,
                       showWordmark: true,
                     ),
                   ],

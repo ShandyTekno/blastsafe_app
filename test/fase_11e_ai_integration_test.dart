@@ -261,4 +261,24 @@ void main() {
       );
     },
   );
+
+  test(
+    'AdminModerationController guards finalized reports against concurrent AI overwrite',
+    () async {
+      final finalized = _makeItem(
+        id: 'r5',
+        description: 'Laporan sudah ditolak admin pertama',
+        state: PublicationState.rejected,
+        decision: 'IRRELEVANT',
+        confidence: 0.99,
+      );
+      final ctrl = AdminModerationController(
+        repository: _FakeModerationRepo([finalized]),
+      );
+      await ctrl.loadAll();
+
+      final result = await ctrl.evaluateWithAi(finalized);
+      expect(result.post.publicationState, PublicationState.rejected);
+    },
+  );
 }
