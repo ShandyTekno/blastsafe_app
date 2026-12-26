@@ -1,14 +1,14 @@
 // supabase/functions/ai-moderate-report/index.ts
-// BlastSafe 2.0 — Server-Side AI Moderation Worker (Hardened Fase 11B.1)
+// BlastSafe 2.0 — Server-Side AI Moderation Worker (Hardened Fase 11B.2)
 // Status: Siap review (BELUM di-deploy).
 //
 // Kontrol Keamanan:
 // 1. Server flags: `AI_MODERATION_ENABLED` (default "false") & `AI_MODERATION_MODE` (default "fixture_only").
-// 2. Di mode `fixture_only`: hanya admin aktif berwenang & wajib lolos allowlist fixture server-side.
+// 2. Fail-closed privacy guard: seluruh mode selain `fixture_only` ditolak; hanya admin aktif berwenang & wajib lolos allowlist fixture.
 // 3. Autentikasi & otorisasi memakai `is_active_admin()` / `is_verified_active_citizen()`.
-// 4. Atomic job claim (`ai_claim_moderation_job`) + lease mencegah duplicate/concurrent Gemini calls.
-// 5. Kuota Free Tier atomik: 12 RPM, 450 RPD (Pacific Time), 200k input TPM, 5/jam per user.
-// 6. Penanganan error RPC ketat: tidak pernah mengembalikan HTTP 200 palsu jika DB gagal.
+// 4. Atomic job claim (`ai_claim_moderation_job`) + fencing `claim_token` + attempt_count <= 3.
+// 5. Kuota Free Tier atomik sliding-window: 12 RPM, 450 RPD (Pacific Time), 200k input TPM, 5/jam per user.
+// 6. Penanganan error RPC ketat: tidak pernah mengembalikan HTTP 200 palsu jika DB gagal atau memalsukan assessment saat finalized.
 
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
@@ -64,7 +64,7 @@ function jsonResponse(payload: Record<string, unknown>, status: number) {
 }
 
 async function sha256Hex(data: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", data);
+  const digest = await crypto.subtle.digest("SHA-256", new Uint8Array(data));
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
@@ -84,31 +84,116 @@ export function sanitizeDescriptionForAi(raw: string): string {
   return withoutUrls.replace(/[\r\n\t]+/g, " ").trim().slice(0, 500);
 }
 
-/// Ekstrak durasi MP4 dari box `mvhd` (mengembalikan null jika tidak terbaca).
-export function extractMp4DurationSeconds(bytes: Uint8Array): number | null {
-  for (let i = 0; i + 28 < bytes.length; i++) {
-    if (
-      bytes[i] === 0x6d && // m
-      bytes[i + 1] === 0x76 && // v
-      bytes[i + 2] === 0x68 && // h
-      bytes[i + 3] === 0x64 // d
-    ) {
-      const version = bytes[i + 4];
-      const view = new DataView(bytes.buffer, bytes.byteOffset + i, bytes.length - i);
-      if (version === 0 && i + 24 < bytes.length) {
-        const timescale = view.getUint32(16, false);
-        const duration = view.getUint32(20, false);
-        if (timescale > 0) return duration / timescale;
-      } else if (version === 1 && i + 36 < bytes.length) {
-        const timescale = view.getUint32(24, false);
-        const high = view.getUint32(28, false);
-        const low = view.getUint32(32, false);
-        const duration = high * 4294967296 + low;
-        if (timescale > 0) return duration / timescale;
-      }
-    }
+/// Validasi container ISO BMFF MP4 (`ftyp` + `moov`/`mvhd`) dan ekstrak durasi positif.
+export function validateMp4Container(bytes: Uint8Array): {
+  valid: boolean;
+  durationSeconds: number | null;
+  reason?: string;
+} {
+  if (bytes.length < 24) {
+    return { valid: false, durationSeconds: null, reason: "MP4_TOO_SMALL" };
   }
-  return null;
+
+  let hasFtyp = false;
+  let hasMoov = false;
+  let durationSeconds: number | null = null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  function readBoxType(offset: number): string {
+    return String.fromCharCode(
+      bytes[offset],
+      bytes[offset + 1],
+      bytes[offset + 2],
+      bytes[offset + 3],
+    );
+  }
+
+  function parseMoovChildren(start: number, end: number): number | null {
+    let pos = start;
+    while (pos + 8 <= end) {
+      let boxSize = view.getUint32(pos, false);
+      const boxType = readBoxType(pos + 4);
+      let headerSize = 8;
+      if (boxSize === 1) {
+        if (pos + 16 > end) return null;
+        const hi = view.getUint32(pos + 8, false);
+        const lo = view.getUint32(pos + 12, false);
+        boxSize = hi * 4294967296 + lo;
+        headerSize = 16;
+      } else if (boxSize === 0) {
+        boxSize = end - pos;
+      }
+      if (boxSize < headerSize || pos + boxSize > end) return null;
+
+      if (boxType === "mvhd") {
+        const mvhdStart = pos + headerSize;
+        if (mvhdStart + 20 > pos + boxSize) return null;
+        const version = bytes[mvhdStart];
+        if (version === 0 && mvhdStart + 20 <= pos + boxSize) {
+          const timescale = view.getUint32(mvhdStart + 12, false);
+          const duration = view.getUint32(mvhdStart + 16, false);
+          if (timescale > 0 && duration > 0) {
+            return duration / timescale;
+          }
+          return null;
+        } else if (version === 1 && mvhdStart + 32 <= pos + boxSize) {
+          const timescale = view.getUint32(mvhdStart + 20, false);
+          const high = view.getUint32(mvhdStart + 24, false);
+          const low = view.getUint32(mvhdStart + 28, false);
+          const duration = high * 4294967296 + low;
+          if (timescale > 0 && duration > 0) {
+            return duration / timescale;
+          }
+          return null;
+        }
+        return null;
+      }
+      pos += boxSize;
+    }
+    return null;
+  }
+
+  let offset = 0;
+  while (offset + 8 <= bytes.length) {
+    let boxSize = view.getUint32(offset, false);
+    const boxType = readBoxType(offset + 4);
+    let headerSize = 8;
+    if (boxSize === 1) {
+      if (offset + 16 > bytes.length) {
+        return { valid: false, durationSeconds: null, reason: "MP4_TRUNCATED_EXT_BOX" };
+      }
+      const hi = view.getUint32(offset + 8, false);
+      const lo = view.getUint32(offset + 12, false);
+      boxSize = hi * 4294967296 + lo;
+      headerSize = 16;
+    } else if (boxSize === 0) {
+      boxSize = bytes.length - offset;
+    }
+    if (boxSize < headerSize || offset + boxSize > bytes.length) {
+      return { valid: false, durationSeconds: null, reason: "MP4_CORRUPT_BOX_SIZE" };
+    }
+
+    if (offset === 0 && boxType !== "ftyp") {
+      return { valid: false, durationSeconds: null, reason: "MP4_MISSING_FTYP_HEADER" };
+    }
+    if (boxType === "ftyp") hasFtyp = true;
+    if (boxType === "moov") {
+      hasMoov = true;
+      durationSeconds = parseMoovChildren(offset + headerSize, offset + boxSize);
+    }
+    offset += boxSize;
+  }
+
+  if (!hasFtyp || !hasMoov || durationSeconds === null || durationSeconds <= 0) {
+    return { valid: false, durationSeconds: null, reason: "MP4_MISSING_MOOV_OR_DURATION" };
+  }
+  return { valid: true, durationSeconds };
+}
+
+/// Ekstrak durasi MP4 dari box `mvhd` setelah memvalidasi struktur container.
+export function extractMp4DurationSeconds(bytes: Uint8Array): number | null {
+  const res = validateMp4Container(bytes);
+  return res.valid ? res.durationSeconds : null;
 }
 
 export function validateGeminiJson(
@@ -165,13 +250,82 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function detectMimeType(objectKey: string, isVideo: boolean): string | null {
+export function detectMimeType(objectKey: string, isVideo: boolean): string | null {
   const lower = objectKey.toLowerCase();
-  if (isVideo || lower.endsWith(".mp4")) return "video/mp4";
+  if (isVideo) {
+    return lower.endsWith(".mp4") ? "video/mp4" : null;
+  }
   if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
   if (lower.endsWith(".png")) return "image/png";
   if (lower.endsWith(".webp")) return "image/webp";
   return null;
+}
+
+export function validateImageMagicBytes(
+  bytes: Uint8Array,
+  expectedMime: string,
+): boolean {
+  if (bytes.length < 12) return false;
+  if (expectedMime === "image/jpeg") {
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (expectedMime === "image/png") {
+    return (
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
+  }
+  if (expectedMime === "image/webp") {
+    return (
+      bytes[0] === 0x52 && // R
+      bytes[1] === 0x49 && // I
+      bytes[2] === 0x46 && // F
+      bytes[3] === 0x46 && // F
+      bytes[8] === 0x57 && // W
+      bytes[9] === 0x45 && // E
+      bytes[10] === 0x42 && // B
+      bytes[11] === 0x50 // P
+    );
+  }
+  return false;
+}
+
+export function isCanonicalMediaObjectKey(
+  objectKey: string,
+  authorId: string,
+  reportId: string,
+): boolean {
+  if (!objectKey || objectKey.includes("..") || objectKey.includes("\\")) {
+    return false;
+  }
+  const parts = objectKey.split("/");
+  if (parts.length < 2 || parts[0] !== authorId) return false;
+  const second = parts[1];
+  return (
+    second === reportId ||
+    second.startsWith(`${reportId}.`) ||
+    second.startsWith(`${reportId}_`)
+  );
+}
+
+export function estimateInputTokens(params: {
+  descriptionLength: number;
+  isVideo: boolean;
+  videoDurationSeconds?: number | null;
+  mediaByteLength: number;
+}): number {
+  const base = 350 + Math.ceil(params.descriptionLength / 4);
+  if (params.isVideo) {
+    const dur = Math.max(1, Math.min(MAX_VIDEO_SECONDS, params.videoDurationSeconds ?? MAX_VIDEO_SECONDS));
+    return base + Math.ceil(dur * 350);
+  }
+  return base + 1200 + Math.min(800, Math.ceil(params.mediaByteLength / 4096));
 }
 
 async function callGeminiOnce(params: {
@@ -181,6 +335,7 @@ async function callGeminiOnce(params: {
   mimeType: string;
   mediaBase64: string;
   timeoutMs: number;
+  fetchFn?: typeof fetch;
 }): Promise<{
   ok: boolean;
   httpStatus?: number;
@@ -208,7 +363,8 @@ async function callGeminiOnce(params: {
   const timer = setTimeout(() => controller.abort(), params.timeoutMs);
 
   try {
-    const resp = await fetch(endpoint, {
+    const fetchImpl = params.fetchFn ?? fetch;
+    const resp = await fetchImpl(endpoint, {
       method: "POST",
       signal: controller.signal,
       headers: {
@@ -325,7 +481,27 @@ async function callGeminiOnce(params: {
   }
 }
 
-serve(async (req: Request) => {
+// deno-lint-ignore no-explicit-any
+export type SupabaseLikeClient = any;
+
+export interface ModerationHandlerDeps {
+  envGet?: (key: string) => string | undefined;
+  createUserClient?: (
+    url: string,
+    anonKey: string,
+    authHeader: string,
+  ) => SupabaseLikeClient;
+  createServiceClient?: (
+    url: string,
+    serviceRoleKey: string,
+  ) => SupabaseLikeClient;
+  fetchFn?: typeof fetch;
+}
+
+export async function handleModerationRequest(
+  req: Request,
+  deps: ModerationHandlerDeps = {},
+): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
   }
@@ -333,12 +509,14 @@ serve(async (req: Request) => {
     return jsonResponse({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405);
   }
 
-  // 1. Server-side feature flag guard (tidak ada request eksternal saat nonaktif)
+  const envGet = deps.envGet ?? ((k: string) => Deno.env.get(k));
+
+  // 1. Server-side feature flag & fail-closed mode guard (tidak ada request eksternal saat nonaktif/invalid)
   const aiEnabled =
-    (Deno.env.get("AI_MODERATION_ENABLED")?.trim().toLowerCase() ?? "false") ===
+    (envGet("AI_MODERATION_ENABLED")?.trim().toLowerCase() ?? "false") ===
     "true";
   const aiMode =
-    Deno.env.get("AI_MODERATION_MODE")?.trim().toLowerCase() ?? "fixture_only";
+    envGet("AI_MODERATION_MODE")?.trim().toLowerCase() ?? "fixture_only";
 
   if (!aiEnabled) {
     return jsonResponse({
@@ -348,11 +526,17 @@ serve(async (req: Request) => {
     }, 200);
   }
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim();
-  const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")?.trim();
-  const supabaseServiceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
-    ?.trim();
-  const geminiApiKey = Deno.env.get("GEMINI_API_KEY")?.trim();
+  if (aiMode !== "fixture_only") {
+    return jsonResponse({
+      ok: false,
+      code: "INVALID_AI_MODERATION_MODE",
+    }, 403);
+  }
+
+  const supabaseUrl = envGet("SUPABASE_URL")?.trim();
+  const supabaseAnonKey = envGet("SUPABASE_ANON_KEY")?.trim();
+  const supabaseServiceRoleKey = envGet("SUPABASE_SERVICE_ROLE_KEY")?.trim();
+  const geminiApiKey = envGet("GEMINI_API_KEY")?.trim();
 
   if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceRoleKey) {
     return jsonResponse({ ok: false, code: "SERVER_NOT_CONFIGURED" }, 503);
@@ -364,9 +548,11 @@ serve(async (req: Request) => {
   }
 
   // 2. Validasi JWT & status akun melalui helper kanonik PostgreSQL
-  const userClient = createClient(supabaseUrl, supabaseAnonKey, {
-    global: { headers: { Authorization: authHeader } },
-  });
+  const userClient = deps.createUserClient
+    ? deps.createUserClient(supabaseUrl, supabaseAnonKey, authHeader)
+    : createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
   const {
     data: { user },
     error: authError,
@@ -376,19 +562,14 @@ serve(async (req: Request) => {
     return jsonResponse({ ok: false, code: "UNAUTHORIZED" }, 401);
   }
 
-  const { data: isActiveAdmin } = await userClient.rpc("is_active_admin");
-  const { data: isActiveCitizen } = await userClient.rpc(
-    "is_verified_active_citizen",
+  const { data: isActiveAdmin, error: adminErr } = await userClient.rpc(
+    "is_active_admin",
   );
-
-  if (aiMode === "fixture_only" && isActiveAdmin !== true) {
+  if (adminErr || isActiveAdmin !== true) {
     return jsonResponse({
       ok: false,
       code: "FORBIDDEN_FIXTURE_ONLY_ADMIN_REQUIRED",
     }, 403);
-  }
-  if (isActiveAdmin !== true && isActiveCitizen !== true) {
-    return jsonResponse({ ok: false, code: "FORBIDDEN_ACCOUNT_STATUS" }, 403);
   }
 
   // 3. Validasi ketat bentuk, tipe, dan panjang request body
@@ -418,7 +599,9 @@ serve(async (req: Request) => {
     return jsonResponse({ ok: false, code: "INVALID_REPORT_ID" }, 400);
   }
 
-  const serviceClient = createClient(supabaseUrl, supabaseServiceRoleKey);
+  const serviceClient = deps.createServiceClient
+    ? deps.createServiceClient(supabaseUrl, supabaseServiceRoleKey)
+    : createClient(supabaseUrl, supabaseServiceRoleKey);
 
   // 4. Ambil metadata laporan kanonik dari DB
   const { data: reportRow, error: reportErr } = await serviceClient
@@ -459,17 +642,13 @@ serve(async (req: Request) => {
     }, 409);
   }
 
-  // Pastikan media_object_key terikat ke author_id & report_id
+  // Pastikan media_object_key terikat ke author_id & report_id secara eksak
   const objectKey = reportRow.media_object_key?.toString() ?? "";
-  if (
-    !objectKey ||
-    !objectKey.startsWith(`${reportRow.author_id}/`) ||
-    !objectKey.includes(reportId)
-  ) {
+  if (!isCanonicalMediaObjectKey(objectKey, reportRow.author_id?.toString() ?? "", reportId)) {
     return jsonResponse({ ok: false, code: "INVALID_MEDIA_BINDING" }, 400);
   }
 
-  // Helper penyimpanan fallback dengan pemeriksaan error RPC yang ketat
+  // Helper penyimpanan fallback/rekomendasi dengan pemeriksaan fencing token & status DB ketat
   async function recordRecommendationStrict(params: {
     idempotencyKey: string;
     contentHash: string | null;
@@ -480,8 +659,9 @@ serve(async (req: Request) => {
     reasonCodes: string[];
     status: "completed" | "fallback_manual" | "error" | "timeout";
     tokenUsage?: Record<string, unknown>;
+    claimToken?: string | null;
   }) {
-    const { data: committedState, error: rpcErr } = await serviceClient.rpc(
+    const { data: saveResult, error: rpcErr } = await serviceClient.rpc(
       "ai_record_recommendation",
       {
         p_report_id: reportId,
@@ -496,15 +676,52 @@ serve(async (req: Request) => {
         p_status: params.status,
         p_token_usage: params.tokenUsage ?? {},
         p_content_hash: params.contentHash,
+        p_claim_token: params.claimToken ?? null,
       },
     );
 
-    if (rpcErr || !committedState) {
+    if (rpcErr || !saveResult || typeof saveResult !== "object") {
       return jsonResponse({
         ok: false,
         code: "DB_PERSISTENCE_FAILED",
         report_id: reportId,
       }, 500);
+    }
+
+    const resObj = saveResult as Record<string, unknown>;
+    const saveStatus = resObj.save_status?.toString();
+    const publicationState = resObj.publication_state?.toString() ?? reportRow.publication_state;
+
+    if (saveStatus === "finalized") {
+      return jsonResponse({
+        ok: true,
+        skipped: true,
+        code: "REPORT_ALREADY_FINALIZED",
+        report_id: reportId,
+        publication_state: publicationState,
+        assessment: null,
+      }, 200);
+    }
+
+    if (saveStatus === "stale_claim") {
+      return jsonResponse({
+        ok: false,
+        code: "STALE_MODERATION_CLAIM",
+        report_id: reportId,
+        publication_state: publicationState,
+        assessment: null,
+      }, 409);
+    }
+
+    if (saveStatus === "replay") {
+      return jsonResponse({
+        ok: true,
+        idempotent_replay: true,
+        mode: "recommendation_only",
+        report_id: reportId,
+        publication_state: publicationState,
+        assessment: resObj.assessment ?? null,
+      }, 200);
     }
 
     return jsonResponse({
@@ -513,16 +730,8 @@ serve(async (req: Request) => {
       fallback_manual: params.status !== "completed",
       reason_code: params.reasonCodes[0] ?? params.decision,
       report_id: reportId,
-      publication_state: committedState,
-      assessment: {
-        decision: params.decision,
-        detected_category: params.detectedCategory,
-        confidence: params.confidence,
-        analysis_reason: params.analysisReason,
-        model_version: GEMINI_MODEL,
-        policy_version: PROMPT_POLICY_VERSION,
-        status: params.status,
-      },
+      publication_state: publicationState,
+      assessment: resObj.assessment ?? null,
     }, 200);
   }
 
@@ -576,21 +785,35 @@ serve(async (req: Request) => {
   }
 
   const mediaBytes = new Uint8Array(await mediaBlob.arrayBuffer());
+  let videoDurationSec: number | null = null;
   if (isVideo) {
-    const durationSec = extractMp4DurationSeconds(mediaBytes);
-    if (durationSec === null || durationSec > MAX_VIDEO_SECONDS) {
+    const mp4Check = validateMp4Container(mediaBytes);
+    if (!mp4Check.valid || mp4Check.durationSeconds === null || mp4Check.durationSeconds > MAX_VIDEO_SECONDS) {
       return await recordRecommendationStrict({
-        idempotencyKey: `${reportId}:${GEMINI_MODEL}:video_duration_guard`,
+        idempotencyKey: `${reportId}:${GEMINI_MODEL}:video_container_or_duration_guard`,
         contentHash: null,
         decision: "NEEDS_REVIEW",
         detectedCategory: null,
         confidence: null,
         analysisReason:
-          "Durasi video melebihi batas 15 detik atau metadata tidak terbaca; diteruskan ke admin.",
-        reasonCodes: ["VIDEO_DURATION_EXCEEDED"],
+          "Video tidak valid atau durasi melebihi batas 15 detik; diteruskan ke admin.",
+        reasonCodes: [mp4Check.reason ?? "VIDEO_DURATION_EXCEEDED"],
         status: "fallback_manual",
       });
     }
+    videoDurationSec = mp4Check.durationSeconds;
+  } else if (!validateImageMagicBytes(mediaBytes, mimeType)) {
+    return await recordRecommendationStrict({
+      idempotencyKey: `${reportId}:${GEMINI_MODEL}:invalid_image_magic`,
+      contentHash: null,
+      decision: "NEEDS_REVIEW",
+      detectedCategory: null,
+      confidence: null,
+      analysisReason:
+        "Header file gambar tidak sesuai format yang diizinkan; diteruskan ke admin.",
+      reasonCodes: ["INVALID_MEDIA_MAGIC_BYTES"],
+      status: "fallback_manual",
+    });
   }
 
   // 5. Hitung hash konten kanonik di server (mengikat idempotency ke report_id + model + konten)
@@ -604,29 +827,27 @@ serve(async (req: Request) => {
   const serverJobKey = `${reportId}:${GEMINI_MODEL}:${contentHash}`;
 
   // 6. Privacy guard mode fixture_only: wajib lolos allowlist server-side
-  if (aiMode === "fixture_only") {
-    const { data: allowOk, error: allowErr } = await serviceClient.rpc(
-      "ai_verify_fixture_allowlist",
-      {
-        p_report_id: reportId,
-        p_category: categoryStr,
-        p_media_hash: mediaHash,
-        p_description_hash: descHash,
-      },
-    );
-    if (allowErr || allowOk !== true) {
-      return await recordRecommendationStrict({
-        idempotencyKey: serverJobKey,
-        contentHash,
-        decision: "NEEDS_REVIEW",
-        detectedCategory: null,
-        confidence: null,
-        analysisReason:
-          "Laporan tidak termasuk fixture teraudit (kebijakan privasi Free Tier); diteruskan ke admin.",
-        reasonCodes: ["FIXTURE_ALLOWLIST_REQUIRED"],
-        status: "fallback_manual",
-      });
-    }
+  const { data: allowOk, error: allowErr } = await serviceClient.rpc(
+    "ai_verify_fixture_allowlist",
+    {
+      p_report_id: reportId,
+      p_category: categoryStr,
+      p_media_hash: mediaHash,
+      p_description_hash: descHash,
+    },
+  );
+  if (allowErr || allowOk !== true) {
+    return await recordRecommendationStrict({
+      idempotencyKey: serverJobKey,
+      contentHash,
+      decision: "NEEDS_REVIEW",
+      detectedCategory: null,
+      confidence: null,
+      analysisReason:
+        "Laporan tidak termasuk fixture teraudit (kebijakan privasi Free Tier); diteruskan ke admin.",
+      reasonCodes: ["FIXTURE_ALLOWLIST_REQUIRED"],
+      status: "fallback_manual",
+    });
   }
 
   if (!geminiApiKey) {
@@ -643,8 +864,8 @@ serve(async (req: Request) => {
     });
   }
 
-  // 7. Atomic job claim sebelum pemanggilan Gemini (mencegah concurrent duplicate calls)
-  const { data: claimStatus, error: claimErr } = await serviceClient.rpc(
+  // 7. Atomic job claim + fencing token sebelum pemanggilan Gemini
+  const { data: claimData, error: claimErr } = await serviceClient.rpc(
     "ai_claim_moderation_job",
     {
       p_report_id: reportId,
@@ -654,9 +875,15 @@ serve(async (req: Request) => {
     },
   );
 
-  if (claimErr) {
+  if (claimErr || !claimData || typeof claimData !== "object") {
     return jsonResponse({ ok: false, code: "JOB_CLAIM_FAILED" }, 500);
   }
+  const claimObj = claimData as Record<string, unknown>;
+  const claimStatus = claimObj.claim_status?.toString();
+  const claimToken = typeof claimObj.claim_token === "string"
+    ? claimObj.claim_token
+    : null;
+
   if (claimStatus === "already_completed") {
     const { data: existing } = await serviceClient
       .from("ai_assessments")
@@ -668,7 +895,7 @@ serve(async (req: Request) => {
       idempotent_replay: true,
       report_id: reportId,
       publication_state: reportRow.publication_state,
-      assessment: existing,
+      assessment: existing ?? null,
     }, 200);
   }
   if (claimStatus === "already_claimed") {
@@ -679,11 +906,11 @@ serve(async (req: Request) => {
       publication_state: reportRow.publication_state,
     }, 202);
   }
-  if (claimStatus !== "claimed") {
+  if (claimStatus !== "claimed" || !claimToken) {
     return jsonResponse({
       ok: true,
       skipped: true,
-      code: claimStatus,
+      code: claimStatus ?? "JOB_NOT_CLAIMED",
       report_id: reportId,
       publication_state: reportRow.publication_state,
     }, 200);
@@ -691,8 +918,12 @@ serve(async (req: Request) => {
 
   // 8. Estimasi konservatif token + reservasi kuota atomik (12 RPM, 450 RPD, 200k TPM, 5/jam user)
   const sanitizedDesc = sanitizeDescriptionForAi(rawDescription);
-  const estimatedInputTokens =
-    300 + Math.ceil(sanitizedDesc.length / 4) + (isVideo ? 6000 : 1200);
+  const estimatedInputTokens = estimateInputTokens({
+    descriptionLength: sanitizedDesc.length,
+    isVideo,
+    videoDurationSeconds: videoDurationSec,
+    mediaByteLength: mediaBytes.length,
+  });
 
   const { data: quotaStatus, error: quotaErr } = await serviceClient.rpc(
     "consume_ai_moderation_quota",
@@ -719,6 +950,7 @@ serve(async (req: Request) => {
         quotaStatus?.toString().toUpperCase() ?? "QUOTA_CHECK_FAILED",
       ],
       status: "fallback_manual",
+      claimToken,
     });
   }
 
@@ -732,6 +964,7 @@ serve(async (req: Request) => {
     mimeType,
     mediaBase64,
     timeoutMs,
+    fetchFn: deps.fetchFn,
   });
 
   if (!result.ok && result.transient) {
@@ -754,6 +987,7 @@ serve(async (req: Request) => {
         mimeType,
         mediaBase64,
         timeoutMs,
+        fetchFn: deps.fetchFn,
       });
     }
   }
@@ -781,6 +1015,7 @@ serve(async (req: Request) => {
       reasonCodes: [result.errorCode ?? "GEMINI_FAILED"],
       status,
       tokenUsage: result.tokenUsage,
+      claimToken,
     });
   }
 
@@ -795,5 +1030,10 @@ serve(async (req: Request) => {
     reasonCodes: [result.parsed.decision],
     status: "completed",
     tokenUsage: result.tokenUsage,
+    claimToken,
   });
-});
+}
+
+if (import.meta.main) {
+  serve((req: Request) => handleModerationRequest(req));
+}
