@@ -18,6 +18,7 @@ import '../../core/models/blast_models.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
+import '../../core/widgets/blast_brand_logo.dart';
 import '../../core/widgets/blast_design_widgets.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
@@ -150,19 +151,7 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                 padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
                 child: Row(
                   children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryOf(context),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.shield_rounded,
-                        color: Colors.white,
-                        size: 19,
-                      ),
-                    ),
+                    const BlastBrandLogo(size: 36),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(

@@ -1,11 +1,12 @@
 // lib/features/onboarding/splash_screen.dart
-// Implementasi layar 01_splash_screen BlastSafe 2.0.
+// Implementasi layar 01_splash_screen BlastSafe 2.0 (Midnight Navy + B gelombang).
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
+import '../../core/widgets/blast_brand_logo.dart';
 import '../auth/auth_controller.dart';
 
 class BlastSplashScreen extends StatefulWidget {
@@ -13,18 +14,38 @@ class BlastSplashScreen extends StatefulWidget {
 
   const BlastSplashScreen({
     super.key,
-    this.minDisplayDuration = const Duration(milliseconds: 1200),
+    this.minDisplayDuration = const Duration(milliseconds: 600),
   });
 
   @override
   State<BlastSplashScreen> createState() => _BlastSplashScreenState();
 }
 
-class _BlastSplashScreenState extends State<BlastSplashScreen> {
+class _BlastSplashScreenState extends State<BlastSplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animCtrl;
+  late final Animation<double> _fadeAnim;
+  late final Animation<double> _scaleAnim;
+
   @override
   void initState() {
     super.initState();
+    _animCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+    _fadeAnim = CurvedAnimation(parent: _animCtrl, curve: Curves.easeOut);
+    _scaleAnim = Tween<double>(begin: 0.90, end: 1.0).animate(
+      CurvedAnimation(parent: _animCtrl, curve: Curves.easeOutCubic),
+    );
+    _animCtrl.forward();
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
+  }
+
+  @override
+  void dispose() {
+    _animCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _bootstrap() async {
@@ -61,6 +82,7 @@ class _BlastSplashScreenState extends State<BlastSplashScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: BlastBrandLogo.midnightNavy,
       body: Container(
         width: double.infinity,
         decoration: const BoxDecoration(
@@ -68,9 +90,9 @@ class _BlastSplashScreenState extends State<BlastSplashScreen> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              AppColors.primaryDark,
-              Color(0xFF102A5C),
-              AppColors.primary,
+              BlastBrandLogo.midnightNavy,
+              Color(0xFF101F3B),
+              Color(0xFF13294B),
             ],
           ),
         ),
@@ -78,46 +100,45 @@ class _BlastSplashScreenState extends State<BlastSplashScreen> {
           child: Column(
             children: [
               const Spacer(flex: 3),
-              Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.22),
-                      blurRadius: 28,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
+              FadeTransition(
+                opacity: _fadeAnim,
+                child: ScaleTransition(
+                  scale: _scaleAnim,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const BlastBrandLogo(
+                        size: 112,
+                        showContainer: false,
+                        onDarkSurface: true,
+                      ),
+                      const SizedBox(height: 22),
+                      Text(
+                        'BlastSafe',
+                        style: AppTypography.displayMobile.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        BlastBrandLogo.brandTagline,
+                        style: AppTypography.titleM.copyWith(
+                          color: AppColors.accentCyan,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Bandar Lampung · Sistem Mitigasi Banjir',
+                        style: AppTypography.bodyS.copyWith(
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                child: const Icon(
-                  Icons.shield_rounded,
-                  color: AppColors.primary,
-                  size: 50,
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'BlastSafe',
-                style: AppTypography.displayMobile.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Pantau. Waspada. Selamat.',
-                style: AppTypography.titleM.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Bandar Lampung · Sistem Mitigasi Banjir',
-                style: AppTypography.bodyS.copyWith(color: Colors.white70),
               ),
               const Spacer(flex: 3),
               Row(

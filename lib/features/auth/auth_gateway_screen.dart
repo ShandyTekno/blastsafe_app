@@ -9,6 +9,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/widgets/app_buttons.dart';
+import '../../core/widgets/blast_brand_logo.dart';
 import '../../core/widgets/blast_design_widgets.dart';
 import 'auth_controller.dart';
 
@@ -56,26 +57,7 @@ class AuthGatewayScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
           child: Column(
             children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryOf(context),
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primaryOf(context).withOpacity(0.24),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.shield_rounded,
-                  color: Colors.white,
-                  size: 34,
-                ),
-              ),
+              const BlastBrandLogo(size: 68),
               const SizedBox(height: 14),
               Text(
                 'BLASTSAFE 2.0',

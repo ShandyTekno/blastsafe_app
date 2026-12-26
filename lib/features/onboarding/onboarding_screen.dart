@@ -1,27 +1,27 @@
 // lib/features/onboarding/onboarding_screen.dart
-// Implementasi 4 layar onboarding Stitch (02..05):
-// Kesiapsiagaan -> Pantau Sekitar -> Berbagi Info -> Bantuan Darurat.
+// Implementasi 4 layar onboarding BlastSafe 2.0 menggunakan ilustrasi resmi
+// pada assets/images/onboarding/.
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
-import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/widgets/app_buttons.dart';
+import '../../core/widgets/blast_brand_logo.dart';
 import '../auth/auth_controller.dart';
 
 class _OnboardingSlide {
-  final IconData icon;
+  final String imageAsset;
+  final IconData fallbackIcon;
   final Color accent;
-  final Color softBg;
   final String title;
   final String description;
 
   const _OnboardingSlide({
-    required this.icon,
+    required this.imageAsset,
+    required this.fallbackIcon,
     required this.accent,
-    required this.softBg,
     required this.title,
     required this.description,
   });
@@ -40,36 +40,37 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   static const List<_OnboardingSlide> _slides = [
     _OnboardingSlide(
-      icon: Icons.water_drop_outlined,
+      imageAsset:
+          'assets/images/onboarding/Lebih Siap Menghadapi Banjir.jpeg',
+      fallbackIcon: Icons.water_drop_outlined,
       accent: AppColors.primary,
-      softBg: AppColors.primaryContainer,
       title: 'Lebih Siap Menghadapi Banjir',
       description:
-          'Pantau status resmi banjir per kecamatan, prakiraan cuaca BMKG, dan informasi penting untuk meningkatkan kewaspadaan.',
+          'Pantau status banjir resmi kecamatan, prakiraan cuaca BMKG, dan peringatan dini wilayah Bandar Lampung.',
     ),
     _OnboardingSlide(
-      icon: Icons.map_outlined,
+      imageAsset: 'assets/images/onboarding/Pantau Peta, Shelter & CCTV.jpeg',
+      fallbackIcon: Icons.map_outlined,
       accent: AppColors.accentCyan,
-      softBg: Color(0xFFCFFAFE),
       title: 'Pantau Peta, Shelter & CCTV',
       description:
-          'Lihat titik shelter evakuasi, kondisi genangan sekitar, dan tayangan CCTV publik secara interaktif di Kota Bandar Lampung.',
+          'Temukan shelter evakuasi beserta kapasitas aktualnya, rute menuju lokasi, dan informasi CCTV publik.',
     ),
     _OnboardingSlide(
-      icon: Icons.forum_outlined,
+      imageAsset: 'assets/images/onboarding/Berbagi Informasi Lapangan.jpeg',
+      fallbackIcon: Icons.forum_outlined,
       accent: AppColors.cctv,
-      softBg: AppColors.purpleSoft,
       title: 'Berbagi Informasi Lapangan',
       description:
-          'Kirim laporan kondisi nyata langsung dari kamera dengan koordinat GPS untuk membantu warga lain tetap waspada.',
+          'Kirim laporan kondisi nyata langsung dari kamera dengan koordinat GPS untuk membantu warga sekitar.',
     ),
     _OnboardingSlide(
-      icon: Icons.shield_outlined,
+      imageAsset: 'assets/images/onboarding/Akses Bantuan Darurat Cepat.jpeg',
+      fallbackIcon: Icons.emergency_outlined,
       accent: AppColors.statusBahaya,
-      softBg: AppColors.bahayaSoft,
       title: 'Akses Bantuan Darurat Cepat',
       description:
-          'Hubungi kontak darurat, buka panduan keselamatan, dan temukan shelter terdekat kapan saja bahkan tanpa login.',
+          'Hubungi kontak darurat, buka panduan keselamatan banjir, dan temukan shelter kapan saja tanpa login.',
     ),
   ];
 
@@ -96,36 +97,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final isLast = _index == _slides.length - 1;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       body: SafeArea(
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
               child: Row(
                 children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.shield_rounded,
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  const Text('BlastSafe', style: AppTypography.titleM),
+                  const BlastBrandLogo(size: 32, showWordmark: true),
                   const Spacer(),
                   TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                     onPressed: _skipAsGuest,
                     child: Text(
                       'Lewati',
                       style: AppTypography.labelL.copyWith(
-                        color: AppColors.onSurfaceSecondary,
+                        color: AppColors.textSecondaryOf(context),
                       ),
                     ),
                   ),
@@ -139,58 +129,65 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 onPageChanged: (i) => setState(() => _index = i),
                 itemBuilder: (ctx, i) {
                   final s = _slides[i];
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: double.infinity,
-                          height: 220,
-                          decoration: BoxDecoration(
-                            color: s.softBg.withOpacity(0.55),
-                            borderRadius: BorderRadius.circular(
-                              BlastSafeTheme.radius2xl,
-                            ),
-                            border: Border.all(
-                              color: s.accent.withOpacity(0.18),
-                            ),
-                          ),
-                          child: Center(
-                            child: Container(
-                              width: 96,
-                              height: 96,
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(28),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: s.accent.withOpacity(0.16),
-                                    blurRadius: 20,
-                                    offset: const Offset(0, 8),
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final imageHeight =
+                          (constraints.maxHeight * 0.50).clamp(180.0, 320.0);
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 8,
+                        ),
+                        child: Column(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                width: double.infinity,
+                                height: imageHeight,
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceSubtleOf(context),
+                                  border: Border.all(
+                                    color: AppColors.hairlineOf(context),
                                   ),
-                                ],
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Image.asset(
+                                  s.imageAsset,
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 1200,
+                                  filterQuality: FilterQuality.medium,
+                                  errorBuilder: (_, __, ___) => Center(
+                                    child: Icon(
+                                      s.fallbackIcon,
+                                      size: 56,
+                                      color: s.accent,
+                                    ),
+                                  ),
+                                ),
                               ),
-                              child: Icon(s.icon, size: 46, color: s.accent),
                             ),
-                          ),
+                            const SizedBox(height: 28),
+                            Text(
+                              s.title,
+                              textAlign: TextAlign.center,
+                              style: AppTypography.headlineL.copyWith(
+                                color: AppColors.textPrimaryOf(context),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              s.description,
+                              textAlign: TextAlign.center,
+                              style: AppTypography.bodyL.copyWith(
+                                color: AppColors.textSecondaryOf(context),
+                                height: 1.45,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 32),
-                        Text(
-                          s.title,
-                          textAlign: TextAlign.center,
-                          style: AppTypography.headlineL,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          s.description,
-                          textAlign: TextAlign.center,
-                          style: AppTypography.bodyL.copyWith(
-                            color: AppColors.onSurfaceSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   );
                 },
               ),
@@ -204,14 +201,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     children: List.generate(_slides.length, (i) {
                       final active = i == _index;
                       return AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
                         margin: const EdgeInsets.symmetric(horizontal: 4),
-                        width: active ? 24 : 8,
+                        width: active ? 26 : 8,
                         height: 8,
                         decoration: BoxDecoration(
                           color: active
-                              ? AppColors.primary
-                              : AppColors.outline,
+                              ? AppColors.primaryOf(context)
+                              : AppColors.hairlineOf(context),
                           borderRadius: BorderRadius.circular(999),
                         ),
                       );
@@ -219,25 +217,28 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                   const SizedBox(height: 20),
                   BlastPrimaryButton(
-                    label: isLast ? 'Mulai Sekarang' : 'Lanjut',
+                    label: isLast ? 'Mulai' : 'Lanjut',
                     onPressed: () {
                       if (isLast) {
                         _finishToGateway();
                       } else {
                         _pageController.nextPage(
-                          duration: const Duration(milliseconds: 240),
-                          curve: Curves.easeOut,
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOutCubic,
                         );
                       }
                     },
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                     onPressed: _skipAsGuest,
                     child: Text(
                       'Jelajahi sebagai Tamu',
                       style: AppTypography.labelM.copyWith(
-                        color: AppColors.onSurfaceSecondary,
+                        color: AppColors.textSecondaryOf(context),
                       ),
                     ),
                   ),

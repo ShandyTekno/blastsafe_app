@@ -10,6 +10,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../../core/models/blast_models.dart';
+import '../../../core/widgets/blast_brand_logo.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../auth/auth_controller.dart';
@@ -107,22 +108,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               // Header Command Center
               Row(
                 children: [
-                  CircleAvatar(
-                    radius: 22,
-                    backgroundColor: AppColors.primaryDark,
-                    backgroundImage: (session.avatarUrl != null &&
-                            session.avatarUrl!.startsWith('http'))
-                        ? CachedNetworkImageProvider(session.avatarUrl!)
-                        : null,
-                    child: (session.avatarUrl == null ||
-                            !session.avatarUrl!.startsWith('http'))
-                        ? const Icon(
-                            Icons.shield_rounded,
-                            color: Colors.white,
-                            size: 22,
-                          )
-                        : null,
-                  ),
+                  (session.avatarUrl != null &&
+                          session.avatarUrl!.startsWith('http'))
+                      ? CircleAvatar(
+                          radius: 22,
+                          backgroundColor: AppColors.primaryDark,
+                          backgroundImage:
+                              CachedNetworkImageProvider(session.avatarUrl!),
+                        )
+                      : const BlastBrandLogo(size: 44),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

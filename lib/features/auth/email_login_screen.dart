@@ -10,6 +10,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_form_field.dart';
+import '../../core/widgets/blast_brand_logo.dart';
 import 'auth_controller.dart';
 
 class EmailLoginScreen extends StatefulWidget {
@@ -116,25 +117,9 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                       ),
                     ),
                     const Spacer(),
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryOf(context),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.shield_rounded,
-                        color: Colors.white,
-                        size: 16,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'BlastSafe',
-                      style: AppTypography.titleS.copyWith(
-                        color: AppColors.primaryOf(context),
-                      ),
+                    const BlastBrandLogo(
+                      size: 30,
+                      showWordmark: true,
                     ),
                   ],
                 ),
