@@ -222,33 +222,127 @@ class AccountSettingsScreen extends StatelessWidget {
                 iconColor: AppColors.statusBahaya,
                 title: 'Hapus Akun',
                 titleColor: AppColors.statusBahaya,
-                subtitle: 'Memerlukan konfirmasi & penghapusan di server',
-                onTap: () async {
-                  final confirmed = await showBlastConfirmDialog(
-                    context: context,
-                    title: 'Hapus Akun Permanen?',
-                    message:
-                        'Penghapusan akun memerlukan proses reautentikasi dan layanan penghapusan akun di server yang saat ini belum diaktifkan. Hubungi admin apabila Anda memerlukan penghapusan akun segera.',
-                    confirmLabel: 'Mengerti',
-                    cancelLabel: 'Tutup',
-                    isDestructive: true,
-                  );
-                  if (confirmed && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Penghapusan akun otomatis belum aktif di server. Data akun tidak diubah.',
-                        ),
-                      ),
-                    );
-                  }
-                },
+                subtitle: 'Hapus permanen akun, profil, laporan, & media Anda',
+                onTap: () => _showDeleteAccountDialog(context, session.email),
               ),
             ],
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _showDeleteAccountDialog(
+    BuildContext context,
+    String? userEmail,
+  ) async {
+    final confirmCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
+    bool submitting = false;
+    String? errorMsg;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Hapus Akun Permanen?'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Tindakan ini akan menghapus permanen akun, profil, laporan, komentar, dan media Anda dari server. Data tidak dapat dipulihkan.',
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.textSecondaryOf(ctx),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Ketik HAPUS AKUN untuk konfirmasi',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (userEmail != null) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: passCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Kata sandi saat ini (kosongkan jika login Google)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                if (errorMsg != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    errorMsg!,
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.statusBahaya,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.statusBahaya,
+              ),
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      if (confirmCtrl.text.trim() != 'HAPUS AKUN') {
+                        setDialogState(() {
+                          errorMsg = 'Ketik HAPUS AKUN secara persis.';
+                        });
+                        return;
+                      }
+                      setDialogState(() {
+                        submitting = true;
+                        errorMsg = null;
+                      });
+                      final res = await context
+                          .read<AuthController>()
+                          .deleteOwnAccount(
+                            confirmText: confirmCtrl.text.trim(),
+                            currentPassword: passCtrl.text.trim().isEmpty
+                                ? null
+                                : passCtrl.text,
+                          );
+                      if (!ctx.mounted) return;
+                      if (res.success) {
+                        Navigator.of(ctx).pop();
+                        AppRouter.navigatorKey.currentState
+                            ?.pushNamedAndRemoveUntil(
+                          AppRoutes.wargaRoot,
+                          (_) => false,
+                        );
+                      } else {
+                        setDialogState(() {
+                          submitting = false;
+                          errorMsg = res.errorMessage ??
+                              'Penghapusan akun gagal diproses.';
+                        });
+                      }
+                    },
+              child: Text(submitting ? 'Menghapus...' : 'Hapus Permanen'),
+            ),
+          ],
+        ),
+      ),
+    );
+    confirmCtrl.dispose();
+    passCtrl.dispose();
   }
 }
 

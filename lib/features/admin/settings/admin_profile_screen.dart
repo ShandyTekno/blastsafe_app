@@ -5,9 +5,11 @@
 import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../app/router/app_router.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
@@ -532,8 +534,165 @@ class _AdminChangePasswordScreenState extends State<AdminChangePasswordScreen> {
   }
 }
 
-class AdminSecuritySettingsScreen extends StatelessWidget {
+class AdminSecuritySettingsScreen extends StatefulWidget {
   const AdminSecuritySettingsScreen({super.key});
+
+  @override
+  State<AdminSecuritySettingsScreen> createState() =>
+      _AdminSecuritySettingsScreenState();
+}
+
+class _AdminSecuritySettingsScreenState
+    extends State<AdminSecuritySettingsScreen> {
+  bool _loadingMfa = false;
+  bool _hasVerifiedTotp = false;
+  String? _totpFactorId;
+  String? _aalLabel;
+  String? _mfaError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMfaStatus();
+  }
+
+  Future<void> _loadMfaStatus() async {
+    try {
+      final auth = Supabase.instance.client.auth;
+      if (auth.currentUser == null) return;
+      setState(() {
+        _loadingMfa = true;
+        _mfaError = null;
+      });
+      final factors = await auth.mfa.listFactors();
+      final verified = factors.totp
+          .where((f) => f.status == FactorStatus.verified)
+          .toList();
+      final aal = auth.mfa.getAuthenticatorAssuranceLevel();
+      if (!mounted) return;
+      setState(() {
+        _hasVerifiedTotp = verified.isNotEmpty;
+        _totpFactorId = verified.isNotEmpty ? verified.first.id : null;
+        _aalLabel = aal.currentLevel?.name;
+        _loadingMfa = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingMfa = false);
+    }
+  }
+
+  Future<void> _enrollTotp() async {
+    try {
+      final auth = Supabase.instance.client.auth;
+      final enrollResp = await auth.mfa.enroll(
+        factorType: FactorType.totp,
+        issuer: 'BlastSafe',
+      );
+      if (!mounted) return;
+      final secret = enrollResp.totp?.secret ?? '';
+      final codeCtrl = TextEditingController();
+      String? err;
+      bool verifying = false;
+
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => StatefulBuilder(
+          builder: (dCtx, setDState) => AlertDialog(
+            title: const Text('Aktifkan TOTP MFA'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '1. Salin secret key ini ke aplikasi Authenticator (Google Authenticator / Authy):',
+                    style: AppTypography.bodyS,
+                  ),
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    secret,
+                    style: AppTypography.titleS,
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: secret));
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 16),
+                    label: const Text('Salin Secret'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: codeCtrl,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    decoration: const InputDecoration(
+                      labelText: 'Masukkan 6 digit kode OTP',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (err != null)
+                    Text(
+                      err!,
+                      style: AppTypography.bodyS
+                          .copyWith(color: AppColors.statusBahaya),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: verifying ? null : () => Navigator.of(dCtx).pop(),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                onPressed: verifying
+                    ? null
+                    : () async {
+                        setDState(() {
+                          verifying = true;
+                          err = null;
+                        });
+                        try {
+                          await auth.mfa.challengeAndVerify(
+                            factorId: enrollResp.id,
+                            code: codeCtrl.text.trim(),
+                          );
+                          if (!dCtx.mounted) return;
+                          Navigator.of(dCtx).pop();
+                          await _loadMfaStatus();
+                        } catch (_) {
+                          setDState(() {
+                            verifying = false;
+                            err = 'Kode OTP tidak valid. Coba lagi.';
+                          });
+                        }
+                      },
+                child: Text(verifying ? 'Memverifikasi...' : 'Verifikasi'),
+              ),
+            ],
+          ),
+        ),
+      );
+      codeCtrl.dispose();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _mfaError = 'Gagal memulai pendaftaran TOTP MFA.');
+    }
+  }
+
+  Future<void> _unenrollTotp() async {
+    final fid = _totpFactorId;
+    if (fid == null) return;
+    try {
+      await Supabase.instance.client.auth.mfa.unenroll(fid);
+      await _loadMfaStatus();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _mfaError = 'Gagal menonaktifkan MFA.');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -554,21 +713,53 @@ class AdminSecuritySettingsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Autentikasi Dua Faktor (MFA / 2FA)', style: AppTypography.titleL),
+                Text('Autentikasi Dua Faktor (MFA / 2FA)',
+                    style: AppTypography.titleL),
                 const SizedBox(height: 8),
-                const BlastBadge(
-                  label: 'Belum Dikonfigurasi',
-                  backgroundColor: AppColors.waspadaSoft,
-                  foregroundColor: AppColors.statusWaspada,
-                  icon: Icons.info_outline_rounded,
+                BlastBadge(
+                  label: _hasVerifiedTotp
+                      ? 'Aktif (TOTP Terverifikasi)'
+                      : 'Belum Dikonfigurasi',
+                  backgroundColor: _hasVerifiedTotp
+                      ? AppColors.amanSoft
+                      : AppColors.waspadaSoft,
+                  foregroundColor: _hasVerifiedTotp
+                      ? AppColors.amanText
+                      : AppColors.statusWaspada,
+                  icon: _hasVerifiedTotp
+                      ? Icons.verified_user_rounded
+                      : Icons.info_outline_rounded,
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'MFA/2FA belum dikonfigurasi pada proyek Supabase saat ini. Jangan menganggap fitur MFA aktif sebelum TOTP/MFA diaktifkan di dashboard autentikasi Supabase.',
+                  _hasVerifiedTotp
+                      ? 'TOTP MFA aktif pada akun ini (tingkat sesi: ${_aalLabel ?? "aal2"}). Kebijakan database mewajibkan verifikasi TOTP untuk seluruh tindakan administrator.'
+                      : 'MFA/2FA belum dikonfigurasi pada proyek Supabase saat ini. Jangan menganggap fitur MFA aktif sebelum TOTP/MFA diaktifkan di dashboard autentikasi Supabase.',
                   style: AppTypography.bodyS.copyWith(
                     color: AppColors.onSurfaceSecondary,
                   ),
                 ),
+                if (_mfaError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _mfaError!,
+                    style: AppTypography.bodyS
+                        .copyWith(color: AppColors.statusBahaya),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                if (!_loadingMfa)
+                  _hasVerifiedTotp
+                      ? OutlinedButton.icon(
+                          onPressed: _unenrollTotp,
+                          icon: const Icon(Icons.link_off_rounded),
+                          label: const Text('Nonaktifkan TOTP MFA'),
+                        )
+                      : FilledButton.icon(
+                          onPressed: _enrollTotp,
+                          icon: const Icon(Icons.qr_code_2_rounded),
+                          label: const Text('Aktifkan TOTP MFA'),
+                        ),
               ],
             ),
           ),
@@ -583,12 +774,14 @@ class AdminSecuritySettingsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Sesi & Otorisasi Server', style: AppTypography.titleL),
+                Text('Sesi, Otorisasi & Pemulihan Admin',
+                    style: AppTypography.titleL),
                 const SizedBox(height: 8),
                 Text(
                   'Email Terverifikasi: ${session.emailVerified ? "Ya" : "Belum"}\n'
                   'Role Server: Administrator\n'
-                  'Proteksi: Row Level Security (RLS) + Validasi Role Backend',
+                  'Proteksi: Row Level Security (RLS) + Conditional MFA aal2\n'
+                  'Pemulihan MFA: Jika perangkat Authenticator hilang, reset faktor TOTP melalui Supabase Dashboard > Authentication > Users > MFA Factors.',
                   style: AppTypography.bodyS,
                 ),
               ],

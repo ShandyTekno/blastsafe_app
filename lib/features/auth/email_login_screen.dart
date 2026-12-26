@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/configuration/app_config.dart';
 import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
@@ -34,6 +35,97 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
     super.dispose();
   }
 
+  Future<bool> _ensureAdminMfaVerifiedIfEnrolled() async {
+    try {
+      final sbAuth = Supabase.instance.client.auth;
+      final aal = sbAuth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal.nextLevel != AuthenticatorAssuranceLevels.aal2 ||
+          aal.currentLevel == AuthenticatorAssuranceLevels.aal2) {
+        return true;
+      }
+      final factors = await sbAuth.mfa.listFactors();
+      final verified = factors.totp
+          .where((f) => f.status == FactorStatus.verified)
+          .toList();
+      if (verified.isEmpty || !mounted) return true;
+
+      final codeCtrl = TextEditingController();
+      String? err;
+      bool verifying = false;
+      bool verifiedOk = false;
+
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => StatefulBuilder(
+          builder: (dCtx, setDState) => AlertDialog(
+            title: const Text('Verifikasi MFA Administrator'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Masukkan 6 digit kode TOTP dari aplikasi Authenticator Anda.',
+                  style: AppTypography.bodyS,
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: codeCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'Kode OTP 6 digit',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (err != null)
+                  Text(
+                    err!,
+                    style: AppTypography.bodyS
+                        .copyWith(color: AppColors.statusBahaya),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: verifying ? null : () => Navigator.of(dCtx).pop(),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                onPressed: verifying
+                    ? null
+                    : () async {
+                        setDState(() {
+                          verifying = true;
+                          err = null;
+                        });
+                        try {
+                          await sbAuth.mfa.challengeAndVerify(
+                            factorId: verified.first.id,
+                            code: codeCtrl.text.trim(),
+                          );
+                          verifiedOk = true;
+                          if (!dCtx.mounted) return;
+                          Navigator.of(dCtx).pop();
+                        } catch (_) {
+                          setDState(() {
+                            verifying = false;
+                            err = 'Kode OTP tidak valid.';
+                          });
+                        }
+                      },
+                child: Text(verifying ? 'Memverifikasi...' : 'Verifikasi'),
+              ),
+            ],
+          ),
+        ),
+      );
+      codeCtrl.dispose();
+      return verifiedOk;
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _errorText = null);
@@ -59,6 +151,14 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
     }
 
     if (auth.session.isAdmin) {
+      final mfaOk = await _ensureAdminMfaVerifiedIfEnrolled();
+      if (!mounted) return;
+      if (!mfaOk) {
+        await auth.signOut();
+        if (!mounted) return;
+        setState(() => _errorText = 'Verifikasi MFA TOTP wajib untuk masuk sebagai Administrator.');
+        return;
+      }
       Navigator.of(context).pushNamedAndRemoveUntil(
         AppRoutes.adminRoot,
         (_) => false,

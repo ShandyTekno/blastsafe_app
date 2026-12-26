@@ -331,6 +331,30 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  Future<AuthResult> deleteOwnAccount({
+    required String confirmText,
+    String? currentPassword,
+  }) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final repo = _repo;
+      final res = repo is SupabaseAuthRepository
+          ? await repo.deleteOwnAccount(
+              confirmText: confirmText,
+              currentPassword: currentPassword,
+            )
+          : AuthResult.fail('Layanan penghapusan akun tidak tersedia.');
+      if (res.success) {
+        await signOut(deferNotify: true);
+      }
+      return res;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> signOut({bool deferNotify = false}) async {
     _isLoading = true;
     if (!deferNotify) notifyListeners();

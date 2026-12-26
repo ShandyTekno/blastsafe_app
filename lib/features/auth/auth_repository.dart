@@ -620,6 +620,51 @@ class SupabaseAuthRepository implements AuthRepository {
     }
   }
 
+  Future<AuthResult> deleteOwnAccount({
+    required String confirmText,
+    String? currentPassword,
+  }) async {
+    try {
+      final resp = await _client.functions.invoke(
+        'delete-account',
+        body: <String, dynamic>{
+          'confirm_text': confirmText.trim(),
+          if (currentPassword != null && currentPassword.isNotEmpty)
+            'current_password': currentPassword,
+        },
+      );
+      final data = resp.data;
+      if (resp.status == 200 && data is Map && data['ok'] == true) {
+        return AuthResult.ok(const UserSession.guest());
+      }
+      final code = data is Map ? data['code']?.toString() : null;
+      if (code == 'ADMIN_CANNOT_SELF_DELETE') {
+        return AuthResult.fail(
+          'Akun administrator tidak dapat dihapus melalui jalur mandiri.',
+        );
+      }
+      if (code == 'INVALID_PASSWORD') {
+        return AuthResult.fail('Kata sandi saat ini tidak cocok.');
+      }
+      if (code == 'REAUTH_PASSWORD_REQUIRED' || code == 'REAUTH_REQUIRED') {
+        return AuthResult.fail(
+          'Autentikasi ulang diperlukan. Silakan masukkan kata sandi atau login ulang.',
+        );
+      }
+      return AuthResult.fail(
+        'Gagal menghapus akun (${code ?? resp.status}).',
+      );
+    } on FunctionException catch (e) {
+      return AuthResult.fail(
+        e.details?['message']?.toString() ?? 'Gagal menghapus akun di server.',
+      );
+    } catch (_) {
+      return AuthResult.fail(
+        'Tidak dapat terhubung ke layanan penghapusan akun.',
+      );
+    }
+  }
+
   @override
   Future<void> signOut() async {
     try {
