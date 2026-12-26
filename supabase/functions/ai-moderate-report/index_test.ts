@@ -520,3 +520,63 @@ Deno.test("AI_AUTO_PUBLISH_ENABLED=true sets p_auto_publish_eligible=true only f
   assertEquals(bOff.auto_published, false);
   assertEquals(hDisabled.getLastRecordedArgs()?.p_auto_publish_eligible, false);
 });
+
+Deno.test("process_outbox requires service_role Bearer and executes pluggable AiProviderAdapter", async () => {
+  let outboxCompleted = false;
+  const h = createHarness({ aiAutoPublish: "true" });
+  const baseServiceClient = h.deps.createServiceClient;
+  const depsWithOutbox = {
+    ...h.deps,
+    createServiceClient: (_url: string, _key: string) => {
+      const client = baseServiceClient();
+      const origRpc = client.rpc;
+      return {
+        ...client,
+        rpc: async (fn: string, args: Record<string, unknown>) => {
+          if (fn === "ai_claim_outbox_batch") {
+            return {
+              data: [{ report_id: "rep_fixture_01", worker_token: "22222222-2222-2222-2222-222222222222", attempts: 1 }],
+              error: null,
+            };
+          }
+          if (fn === "ai_complete_outbox_job") {
+            outboxCompleted = args.p_status === "completed";
+            return { data: true, error: null };
+          }
+          return await origRpc(fn, args);
+        },
+      };
+    },
+    providerAdapter: {
+      modelVersion: "blastsafe-local-test",
+      evaluate: async () => ({
+        ok: true,
+        parsed: {
+          decision: "RELEVANT" as const,
+          detected_category: "banjir",
+          confidence: 0.94,
+          analysis_reason: "Evaluasi adapter lokal berhasil.",
+        },
+        tokenUsage: { promptTokenCount: 100, candidatesTokenCount: 20 },
+      }),
+    },
+  };
+
+  // Non-service-role rejected
+  const nonSvc = createHarness({ isActiveAdmin: false });
+  const r403 = await handleModerationRequest(
+    nonSvc.makeReq({ action: "process_outbox" }, "Bearer user-jwt"),
+    nonSvc.deps,
+  );
+  assertEquals(r403.status, 403);
+
+  // Service-role executes batch
+  const rOk = await handleModerationRequest(
+    h.makeReq({ action: "process_outbox" }, "Bearer mock-service-role"),
+    depsWithOutbox,
+  );
+  const bOk = await rOk.json();
+  assertEquals(rOk.status, 200);
+  assertEquals(bOk.claimed, 1);
+  assertEquals(outboxCompleted, true);
+});

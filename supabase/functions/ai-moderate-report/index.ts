@@ -484,6 +484,46 @@ async function callGeminiOnce(params: {
 // deno-lint-ignore no-explicit-any
 export type SupabaseLikeClient = any;
 
+export interface AiProviderAdapter {
+  readonly modelVersion: string;
+  evaluate(params: {
+    category: string;
+    sanitizedDescription: string;
+    mimeType: string;
+    mediaBase64: string;
+    timeoutMs: number;
+  }): Promise<{
+    ok: boolean;
+    httpStatus?: number;
+    transient?: boolean;
+    parsed?: Omit<GeminiAssessmentResult, "model_version" | "policy_version">;
+    tokenUsage?: Record<string, unknown>;
+    errorCode?: string;
+  }>;
+}
+
+export class GeminiFlashLiteAdapter implements AiProviderAdapter {
+  readonly modelVersion = GEMINI_MODEL;
+  constructor(
+    private readonly apiKey: string,
+    private readonly fetchFn?: typeof fetch,
+  ) {}
+
+  evaluate(params: {
+    category: string;
+    sanitizedDescription: string;
+    mimeType: string;
+    mediaBase64: string;
+    timeoutMs: number;
+  }) {
+    return callGeminiOnce({
+      apiKey: this.apiKey,
+      ...params,
+      fetchFn: this.fetchFn,
+    });
+  }
+}
+
 export interface ModerationHandlerDeps {
   envGet?: (key: string) => string | undefined;
   createUserClient?: (
@@ -496,6 +536,7 @@ export interface ModerationHandlerDeps {
     serviceRoleKey: string,
   ) => SupabaseLikeClient;
   fetchFn?: typeof fetch;
+  providerAdapter?: AiProviderAdapter;
 }
 
 export async function handleModerationRequest(
@@ -549,8 +590,80 @@ export async function handleModerationRequest(
   if (!authHeader.startsWith("Bearer ")) {
     return jsonResponse({ ok: false, code: "UNAUTHORIZED" }, 401);
   }
+  const bearerToken = authHeader.slice(7).trim();
+  const isServiceWorker = bearerToken === supabaseServiceRoleKey;
 
-  // 2. Validasi JWT & status akun melalui helper kanonik PostgreSQL
+  const serviceClient = deps.createServiceClient
+    ? deps.createServiceClient(supabaseUrl, supabaseServiceRoleKey)
+    : createClient(supabaseUrl, supabaseServiceRoleKey);
+
+  // 2a. Jalur worker outbox terjadwal (hanya service_role, tidak membuka akses admin/citizen)
+  if (isServiceWorker) {
+    let workerPayload: Record<string, unknown> = {};
+    try {
+      const parsed = await req.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        workerPayload = parsed as Record<string, unknown>;
+      }
+    } catch {
+      return jsonResponse({ ok: false, code: "INVALID_JSON" }, 400);
+    }
+
+    if (workerPayload.action === "process_outbox") {
+      const { data: batch, error: batchErr } = await serviceClient.rpc(
+        "ai_claim_outbox_batch",
+        { p_batch_size: 3, p_lease_seconds: 90 },
+      );
+      if (batchErr) {
+        return jsonResponse({ ok: false, code: "OUTBOX_CLAIM_FAILED" }, 500);
+      }
+      const items = Array.isArray(batch) ? batch : [];
+      const processed: Array<Record<string, unknown>> = [];
+      for (const item of items) {
+        const rid = item?.report_id?.toString() ?? "";
+        const wToken = item?.worker_token?.toString() ?? "";
+        if (!rid || !wToken) continue;
+        const singleResp = await moderateSingleReport({
+          reportId: rid,
+          quotaUserId: null,
+          isAdminCaller: true,
+          aiAutoPublishEnabled,
+          geminiApiKey,
+          serviceClient,
+          fetchFn: deps.fetchFn,
+          providerAdapter: deps.providerAdapter,
+        });
+        const singleBody = await singleResp.json();
+        const isTransient = singleBody?.reason_code === "GEMINI_TIMEOUT" ||
+          singleBody?.reason_code === "GEMINI_HTTP_500" ||
+          singleBody?.reason_code === "GEMINI_NETWORK_ERROR";
+        const outStatus = singleResp.status >= 500 || isTransient
+          ? "retry_scheduled"
+          : "completed";
+        await serviceClient.rpc("ai_complete_outbox_job", {
+          p_report_id: rid,
+          p_worker_token: wToken,
+          p_status: outStatus,
+          p_error: singleBody?.code?.toString() ?? null,
+          p_retry_delay_seconds: 60,
+        });
+        processed.push({
+          report_id: rid,
+          http_status: singleResp.status,
+          outbox_status: outStatus,
+          publication_state: singleBody?.publication_state ?? null,
+        });
+      }
+      return jsonResponse({
+        ok: true,
+        action: "process_outbox",
+        claimed: items.length,
+        processed,
+      }, 200);
+    }
+  }
+
+  // 2b. Validasi JWT & status akun admin melalui helper kanonik PostgreSQL
   const userClient = deps.createUserClient
     ? deps.createUserClient(supabaseUrl, supabaseAnonKey, authHeader)
     : createClient(supabaseUrl, supabaseAnonKey, {
@@ -602,9 +715,34 @@ export async function handleModerationRequest(
     return jsonResponse({ ok: false, code: "INVALID_REPORT_ID" }, 400);
   }
 
-  const serviceClient = deps.createServiceClient
-    ? deps.createServiceClient(supabaseUrl, supabaseServiceRoleKey)
-    : createClient(supabaseUrl, supabaseServiceRoleKey);
+  return await moderateSingleReport({
+    reportId,
+    quotaUserId: user.id,
+    isAdminCaller: true,
+    aiAutoPublishEnabled,
+    geminiApiKey,
+    serviceClient,
+    fetchFn: deps.fetchFn,
+    providerAdapter: deps.providerAdapter,
+  });
+}
+
+async function moderateSingleReport(ctx: {
+  reportId: string;
+  quotaUserId: string | null;
+  isAdminCaller: boolean;
+  aiAutoPublishEnabled: boolean;
+  geminiApiKey?: string;
+  serviceClient: SupabaseLikeClient;
+  fetchFn?: typeof fetch;
+  providerAdapter?: AiProviderAdapter;
+}): Promise<Response> {
+  const {
+    reportId,
+    aiAutoPublishEnabled,
+    geminiApiKey,
+    serviceClient,
+  } = ctx;
 
   // 4. Ambil metadata laporan kanonik dari DB
   const { data: reportRow, error: reportErr } = await serviceClient
@@ -619,7 +757,7 @@ export async function handleModerationRequest(
     return jsonResponse({ ok: false, code: "REPORT_NOT_FOUND" }, 404);
   }
 
-  if (reportRow.author_id !== user.id && isActiveAdmin !== true) {
+  if (!ctx.isAdminCaller && reportRow.author_id !== ctx.quotaUserId) {
     return jsonResponse({ ok: false, code: "FORBIDDEN_NOT_OWNER" }, 403);
   }
 
@@ -931,10 +1069,11 @@ export async function handleModerationRequest(
     mediaByteLength: mediaBytes.length,
   });
 
+  const quotaOwnerId = ctx.quotaUserId ?? reportRow.author_id?.toString() ?? "";
   const { data: quotaStatus, error: quotaErr } = await serviceClient.rpc(
     "consume_ai_moderation_quota",
     {
-      p_user_id: user.id,
+      p_user_id: quotaOwnerId,
       p_estimated_input_tokens: estimatedInputTokens,
       p_max_per_user_hour: 5,
       p_max_rpm: 12,
@@ -960,24 +1099,24 @@ export async function handleModerationRequest(
     });
   }
 
-  // 9. Panggil Gemini API (maks 1 retry hanya untuk transient 5xx/network; jangan retry 429)
+  // 9. Panggil Provider Adapter (Gemini Free Tier atau provider lokal pengganti)
   const mediaBase64 = uint8ArrayToBase64(mediaBytes);
   const timeoutMs = isVideo ? VIDEO_TIMEOUT_MS : IMAGE_TIMEOUT_MS;
-  let result = await callGeminiOnce({
-    apiKey: geminiApiKey,
+  const adapter = ctx.providerAdapter ??
+    new GeminiFlashLiteAdapter(geminiApiKey, ctx.fetchFn);
+  let result = await adapter.evaluate({
     category: categoryStr,
     sanitizedDescription: sanitizedDesc,
     mimeType,
     mediaBase64,
     timeoutMs,
-    fetchFn: deps.fetchFn,
   });
 
   if (!result.ok && result.transient) {
     const { data: retryQuota } = await serviceClient.rpc(
       "consume_ai_moderation_quota",
       {
-        p_user_id: user.id,
+        p_user_id: quotaOwnerId,
         p_estimated_input_tokens: estimatedInputTokens,
         p_max_per_user_hour: 5,
         p_max_rpm: 12,
@@ -986,14 +1125,12 @@ export async function handleModerationRequest(
       },
     );
     if (retryQuota === "ok") {
-      result = await callGeminiOnce({
-        apiKey: geminiApiKey,
+      result = await adapter.evaluate({
         category: categoryStr,
         sanitizedDescription: sanitizedDesc,
         mimeType,
         mediaBase64,
         timeoutMs,
-        fetchFn: deps.fetchFn,
       });
     }
   }

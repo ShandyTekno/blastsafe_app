@@ -445,6 +445,53 @@ $$;
 REVOKE ALL ON FUNCTION public.ai_record_recommendation(TEXT, TEXT, TEXT, TEXT, DOUBLE PRECISION, TEXT, JSONB, TEXT, TEXT, TEXT, JSONB, TEXT, UUID, BOOLEAN) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.ai_record_recommendation(TEXT, TEXT, TEXT, TEXT, DOUBLE PRECISION, TEXT, JSONB, TEXT, TEXT, TEXT, JSONB, TEXT, UUID, BOOLEAN) TO service_role;
 
+-- 6. Penjadwalan worker outbox otomatis via pg_cron + pg_net (bila tersedia di instance)
+-- Hanya memanggil Edge Function bila ada job siap diproses; nol request HTTP saat antrean kosong.
+DO $$
+DECLARE
+  v_has_cron BOOLEAN := EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron');
+  v_has_net BOOLEAN := EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_net');
+  v_has_vault BOOLEAN := to_regclass('vault.decrypted_secrets') IS NOT NULL;
+BEGIN
+  IF v_has_cron AND v_has_net AND v_has_vault THEN
+    IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'blastsafe_ai_outbox_worker') THEN
+      PERFORM cron.unschedule('blastsafe_ai_outbox_worker');
+    END IF;
+    PERFORM cron.schedule(
+      'blastsafe_ai_outbox_worker',
+      '* * * * *',
+      $cron$
+      DO $job$
+      DECLARE
+        v_key TEXT;
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM private.ai_moderation_outbox
+          WHERE status IN ('queued', 'retry_scheduled') AND next_retry_at <= NOW() AND attempts < 3
+        ) THEN
+          RETURN;
+        END IF;
+        SELECT decrypted_secret INTO v_key
+        FROM vault.decrypted_secrets
+        WHERE name = 'service_role_key'
+        LIMIT 1;
+        IF v_key IS NULL OR v_key = '' THEN
+          RETURN;
+        END IF;
+        PERFORM net.http_post(
+          url := 'https://coniuymxbmntkzwxdfez.supabase.co/functions/v1/ai-moderate-report',
+          headers := jsonb_build_object(
+            'Content-Type', 'application/json',
+            'Authorization', 'Bearer ' || v_key
+          ),
+          body := '{"action":"process_outbox"}'::jsonb
+        );
+      END $job$;
+      $cron$
+    );
+  END IF;
+END $$;
+
 INSERT INTO supabase_migrations.schema_migrations (version, name)
 VALUES ('20261226000013', 'durable_ai_outbox_and_auto_publish')
 ON CONFLICT (version) DO NOTHING;
