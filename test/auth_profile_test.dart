@@ -21,6 +21,9 @@ import 'package:blastsafe/features/profile/settings_screens.dart';
 
 /// Mock repository khusus unit/widget test (bukan integrasi Supabase produksi).
 class MockAuthRepository implements AuthRepository {
+  @override
+  Future<bool> checkUsernameAvailability(String username) async => true;
+
   UserSession currentSession;
   bool failNextLogin = false;
 

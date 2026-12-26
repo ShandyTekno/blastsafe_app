@@ -15,6 +15,7 @@ import '../../core/widgets/app_header.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
 import '../auth/auth_controller.dart';
+import '../auth/username_availability_field.dart';
 import '../forum/forum_controller.dart';
 import '../forum/report_detail_screen.dart';
 import '../public_data/public_data_controller.dart';
@@ -34,7 +35,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final ImagePicker _picker = ImagePicker();
   File? _pickedAvatar;
   String? _existingAvatarUrl;
+  String? _externalAvatarUrl;
   bool _removeAvatar = false;
+  bool _usernameValidAndAvailable = true;
   String? _selectedDistrictId;
   String? _errorText;
 
@@ -67,6 +70,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (picked == null || !mounted) return;
       setState(() {
         _pickedAvatar = File(picked.path);
+        _externalAvatarUrl = null;
         _removeAvatar = false;
       });
     } catch (e) {
@@ -85,6 +89,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           bio: _bioCtrl.text,
           domicileDistrictId: _selectedDistrictId,
           avatarFile: _pickedAvatar,
+          externalAvatarUrl: _externalAvatarUrl,
           removeAvatar: _removeAvatar,
         );
     if (!mounted) return;
@@ -100,12 +105,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isLoading = context.watch<AuthController>().isLoading;
+    final auth = context.watch<AuthController>();
+    final isLoading = auth.isLoading;
+    final googlePhoto = auth.session.googleAvatarUrl;
     final districts = context.watch<PublicDataController>().districts;
+    final previewRemoteUrl = _externalAvatarUrl ?? _existingAvatarUrl;
     final hasAvatar = _pickedAvatar != null ||
         (!_removeAvatar &&
-            _existingAvatarUrl != null &&
-            _existingAvatarUrl!.startsWith('http'));
+            previewRemoteUrl != null &&
+            previewRemoteUrl.startsWith('http'));
 
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -125,9 +133,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     backgroundImage: _pickedAvatar != null
                         ? FileImage(_pickedAvatar!) as ImageProvider
                         : (!_removeAvatar &&
-                                _existingAvatarUrl != null &&
-                                _existingAvatarUrl!.startsWith('http'))
-                            ? CachedNetworkImageProvider(_existingAvatarUrl!)
+                                previewRemoteUrl != null &&
+                                previewRemoteUrl.startsWith('http'))
+                            ? CachedNetworkImageProvider(previewRemoteUrl)
                             : null,
                     child: !hasAvatar
                         ? const Icon(
@@ -140,6 +148,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
                     children: [
                       OutlinedButton.icon(
                         onPressed: isLoading
@@ -156,12 +166,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             const Icon(Icons.photo_library_outlined, size: 16),
                         label: const Text('Galeri'),
                       ),
+                      if (googlePhoto != null)
+                        OutlinedButton.icon(
+                          onPressed: isLoading
+                              ? null
+                              : () => setState(() {
+                                    _pickedAvatar = null;
+                                    _externalAvatarUrl = googlePhoto;
+                                    _removeAvatar = false;
+                                  }),
+                          icon: const Icon(Icons.g_mobiledata_rounded, size: 18),
+                          label: const Text('Gunakan Foto Google'),
+                        ),
                       if (hasAvatar)
                         TextButton.icon(
                           onPressed: isLoading
                               ? null
                               : () => setState(() {
                                     _pickedAvatar = null;
+                                    _externalAvatarUrl = null;
                                     _removeAvatar = true;
                                   }),
                           icon: const Icon(
@@ -186,13 +209,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         : null,
                   ),
                   const SizedBox(height: 14),
-                  BlastTextField(
-                    label: 'Username',
+                  UsernameAvailabilityField(
                     controller: _usernameCtrl,
-                    requiredField: true,
-                    validator: (v) => (v == null || v.trim().length < 3)
-                        ? 'Username minimal 3 karakter'
-                        : null,
+                    currentUsername: auth.session.username,
+                    enabled: !isLoading,
+                    onValidityChanged: (ok) {
+                      if (_usernameValidAndAvailable != ok) {
+                        setState(() => _usernameValidAndAvailable = ok);
+                      }
+                    },
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<String>(
@@ -234,7 +259,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   BlastPrimaryButton(
                     label: 'Simpan Perubahan',
                     isLoading: isLoading,
-                    onPressed: _save,
+                    onPressed: _usernameValidAndAvailable ? _save : null,
                   ),
                 ],
               ),

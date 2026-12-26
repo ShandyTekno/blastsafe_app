@@ -342,64 +342,66 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
-          // ── PENOLAKAN & PENGHAPUSAN ────────────────────────────────────
-          if (post.publicationState != PublicationState.removed)
+          // ── PENOLAKAN & PENGHAPUSAN (STATE MACHINE KETAT) ──────────────
+          if (post.publicationState == PublicationState.pendingValidation ||
+              post.publicationState == PublicationState.pendingAdmin)
             BlastCard(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Penolakan & Penghapusan',
+                    'Penolakan Laporan',
                     style: AppTypography.titleS.copyWith(
                       color: AppColors.statusBahaya,
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      if (post.publicationState ==
-                              PublicationState.pendingValidation ||
-                          post.publicationState ==
-                              PublicationState.pendingAdmin ||
-                          post.publicationState == PublicationState.published) ...[
-                        Expanded(
-                          child: BlastDestructiveButton(
-                            label: 'Tolak Laporan',
-                            onPressed: () => _promptReasonAndRun(
-                              context,
-                              title: 'Tolak Laporan',
-                              fieldLabel: 'Alasan Penolakan (Privat ke Pelapor)',
-                              confirmLabel: 'Tolak',
-                              isDestructive: true,
-                              onConfirm: (reason) => mod.rejectReport(
-                                item: current,
-                                admin: auth.session,
-                                reason: reason,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                      ],
-                      Expanded(
-                        child: BlastDestructiveButton(
-                          label: 'Hapus Publik',
-                          onPressed: () => _promptReasonAndRun(
-                            context,
-                            title: 'Hapus dari Publik',
-                            fieldLabel: 'Alasan Penghapusan Konten',
-                            confirmLabel: 'Hapus',
-                            isDestructive: true,
-                            onConfirm: (reason) => mod.removeReport(
-                              item: current,
-                              admin: auth.session,
-                              reason: reason,
-                            ),
-                          ),
-                        ),
+                  BlastDestructiveButton(
+                    label: 'Tolak Laporan',
+                    onPressed: () => _promptReasonAndRun(
+                      context,
+                      title: 'Tolak Laporan',
+                      fieldLabel: 'Alasan Penolakan (Privat ke Pelapor)',
+                      confirmLabel: 'Tolak',
+                      isDestructive: true,
+                      onConfirm: (reason) => mod.rejectReport(
+                        item: current,
+                        admin: auth.session,
+                        reason: reason,
                       ),
-                    ],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (post.publicationState == PublicationState.published)
+            BlastCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Penghapusan dari Publik',
+                    style: AppTypography.titleS.copyWith(
+                      color: AppColors.statusBahaya,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  BlastDestructiveButton(
+                    label: 'Hapus Publik',
+                    onPressed: () => _promptReasonAndRun(
+                      context,
+                      title: 'Hapus dari Publik',
+                      fieldLabel: 'Alasan Penghapusan Konten',
+                      confirmLabel: 'Hapus',
+                      isDestructive: true,
+                      onConfirm: (reason) => mod.removeReport(
+                        item: current,
+                        admin: auth.session,
+                        reason: reason,
+                      ),
+                    ),
                   ),
                 ],
               ),

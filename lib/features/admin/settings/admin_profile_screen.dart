@@ -16,6 +16,7 @@ import '../../../core/widgets/app_buttons.dart';
 import '../../../core/widgets/blast_bottom_sheet.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../auth/auth_controller.dart';
+import '../../auth/username_availability_field.dart';
 import '../../forum/forum_controller.dart';
 import '../../notifications/notification_controller.dart';
 import '../management/admin_management_controller.dart';
@@ -221,7 +222,9 @@ class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
   final ImagePicker _picker = ImagePicker();
   File? _pickedAvatar;
   String? _existingAvatarUrl;
+  String? _externalAvatarUrl;
   bool _removeAvatar = false;
+  bool _usernameValidAndAvailable = true;
   bool _saving = false;
 
   @override
@@ -251,6 +254,7 @@ class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
       if (picked == null || !mounted) return;
       setState(() {
         _pickedAvatar = File(picked.path);
+        _externalAvatarUrl = null;
         _removeAvatar = false;
       });
     } catch (e) {
@@ -276,6 +280,7 @@ class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
           displayName: _nameCtrl.text.trim(),
           username: _usernameCtrl.text.trim(),
           avatarFile: _pickedAvatar,
+          externalAvatarUrl: _externalAvatarUrl,
           removeAvatar: _removeAvatar,
         );
     if (!mounted) return;
@@ -294,10 +299,13 @@ class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthController>();
+    final googlePhoto = auth.session.googleAvatarUrl;
+    final previewRemoteUrl = _externalAvatarUrl ?? _existingAvatarUrl;
     final hasAvatar = _pickedAvatar != null ||
         (!_removeAvatar &&
-            _existingAvatarUrl != null &&
-            _existingAvatarUrl!.startsWith('http'));
+            previewRemoteUrl != null &&
+            previewRemoteUrl.startsWith('http'));
 
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -312,9 +320,9 @@ class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
               backgroundImage: _pickedAvatar != null
                   ? FileImage(_pickedAvatar!) as ImageProvider
                   : (!_removeAvatar &&
-                          _existingAvatarUrl != null &&
-                          _existingAvatarUrl!.startsWith('http'))
-                      ? CachedNetworkImageProvider(_existingAvatarUrl!)
+                          previewRemoteUrl != null &&
+                          previewRemoteUrl.startsWith('http'))
+                      ? CachedNetworkImageProvider(previewRemoteUrl)
                       : null,
               child: !hasAvatar
                   ? const Icon(
@@ -329,6 +337,7 @@ class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
           Wrap(
             alignment: WrapAlignment.center,
             spacing: 8,
+            runSpacing: 6,
             children: [
               OutlinedButton.icon(
                 onPressed:
@@ -342,12 +351,25 @@ class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
                 icon: const Icon(Icons.photo_library_outlined, size: 16),
                 label: const Text('Galeri'),
               ),
+              if (googlePhoto != null)
+                OutlinedButton.icon(
+                  onPressed: _saving
+                      ? null
+                      : () => setState(() {
+                            _pickedAvatar = null;
+                            _externalAvatarUrl = googlePhoto;
+                            _removeAvatar = false;
+                          }),
+                  icon: const Icon(Icons.g_mobiledata_rounded, size: 18),
+                  label: const Text('Gunakan Foto Google'),
+                ),
               if (hasAvatar)
                 TextButton.icon(
                   onPressed: _saving
                       ? null
                       : () => setState(() {
                             _pickedAvatar = null;
+                            _externalAvatarUrl = null;
                             _removeAvatar = true;
                           }),
                   icon: const Icon(
@@ -368,15 +390,21 @@ class _AdminEditProfileScreenState extends State<AdminEditProfileScreen> {
             decoration: const InputDecoration(labelText: 'Nama Tampilan'),
           ),
           const SizedBox(height: 12),
-          TextField(
+          UsernameAvailabilityField(
             controller: _usernameCtrl,
-            decoration: const InputDecoration(labelText: 'Username'),
+            currentUsername: auth.session.username,
+            enabled: !_saving,
+            onValidityChanged: (ok) {
+              if (_usernameValidAndAvailable != ok) {
+                setState(() => _usernameValidAndAvailable = ok);
+              }
+            },
           ),
           const SizedBox(height: 20),
           BlastPrimaryButton(
             label: 'Simpan Profil',
             isLoading: _saving,
-            onPressed: _save,
+            onPressed: _usernameValidAndAvailable ? _save : null,
           ),
         ],
       ),

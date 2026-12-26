@@ -24,6 +24,9 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockAuthRepo implements AuthRepository {
+  @override
+  Future<bool> checkUsernameAvailability(String username) async => true;
+
   UserSession _session;
   _MockAuthRepo(this._session);
 

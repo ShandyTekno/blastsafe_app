@@ -279,12 +279,17 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  Future<bool> checkUsernameAvailability(String username) {
+    return _repo.checkUsernameAvailability(username);
+  }
+
   Future<AuthResult> updateProfile({
     required String displayName,
     required String username,
     String? bio,
     String? domicileDistrictId,
     File? avatarFile,
+    String? externalAvatarUrl,
     bool removeAvatar = false,
   }) async {
     final uid = _session.userId;
@@ -304,6 +309,7 @@ class AuthController extends ChangeNotifier {
           bio: bio,
           domicileDistrictId: domicileDistrictId,
           avatarFile: avatarFile,
+          externalAvatarUrl: externalAvatarUrl,
           removeAvatar: removeAvatar,
         );
       } else {

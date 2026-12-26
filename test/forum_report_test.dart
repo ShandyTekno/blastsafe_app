@@ -180,6 +180,9 @@ class MockForumRepository implements ForumRepository {
 }
 
 class _MockAuthRepo implements AuthRepository {
+  @override
+  Future<bool> checkUsernameAvailability(String username) async => true;
+
   final UserSession session;
   _MockAuthRepo(this.session);
 

@@ -14,6 +14,8 @@ import 'package:provider/provider.dart';
 
 class _NoopAuthRepo implements AuthRepository {
   @override
+  Future<bool> checkUsernameAvailability(String username) async => true;
+  @override
   Future<UserSession> restoreSession() async => const UserSession.guest();
   @override
   Future<AuthResult> signInWithEmail({required String email, required String password}) async => AuthResult.fail('noop');

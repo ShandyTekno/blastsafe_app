@@ -207,6 +207,7 @@ class UserSession {
   final bool emailVerified;
   final AccountStatus accountStatus;
   final String? avatarUrl;
+  final String? googleAvatarUrl;
   final String? domicileDistrictId;
 
   const UserSession({
@@ -218,6 +219,7 @@ class UserSession {
     this.emailVerified = false,
     this.accountStatus = AccountStatus.active,
     this.avatarUrl,
+    this.googleAvatarUrl,
     this.domicileDistrictId,
   });
 
@@ -230,6 +232,7 @@ class UserSession {
         emailVerified = false,
         accountStatus = AccountStatus.active,
         avatarUrl = null,
+        googleAvatarUrl = null,
         domicileDistrictId = null;
 
   bool get isGuest => role == AccessRole.guest || userId == null;
@@ -250,6 +253,7 @@ class UserSession {
     bool? emailVerified,
     AccountStatus? accountStatus,
     String? avatarUrl,
+    String? googleAvatarUrl,
     String? domicileDistrictId,
   }) {
     return UserSession(
@@ -261,6 +265,7 @@ class UserSession {
       emailVerified: emailVerified ?? this.emailVerified,
       accountStatus: accountStatus ?? this.accountStatus,
       avatarUrl: avatarUrl ?? this.avatarUrl,
+      googleAvatarUrl: googleAvatarUrl ?? this.googleAvatarUrl,
       domicileDistrictId: domicileDistrictId ?? this.domicileDistrictId,
     );
   }

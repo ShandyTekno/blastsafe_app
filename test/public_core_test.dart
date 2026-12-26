@@ -162,6 +162,8 @@ class MockPublicDataRepository implements PublicDataRepository {
 
 class _SilentAuthRepo implements AuthRepository {
   @override
+  Future<bool> checkUsernameAvailability(String username) async => true;
+  @override
   Future<UserSession> restoreSession() async => const UserSession.guest();
   @override
   Future<AuthResult> registerWithEmail({

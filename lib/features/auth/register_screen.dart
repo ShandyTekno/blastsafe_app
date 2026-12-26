@@ -10,6 +10,7 @@ import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import 'auth_controller.dart';
+import 'username_availability_field.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -28,6 +29,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _obscurePass = true;
   bool _obscureConfirm = true;
   bool _agreeTerms = false;
+  bool _usernameValidAndAvailable = false;
   String? _errorText;
 
   @override
@@ -106,19 +108,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             : null,
                       ),
                       const SizedBox(height: 14),
-                      BlastTextField(
-                        label: 'Username',
-                        hint: 'tanpa spasi, mis. andipratama',
+                      UsernameAvailabilityField(
                         controller: _usernameCtrl,
-                        requiredField: true,
-                        prefixIcon: const Icon(Icons.alternate_email_rounded),
-                        validator: (v) {
-                          final val = v?.trim() ?? '';
-                          if (val.length < 3) return 'Username minimal 3 karakter';
-                          if (!RegExp(r'^[a-zA-Z0-9._]+$').hasMatch(val)) {
-                            return 'Hanya huruf, angka, titik, dan garis bawah';
+                        enabled: !isLoading,
+                        onValidityChanged: (ok) {
+                          if (_usernameValidAndAvailable != ok) {
+                            setState(() => _usernameValidAndAvailable = ok);
                           }
-                          return null;
                         },
                       ),
                       const SizedBox(height: 14),
@@ -215,7 +211,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       BlastPrimaryButton(
                         label: 'Daftar Akun',
                         isLoading: isLoading,
-                        onPressed: _submit,
+                        onPressed:
+                            _usernameValidAndAvailable ? _submit : null,
                       ),
                       const SizedBox(height: 12),
                       BlastSecondaryButton(

@@ -353,17 +353,18 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
     super.dispose();
   }
 
+  static const String _defaultOfficialPortalUrl =
+      'https://seribuwajah.bandarlampungkota.go.id/';
+
   Future<void> _openOfficialBrowser() async {
-    final raw = widget.camera.officialPortalUrl ?? widget.camera.streamUrl;
-    if (raw == null || raw.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('URL portal resmi CCTV belum tersedia.'),
-        ),
-      );
-      return;
-    }
-    final uri = Uri.tryParse(raw.trim());
+    final candidate = widget.camera.officialPortalUrl?.trim() ?? '';
+    // Pastikan tidak pernah membuka URL mentah .m3u8/.mp4/stream sebagai portal resmi.
+    final isRawStream = candidate.toLowerCase().contains('.m3u8') ||
+        candidate.toLowerCase().contains('.mp4');
+    final raw = (candidate.isNotEmpty && !isRawStream)
+        ? candidate
+        : _defaultOfficialPortalUrl;
+    final uri = Uri.tryParse(raw);
     if (uri != null &&
         (uri.scheme == 'https' || uri.scheme == 'http') &&
         await canLaunchUrl(uri)) {

@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/configuration/app_config.dart';
 import '../../core/models/blast_models.dart';
@@ -81,6 +82,8 @@ abstract class AuthRepository {
     String? domicileDistrictId,
   });
 
+  Future<bool> checkUsernameAvailability(String username);
+
   Future<void> signOut();
 }
 
@@ -99,12 +102,28 @@ class SupabaseAuthRepository implements AuthRepository {
     }
   }
 
+  static String _avatarRemovedKey(String uid) => 'blastsafe_avatar_removed_$uid';
+
+  String? _extractGoogleAvatar(User user) {
+    final raw = user.userMetadata?['avatar_url']?.toString() ??
+        user.userMetadata?['picture']?.toString();
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+      return trimmed;
+    }
+    return null;
+  }
+
   Future<UserSession> _buildSessionFromUser(User user) async {
     AccessRole role = AccessRole.citizen;
     AccountStatus accountStatus = AccountStatus.active;
-    String? displayName = user.userMetadata?['display_name']?.toString();
+    String? displayName = user.userMetadata?['display_name']?.toString() ??
+        user.userMetadata?['full_name']?.toString() ??
+        user.userMetadata?['name']?.toString();
     String? username = user.userMetadata?['username']?.toString();
-    String? avatarUrl = user.userMetadata?['avatar_url']?.toString();
+    final googleAvatarUrl = _extractGoogleAvatar(user);
+    String? avatarUrl;
     String? domicileDistrictId;
 
     // 1. Cek role dari tabel server `user_roles` (tidak pernah percaya role dari client)
@@ -122,6 +141,12 @@ class SupabaseAuthRepository implements AuthRepository {
     }
 
     // 2. Cek profil & status blokir dari tabel `profiles`
+    bool avatarExplicitlyRemoved = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      avatarExplicitlyRemoved = prefs.getBool(_avatarRemovedKey(user.id)) ?? false;
+    } catch (_) {}
+
     try {
       final profileRow = await _client
           .from('profiles')
@@ -131,14 +156,29 @@ class SupabaseAuthRepository implements AuthRepository {
       if (profileRow != null) {
         displayName = profileRow['display_name']?.toString() ?? displayName;
         username = profileRow['username']?.toString() ?? username;
-        avatarUrl = profileRow['avatar_url']?.toString() ?? avatarUrl;
+        avatarUrl = profileRow['avatar_url']?.toString();
         domicileDistrictId = profileRow['domicile_district_id']?.toString();
         if (profileRow['account_status']?.toString() == 'blocked') {
           accountStatus = AccountStatus.blocked;
         }
+        // Jika profil existing belum punya avatar dan belum pernah dihapus sengaja, sinkronkan foto Google.
+        if ((avatarUrl == null || avatarUrl.trim().isEmpty) &&
+            googleAvatarUrl != null &&
+            !avatarExplicitlyRemoved &&
+            accountStatus == AccountStatus.active) {
+          try {
+            await _client
+                .from('profiles')
+                .update({'avatar_url': googleAvatarUrl})
+                .eq('id', user.id);
+            avatarUrl = googleAvatarUrl;
+          } catch (_) {}
+        }
+      } else if (googleAvatarUrl != null && !avatarExplicitlyRemoved) {
+        avatarUrl = googleAvatarUrl;
       }
     } catch (_) {
-      // Fallback aman ke metadata auth jika tabel profiles belum dimigrasikan.
+      if (!avatarExplicitlyRemoved) avatarUrl = googleAvatarUrl;
     }
 
     final emailVerified = user.emailConfirmedAt != null;
@@ -152,6 +192,7 @@ class SupabaseAuthRepository implements AuthRepository {
       emailVerified: emailVerified,
       accountStatus: accountStatus,
       avatarUrl: avatarUrl,
+      googleAvatarUrl: googleAvatarUrl,
       domicileDistrictId: domicileDistrictId,
     );
   }
@@ -252,7 +293,20 @@ class SupabaseAuthRepository implements AuthRepository {
         session,
         requiresEmailVerification: !session.emailVerified,
       );
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') {
+        return AuthResult.fail(
+          'Username sudah digunakan pengguna lain. Silakan pilih username berbeda.',
+        );
+      }
+      return AuthResult.fail('Pendaftaran gagal: ${e.message}');
     } on AuthException catch (e) {
+      final msg = e.message.toLowerCase();
+      if (msg.contains('23505') || msg.contains('username')) {
+        return AuthResult.fail(
+          'Username sudah digunakan pengguna lain. Silakan pilih username berbeda.',
+        );
+      }
       return AuthResult.fail(e.message);
     } catch (_) {
       return AuthResult.fail(
@@ -479,6 +533,23 @@ class SupabaseAuthRepository implements AuthRepository {
     );
   }
 
+  @override
+  Future<bool> checkUsernameAvailability(String username) async {
+    final clean = username.trim().toLowerCase();
+    if (!RegExp(r'^[a-z0-9._]{3,30}$').hasMatch(clean)) {
+      return false;
+    }
+    try {
+      final res = await _client
+          .rpc('check_username_availability', params: {'p_username': clean})
+          .timeout(const Duration(seconds: 6));
+      return res == true;
+    } catch (_) {
+      // Jika RPC 011 belum diterapkan di Cloud, fallback aman ke true (tetap divalidasi 23505 saat submit).
+      return true;
+    }
+  }
+
   Future<AuthResult> updateProfileWithAvatar({
     required String userId,
     required String displayName,
@@ -486,6 +557,7 @@ class SupabaseAuthRepository implements AuthRepository {
     String? bio,
     String? domicileDistrictId,
     File? avatarFile,
+    String? externalAvatarUrl,
     bool removeAvatar = false,
   }) async {
     try {
@@ -503,6 +575,9 @@ class SupabaseAuthRepository implements AuthRepository {
             );
         newAvatarUrl =
             _client.storage.from('avatars').getPublicUrl(objectPath);
+      } else if (externalAvatarUrl != null &&
+          externalAvatarUrl.trim().startsWith('http')) {
+        newAvatarUrl = externalAvatarUrl.trim();
       }
 
       final updatePayload = <String, dynamic>{
@@ -529,6 +604,15 @@ class SupabaseAuthRepository implements AuthRepository {
           ...updatePayload,
         });
       }
+
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (removeAvatar && newAvatarUrl == null) {
+          await prefs.setBool(_avatarRemovedKey(userId), true);
+        } else if (newAvatarUrl != null) {
+          await prefs.setBool(_avatarRemovedKey(userId), false);
+        }
+      } catch (_) {}
 
       final session = await restoreSession();
       return AuthResult.ok(session);
