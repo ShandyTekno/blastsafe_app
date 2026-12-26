@@ -261,7 +261,7 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                   if (ai.confidence != null)
                     _AiRow(
                       'Keyakinan Model',
-                      '${(ai.confidence! * 100).round()}% (penilaian model)',
+                      '${(ai.confidence! * 100).round()}% (skor keyakinan model, bukan probabilitas kebenaran kejadian)',
                     ),
                   if (ai.analysisReason != null &&
                       ai.analysisReason!.trim().isNotEmpty)
@@ -273,6 +273,36 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                   _AiRow(
                     'Versi Model / Prompt',
                     '${ai.modelVersion} / ${ai.policyVersion}',
+                  ),
+                ],
+                if (AppConfig.aiModerationEnabled &&
+                    (post.publicationState ==
+                            PublicationState.pendingValidation ||
+                        post.publicationState ==
+                            PublicationState.pendingAdmin)) ...[
+                  const SizedBox(height: 12),
+                  BlastSecondaryButton(
+                    label: ai == null
+                        ? 'Jalankan Pemeriksaan AI'
+                        : 'Periksa Ulang dengan AI',
+                    icon: Icons.refresh_rounded,
+                    onPressed: () async {
+                      final updated = await context
+                          .read<AdminModerationController>()
+                          .evaluateWithAi(current);
+                      if (!context.mounted) return;
+                      final reason =
+                          updated.aiAssessment?.reasonCodes.firstOrNull ??
+                              updated.aiAssessment?.decision ??
+                              'Selesai';
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Pemeriksaan AI diperbarui ($reason).',
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ],

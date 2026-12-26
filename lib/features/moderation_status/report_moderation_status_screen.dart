@@ -4,6 +4,7 @@
 // ai_menunggu_peninjauan, ai_pemeriksaan_ai_tidak_tersedia, dan ai_laporan_ditolak.
 
 import 'package:flutter/material.dart';
+import '../../app/configuration/app_config.dart';
 import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
@@ -266,7 +267,9 @@ class ReportModerationStatusScreen extends StatelessWidget {
       case PublicationState.pendingAdmin:
         return 'Menunggu Peninjauan Admin';
       case PublicationState.pendingValidation:
-        return 'Pemeriksaan AI Belum Tersedia';
+        return AppConfig.aiModerationEnabled
+            ? 'Menunggu Pemeriksaan Awal'
+            : 'Pemeriksaan AI Belum Tersedia';
       case PublicationState.rejected:
         return 'Laporan Ditolak';
       case PublicationState.removed:
@@ -284,9 +287,11 @@ class ReportModerationStatusScreen extends StatelessWidget {
       case PublicationState.published:
         return 'Laporan Anda kini tampil di Forum Warga dan Peta Interaktif untuk membantu warga sekitar.';
       case PublicationState.pendingAdmin:
-        return 'Sistem memerlukan peninjauan manual administrator sebelum laporan dapat ditampilkan ke publik.';
+        return 'Laporan Anda tersimpan secara privat dan menunggu peninjauan administrator sebelum dapat ditampilkan ke publik.';
       case PublicationState.pendingValidation:
-        return 'Layanan pemeriksaan AI belum dikonfigurasi atau sedang mengalami gangguan. Laporan Anda aman tersimpan secara privat dalam antrean validasi.';
+        return AppConfig.aiModerationEnabled
+            ? 'Laporan Anda tersimpan aman secara privat dan sedang diperiksa secara asinkron. Jika pemeriksaan otomatis tertunda, laporan tetap masuk ke antrean admin.'
+            : 'Pemeriksaan AI otomatis belum diaktifkan. Laporan Anda aman tersimpan secara privat dan masuk ke antrean peninjauan administrator.';
       case PublicationState.rejected:
         return (post.rejectionReason != null &&
                 post.rejectionReason!.isNotEmpty)

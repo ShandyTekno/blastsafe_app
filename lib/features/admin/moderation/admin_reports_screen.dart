@@ -29,6 +29,7 @@ class AdminReportsScreen extends StatefulWidget {
 class _AdminReportsScreenState extends State<AdminReportsScreen> {
   final _searchCtrl = TextEditingController();
   int _filterIdx = 0; // 0: Antrean Manual, 1: Semua, 2: Terpublikasi, 3: Ditolak
+  int _aiFilterIdx = 0; // 0: Semua AI, 1: RELEVANT, 2: NEEDS_REVIEW, 3: IRRELEVANT, 4: Belum/Fallback
 
   @override
   void dispose() {
@@ -54,15 +55,25 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
       _ => mod.rejectedItems,
     };
     final q = _searchCtrl.text.trim().toLowerCase();
-    final items = q.isEmpty
-        ? rawItems
-        : rawItems.where((item) {
-            final p = item.post;
-            return p.authorName.toLowerCase().contains(q) ||
-                p.authorUsername.toLowerCase().contains(q) ||
-                p.description.toLowerCase().contains(q) ||
-                p.location.toLowerCase().contains(q);
-          }).toList();
+    final items = rawItems.where((item) {
+      if (_aiFilterIdx != 0) {
+        final ai = item.aiAssessment;
+        final decision = ai?.decision?.toUpperCase();
+        final matchesAi = switch (_aiFilterIdx) {
+          1 => decision == 'RELEVANT',
+          2 => decision == 'NEEDS_REVIEW',
+          3 => decision == 'IRRELEVANT',
+          _ => ai == null || ai.status != 'completed',
+        };
+        if (!matchesAi) return false;
+      }
+      if (q.isEmpty) return true;
+      final p = item.post;
+      return p.authorName.toLowerCase().contains(q) ||
+          p.authorUsername.toLowerCase().contains(q) ||
+          p.description.toLowerCase().contains(q) ||
+          p.location.toLowerCase().contains(q);
+    }).toList();
 
     return Scaffold(
       backgroundColor: AppColors.canvasOf(context),
@@ -207,6 +218,32 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                 }).toList(),
               ),
             ),
+            if (AppConfig.aiModerationEnabled ||
+                mod.allItems.any((i) => i.aiAssessment != null)) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 36,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    ('Semua AI', 0),
+                    ('RELEVANT', 1),
+                    ('NEEDS_REVIEW', 2),
+                    ('IRRELEVANT', 3),
+                    ('Belum / Fallback', 4),
+                  ].map((e) {
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: BlastFilterChip(
+                        label: e.$1,
+                        selected: _aiFilterIdx == e.$2,
+                        onTap: () => setState(() => _aiFilterIdx = e.$2),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             if (mod.isLoading && items.isEmpty)
               const BlastLoadingSkeleton(itemCount: 3, itemHeight: 110)
@@ -348,10 +385,18 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                           ],
                         ),
                         const SizedBox(height: 10),
-                        PublicationBadge(
-                          state: post.publicationState,
-                          source: post.publicationSource,
-                          verification: post.officialVerification,
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            PublicationBadge(
+                              state: post.publicationState,
+                              source: post.publicationSource,
+                              verification: post.officialVerification,
+                            ),
+                            if (item.aiAssessment != null)
+                              _buildAiDecisionBadge(item.aiAssessment!),
+                          ],
                         ),
                       ],
                     ),
@@ -361,6 +406,29 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildAiDecisionBadge(dynamic ai) {
+    final decision = (ai.decision?.toString() ?? '').toUpperCase();
+    final (label, bg, fg) = switch (decision) {
+      'RELEVANT' => ('AI: RELEVANT', AppColors.amanSoft, AppColors.amanText),
+      'NEEDS_REVIEW' => (
+          'AI: NEEDS_REVIEW',
+          AppColors.waspadaSoft,
+          AppColors.waspadaText,
+        ),
+      'IRRELEVANT' => (
+          'AI: IRRELEVANT',
+          AppColors.bahayaSoft,
+          AppColors.bahayaText,
+        ),
+      _ => ('AI: Fallback Manual', AppColors.infoSoft, AppColors.infoText),
+    };
+    return BlastBadge(
+      label: label,
+      backgroundColor: bg,
+      foregroundColor: fg,
     );
   }
 }

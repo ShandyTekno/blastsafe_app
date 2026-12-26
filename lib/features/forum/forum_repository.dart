@@ -2,6 +2,7 @@
 // Abstraksi ForumRepository + SupabaseForumRepository.
 // Menjaga laporan baru (sebelum AI/admin) tetap privat di state pendingValidation.
 
+import 'dart:async';
 import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/configuration/app_config.dart';
@@ -471,26 +472,18 @@ class SupabaseForumRepository implements ForumRepository {
         },
       );
 
-      // Jika feature flag AI aktif, jalankan worker moderasi server-side (non-blocking fallback).
-      var effectiveState = finalizedState?.toString();
-      if (AppConfig.aiModerationEnabled && effectiveState != 'published') {
-        try {
-          final aiResp = await _client.functions
-              .invoke(
-                'ai-moderate-report',
-                body: {
-                  'report_id': reportId,
-                  'idempotency_key': draft.idempotencyKey,
-                },
-              )
-              .timeout(const Duration(seconds: 22));
-          final aiData = aiResp.data;
-          if (aiData is Map && aiData['publication_state'] != null) {
-            effectiveState = aiData['publication_state'].toString();
-          }
-        } catch (_) {
-          // Fail-closed: tetap pending_validation / antrean admin.
-        }
+      // Jalankan pemeriksaan AI secara asynchronous tanpa menghambat pengguna.
+      final effectiveState = finalizedState?.toString();
+      if (AppConfig.aiModerationEnabled &&
+          effectiveState != 'published' &&
+          effectiveState != 'rejected' &&
+          effectiveState != 'removed') {
+        unawaited(
+          _triggerAsyncAiModeration(
+            reportId: reportId,
+            idempotencyKey: draft.idempotencyKey,
+          ),
+        );
       }
 
       onProgress(1.0);
@@ -527,6 +520,25 @@ class SupabaseForumRepository implements ForumRepository {
         errorMessage:
             'Gagal mengunggah laporan ke server. Periksa koneksi Anda lalu coba ulang.',
       );
+    }
+  }
+
+  Future<void> _triggerAsyncAiModeration({
+    required String reportId,
+    required String idempotencyKey,
+  }) async {
+    try {
+      await _client.functions
+          .invoke(
+            'ai-moderate-report',
+            body: {
+              'report_id': reportId,
+              'idempotency_key': idempotencyKey,
+            },
+          )
+          .timeout(const Duration(seconds: 22));
+    } catch (_) {
+      // Fail-closed: laporan tetap tersimpan di pending_validation / pending_admin.
     }
   }
 }
