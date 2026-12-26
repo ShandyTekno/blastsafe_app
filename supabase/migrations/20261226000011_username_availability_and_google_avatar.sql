@@ -8,6 +8,11 @@
 --    tetap dapat mempertahankan username miliknya sendiri (anti-spoofing).
 -- ============================================================================
 
+-- 1. Penanda persisten lintas-perangkat jika pengguna sengaja menghapus avatar Google
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS suppress_google_avatar BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- 2. RPC pengecekan ketersediaan username real-time (case-insensitive)
 CREATE OR REPLACE FUNCTION public.check_username_availability(p_username TEXT)
 RETURNS BOOLEAN
 LANGUAGE plpgsql

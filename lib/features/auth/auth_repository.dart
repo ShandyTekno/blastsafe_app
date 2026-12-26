@@ -6,7 +6,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/widgets.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/configuration/app_config.dart';
 import '../../core/models/blast_models.dart';
@@ -102,8 +101,6 @@ class SupabaseAuthRepository implements AuthRepository {
     }
   }
 
-  static String _avatarRemovedKey(String uid) => 'blastsafe_avatar_removed_$uid';
-
   String? _extractGoogleAvatar(User user) {
     final raw = user.userMetadata?['avatar_url']?.toString() ??
         user.userMetadata?['picture']?.toString();
@@ -140,17 +137,11 @@ class SupabaseAuthRepository implements AuthRepository {
       // Tabel user_roles mungkin belum dimigrasikan; tetap fail-closed ke citizen.
     }
 
-    // 2. Cek profil & status blokir dari tabel `profiles`
-    bool avatarExplicitlyRemoved = false;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      avatarExplicitlyRemoved = prefs.getBool(_avatarRemovedKey(user.id)) ?? false;
-    } catch (_) {}
-
+    // 2. Cek profil, status blokir, dan penanda persisten suppress_google_avatar
     try {
       final profileRow = await _client
           .from('profiles')
-          .select('display_name, username, avatar_url, domicile_district_id, account_status')
+          .select('display_name, username, avatar_url, domicile_district_id, account_status, suppress_google_avatar')
           .eq('id', user.id)
           .maybeSingle();
       if (profileRow != null) {
@@ -158,13 +149,14 @@ class SupabaseAuthRepository implements AuthRepository {
         username = profileRow['username']?.toString() ?? username;
         avatarUrl = profileRow['avatar_url']?.toString();
         domicileDistrictId = profileRow['domicile_district_id']?.toString();
+        final suppressGoogleAvatar = profileRow['suppress_google_avatar'] == true;
         if (profileRow['account_status']?.toString() == 'blocked') {
           accountStatus = AccountStatus.blocked;
         }
-        // Jika profil existing belum punya avatar dan belum pernah dihapus sengaja, sinkronkan foto Google.
+        // Sinkronkan foto Google hanya jika avatar kosong, belum dihapus sengaja di server, dan tidak menimpa avatar custom.
         if ((avatarUrl == null || avatarUrl.trim().isEmpty) &&
             googleAvatarUrl != null &&
-            !avatarExplicitlyRemoved &&
+            !suppressGoogleAvatar &&
             accountStatus == AccountStatus.active) {
           try {
             await _client
@@ -174,11 +166,11 @@ class SupabaseAuthRepository implements AuthRepository {
             avatarUrl = googleAvatarUrl;
           } catch (_) {}
         }
-      } else if (googleAvatarUrl != null && !avatarExplicitlyRemoved) {
+      } else if (googleAvatarUrl != null) {
         avatarUrl = googleAvatarUrl;
       }
     } catch (_) {
-      if (!avatarExplicitlyRemoved) avatarUrl = googleAvatarUrl;
+      avatarUrl = googleAvatarUrl;
     }
 
     final emailVerified = user.emailConfirmedAt != null;
@@ -587,7 +579,10 @@ class SupabaseAuthRepository implements AuthRepository {
         if (domicileDistrictId != null)
           'domicile_district_id': domicileDistrictId,
         if (newAvatarUrl != null) 'avatar_url': newAvatarUrl,
+        if (newAvatarUrl != null) 'suppress_google_avatar': false,
         if (removeAvatar && newAvatarUrl == null) 'avatar_url': null,
+        if (removeAvatar && newAvatarUrl == null)
+          'suppress_google_avatar': true,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       };
 
@@ -604,15 +599,6 @@ class SupabaseAuthRepository implements AuthRepository {
           ...updatePayload,
         });
       }
-
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        if (removeAvatar && newAvatarUrl == null) {
-          await prefs.setBool(_avatarRemovedKey(userId), true);
-        } else if (newAvatarUrl != null) {
-          await prefs.setBool(_avatarRemovedKey(userId), false);
-        }
-      } catch (_) {}
 
       final session = await restoreSession();
       return AuthResult.ok(session);

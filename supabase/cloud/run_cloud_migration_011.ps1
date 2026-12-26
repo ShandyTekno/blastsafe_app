@@ -34,8 +34,14 @@ try {
     throw "Migrasi korektif 011 atau assertion gagal (exit=$LASTEXITCODE). Transaksi telah di-rollback."
   }
 
-  Write-Host "2/2 Verifikasi fungsi & migration history 011..."
+  Write-Host "2/2 Verifikasi kolom, fungsi & migration history 011..."
   $verifySql = @"
+SELECT column_name, data_type, column_default
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND table_name = 'profiles'
+  AND column_name = 'suppress_google_avatar';
+
 SELECT p.proname, p.prosecdef, p.proconfig
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid = p.pronamespace
