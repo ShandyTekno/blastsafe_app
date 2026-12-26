@@ -100,13 +100,18 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
               children: [
                 Row(
                   children: [
-                    TextButton.icon(
-                      onPressed: () => Navigator.of(context).maybePop(),
-                      icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                      label: const Text('Kembali'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.onSurface,
-                        padding: EdgeInsets.zero,
+                    Flexible(
+                      child: TextButton.icon(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                        label: const Text(
+                          'Kembali',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.onSurface,
+                          padding: EdgeInsets.zero,
+                        ),
                       ),
                     ),
                     const Spacer(),
@@ -165,8 +170,11 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                         },
                       ),
                       const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
                         children: [
                           const Text('Kata Sandi', style: AppTypography.labelM),
                           GestureDetector(
@@ -305,8 +313,9 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                 ),
                 const SizedBox(height: 28),
                 Center(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
                         'Belum punya akun? ',

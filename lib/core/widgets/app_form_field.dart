@@ -42,8 +42,11 @@ class BlastTextField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: AppTypography.labelM),
+            Flexible(
+              child: Text(label, style: AppTypography.labelM),
+            ),
             if (requiredField)
               Text(
                 ' *',

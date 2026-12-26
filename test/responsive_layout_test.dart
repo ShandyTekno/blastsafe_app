@@ -70,6 +70,7 @@ void main() {
       final oldHandler = FlutterError.onError;
       FlutterError.onError = (d) {
         errors.add(d);
+        oldHandler?.call(d);
       };
       addTearDown(() => FlutterError.onError = oldHandler);
 
