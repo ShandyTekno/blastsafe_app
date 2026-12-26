@@ -124,14 +124,6 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
 
     return Scaffold(
       backgroundColor: AppColors.canvasOf(context),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'home_create_report',
-        onPressed: () => _openCreateReport(context),
-        backgroundColor: AppColors.primaryOf(context),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_a_photo_outlined, size: 20),
-        label: const Text('Lapor'),
-      ),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
@@ -141,7 +133,7 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
             }
           },
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 88),
+            padding: const EdgeInsets.only(bottom: 28),
             children: [
               // ── HEADER MODERN & RINGKAS ──────────────────────────────────
               Padding(
@@ -339,6 +331,22 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                           ),
                         ),
                       ),
+                      if (pub.weatherUnavailable)
+                        InkWell(
+                          onTap: pub.fetchWeatherForSelectedDistrict,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 4,
+                              horizontal: 6,
+                            ),
+                            child: Text(
+                              'Coba Lagi',
+                              style: AppTypography.labelS.copyWith(
+                                color: AppColors.primaryOf(context),
+                              ),
+                            ),
+                          ),
+                        ),
                       InkWell(
                         onTap: () => _openDistrictSelector(context, pub),
                         child: Padding(
@@ -602,37 +610,86 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
               const BlastHairlineDivider(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Update Warga Terbaru',
-                            style: AppTypography.titleM.copyWith(
-                              color: AppColors.textPrimaryOf(context),
-                            ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Update Warga Terbaru',
+                                style: AppTypography.titleM.copyWith(
+                                  color: AppColors.textPrimaryOf(context),
+                                ),
+                              ),
+                              Text(
+                                'Ringkasan laporan komunitas, terpisah dari BMKG',
+                                style: AppTypography.bodyS.copyWith(
+                                  color: AppColors.textSecondaryOf(context),
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            'Ringkasan laporan komunitas, terpisah dari BMKG',
-                            style: AppTypography.bodyS.copyWith(
-                              color: AppColors.textSecondaryOf(context),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            if (widget.onSwitchTab != null) {
+                              widget.onSwitchTab!(2);
+                            } else {
+                              Navigator.of(context)
+                                  .pushNamed(AppRoutes.wargaForum);
+                            }
+                          },
+                          child: const Text('Lihat Semua'),
+                        ),
+                      ],
                     ),
-                    TextButton(
-                      onPressed: () {
-                        if (widget.onSwitchTab != null) {
-                          widget.onSwitchTab!(2);
-                        } else {
-                          Navigator.of(context)
-                              .pushNamed(AppRoutes.wargaForum);
-                        }
-                      },
-                      child: const Text('Lihat Semua'),
+                    const SizedBox(height: 8),
+                    InkWell(
+                      onTap: () => _openCreateReport(context),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSubtleOf(context),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.hairlineOf(context),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.add_a_photo_outlined,
+                              size: 18,
+                              color: AppColors.primaryOf(context),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Laporkan kondisi banjir atau hujan di sekitar Anda...',
+                                style: AppTypography.bodyS.copyWith(
+                                  color: AppColors.textSecondaryOf(context),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Lapor',
+                              style: AppTypography.labelM.copyWith(
+                                color: AppColors.primaryOf(context),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),

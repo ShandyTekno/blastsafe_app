@@ -113,20 +113,40 @@ serve(async (req: Request) => {
 
   const serviceClient = createClient(supabaseUrl, supabaseServiceRoleKey);
 
-  // Hapus objek Storage milik pengguna secara terotorisasi
-  for (const bucket of ["avatars", "laporan_images", "laporan_videos"]) {
+  // Hapus objek Storage milik pengguna secara terotorisasi (termasuk subfolder report_media_private)
+  for (const bucket of [
+    "avatars",
+    "laporan_images",
+    "laporan_videos",
+    "report_media_private",
+  ]) {
     try {
-      const { data: objects } = await serviceClient.storage.from(bucket).list(
+      const { data: entries } = await serviceClient.storage.from(bucket).list(
         user.id,
         { limit: 1000 },
       );
-      if (objects && objects.length > 0) {
-        const paths = objects
-          .filter((o) => o.name && !o.name.endsWith("/"))
-          .map((o) => `${user.id}/${o.name}`);
-        if (paths.length > 0) {
-          await serviceClient.storage.from(bucket).remove(paths);
+      if (!entries || entries.length === 0) continue;
+
+      const paths: string[] = [];
+      for (const entry of entries) {
+        if (!entry.name) continue;
+        // Jika entry adalah subfolder (e.g. <user_id>/<report_id>), list isinya
+        if (entry.id === null) {
+          const { data: nested } = await serviceClient.storage.from(bucket)
+            .list(`${user.id}/${entry.name}`, { limit: 200 });
+          if (nested) {
+            for (const sub of nested) {
+              if (sub.name && sub.id !== null) {
+                paths.push(`${user.id}/${entry.name}/${sub.name}`);
+              }
+            }
+          }
+        } else {
+          paths.push(`${user.id}/${entry.name}`);
         }
+      }
+      if (paths.length > 0) {
+        await serviceClient.storage.from(bucket).remove(paths);
       }
     } catch {
       // Lanjutkan cleanup bucket lain
