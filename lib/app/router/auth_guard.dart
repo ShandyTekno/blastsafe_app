@@ -18,9 +18,9 @@ enum InteractionGateResult {
 class AuthGuard {
   const AuthGuard._();
 
-  /// Cek apakah sesi boleh mengakses route Admin.
+  /// Cek apakah sesi boleh mengakses route Admin (wajib role admin, aktif, dan email terverifikasi).
   static bool canAccessAdmin(UserSession session) {
-    return session.isAdmin;
+    return session.isAdmin && session.emailVerified && !session.isGuest;
   }
 
   /// Cek apakah sesi boleh melakukan interaksi warga (like, komentar, simpan, lapor, profil lain).

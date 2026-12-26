@@ -1,6 +1,7 @@
 // lib/features/admin/moderation/admin_moderation_controller.dart
 // Controller untuk AI Moderation Center, Antrean Manual, Verifikasi Resmi, dan Moderasi Komentar.
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import '../../../app/configuration/app_config.dart';
 import '../../../core/models/blast_models.dart';
@@ -23,10 +24,12 @@ class AdminModerationController extends ChangeNotifier {
       : _repo = repository ?? SupabaseAdminModerationRepository();
 
   List<ModerationQueueItem> get allItems => List.unmodifiable(_queue);
-  bool get isAiDemoMode => _aiDemoMode;
-  bool get isAiPanelActive => AppConfig.aiModerationEnabled || _aiDemoMode;
+  bool get isAiDemoMode => kDebugMode && _aiDemoMode;
+  bool get isAiPanelActive =>
+      AppConfig.aiModerationEnabled || (kDebugMode && _aiDemoMode);
 
   void toggleAiDemoMode(bool enabled) {
+    if (!kDebugMode) return;
     _aiDemoMode = enabled;
     _queue = _queue.where((i) => !i.post.id.startsWith('demo_11d_')).toList();
     if (enabled) {
@@ -120,7 +123,7 @@ class AdminModerationController extends ChangeNotifier {
       return latest;
     }
 
-    if (_aiDemoMode && latest.post.id.startsWith('demo_11d_')) {
+    if (kDebugMode && _aiDemoMode && latest.post.id.startsWith('demo_11d_')) {
       _demoReevalCount++;
       final overQuota = _demoReevalCount > 5;
       final prev = latest.aiAssessment;
