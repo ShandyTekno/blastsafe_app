@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/router/app_router.dart';
 import '../../core/models/blast_models.dart';
+import '../forum/forum_repository.dart';
+import '../public_data/public_data_repository.dart';
 import 'auth_repository.dart';
 
 class AuthController extends ChangeNotifier {
@@ -337,6 +339,9 @@ class AuthController extends ChangeNotifier {
       _pendingEmailForVerification = null;
       _pendingReturnRoute = null;
       _pendingActionLabel = null;
+      // Bersihkan seluruh cache signed URL media privat saat logout.
+      SupabasePublicDataRepository.clearSignedUrlCache();
+      SupabaseForumRepository.clearSignedUrlCache();
     } finally {
       _isLoading = false;
       if (!deferNotify) notifyListeners();

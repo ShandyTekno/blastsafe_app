@@ -1,18 +1,78 @@
 -- ============================================================================
--- BlastSafe 2.0 - Corrective Migration 010 (DRAFT — Belum Diterapkan ke Cloud)
--- 1. Menambahkan author_avatar_url pada get_public_reports() & admin_get_moderation_queue()
---    dengan SET search_path = '' yang ketat (tidak membocorkan email/telepon privat).
--- 2. Menambahkan RPC get_active_map_reports(p_limit) untuk lifecycle 24 jam
---    laporan banjir & hujan berbasis waktu server (NOW() - INTERVAL '24 hours').
--- 3. Menambahkan index performa idx_report_capture_published_created_at.
--- 4. Mendukung status 'restricted' (Akses Terbatas HTTP 403) pada cctv_cameras.
+-- BlastSafe 2.0 - Corrective Migration 010 (FINAL — Menunggu Persetujuan Cloud)
+-- 1. Menggunakan index existing `idx_report_capture_state_time` (tanpa index duplikat).
+-- 2. Memperketat `guard_report_state_transitions()` dengan `SET search_path = ''`
+--    agar `created_at` ditentukan server (tidak dapat dimanipulasi client untuk
+--    memperpanjang masa aktif marker 24 jam) sambil mempertahankan `captured_at`.
+-- 3. Memperbarui `get_public_reports()` & `admin_get_moderation_queue()` dengan
+--    `author_avatar_url` (`SET search_path = ''`, tanpa membocorkan data privat).
+-- 4. Menambahkan RPC `get_active_map_reports(p_limit)` (lifecycle 24 jam server-side
+--    khusus kategori `banjir` & `hujan`; laporan lama tetap utuh di Forum/DB).
+-- 5. Mendukung status CCTV `'restricted'` (HTTP 403 / Akses Terbatas).
+-- 6. Menambahkan tabel & fungsi rate limit lintas-instance `private.routing_rate_limits`
+--    untuk Edge Function `route-directions` (khusus `service_role`).
 -- ============================================================================
 
--- 1. Index performa untuk query laporan published terbaru & peta aktif 24 jam
-CREATE INDEX IF NOT EXISTS idx_report_capture_published_created_at
+-- 1. Pastikan index kanonik existing tersedia (JANGAN buat index duplikat)
+CREATE INDEX IF NOT EXISTS idx_report_capture_state_time
   ON public.report_capture_metadata (publication_state, created_at DESC);
 
--- 2. Perbarui get_public_reports() dengan author_avatar_url (tanpa membocorkan data privat)
+-- 2. Perketat guard_report_state_transitions(): server-side created_at & SET search_path = ''
+CREATE OR REPLACE FUNCTION public.guard_report_state_transitions()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_authorized_rpc BOOLEAN;
+BEGIN
+  v_authorized_rpc := EXISTS (
+    SELECT 1 FROM private.rpc_context
+    WHERE tx_id = pg_catalog.txid_current()
+      AND scope = 'report_state_mutation'
+  );
+
+  IF TG_OP = 'INSERT' THEN
+    IF pg_catalog.to_regclass('public.laporan') IS NOT NULL AND EXISTS (
+      SELECT 1 FROM public.laporan l WHERE l.id::text = NEW.report_id
+    ) THEN
+      RAISE EXCEPTION 'Report ID % collides with legacy report ID', NEW.report_id;
+    END IF;
+
+    IF COALESCE(auth.role(), '') <> 'service_role' AND NOT v_authorized_rpc THEN
+      NEW.publication_state := 'uploading';
+      NEW.publication_source := 'none';
+      NEW.official_verification := 'unverified';
+      NEW.rejection_reason := NULL;
+      -- Server menentukan created_at; captured_at tetap dipertahankan sebagai metadata kamera.
+      NEW.created_at := pg_catalog.now();
+      NEW.updated_at := pg_catalog.now();
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    IF COALESCE(auth.role(), '') <> 'service_role' AND NOT v_authorized_rpc THEN
+      RAISE EXCEPTION 'Direct updates to report_capture_metadata are forbidden; use RPC';
+    END IF;
+    -- created_at tidak boleh diubah untuk memanipulasi masa berlaku marker 24 jam.
+    IF COALESCE(auth.role(), '') <> 'service_role' AND NOT v_authorized_rpc THEN
+      NEW.created_at := OLD.created_at;
+    ELSIF NEW.created_at IS DISTINCT FROM OLD.created_at AND COALESCE(auth.role(), '') <> 'service_role' THEN
+      NEW.created_at := OLD.created_at;
+    END IF;
+    NEW.updated_at := pg_catalog.now();
+    RETURN NEW;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.guard_report_state_transitions() FROM PUBLIC, anon, authenticated;
+
+-- 3. Perbarui get_public_reports() dengan author_avatar_url (tanpa membocorkan data privat)
 DROP FUNCTION IF EXISTS public.get_public_reports(INTEGER);
 
 CREATE OR REPLACE FUNCTION public.get_public_reports(p_limit INTEGER DEFAULT 60)
@@ -70,7 +130,7 @@ $$;
 REVOKE ALL ON FUNCTION public.get_public_reports(INTEGER) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_public_reports(INTEGER) TO anon, authenticated, service_role;
 
--- 3. RPC Peta Aktif 24 Jam (banjir & hujan >24 jam disembunyikan dari peta aktif, tetap ada di Forum/DB)
+-- 4. RPC Peta Aktif 24 Jam (banjir & hujan >= 24 jam tidak muncul di peta aktif; tetap ada di Forum/DB)
 CREATE OR REPLACE FUNCTION public.get_active_map_reports(p_limit INTEGER DEFAULT 100)
 RETURNS TABLE (
   report_id TEXT,
@@ -119,7 +179,7 @@ AS $$
     AND r.incident_lng IS NOT NULL
     AND (
       r.category NOT IN ('banjir', 'hujan')
-      OR r.created_at >= NOW() - INTERVAL '24 hours'
+      OR r.created_at > pg_catalog.now() - INTERVAL '24 hours'
     )
   ORDER BY r.created_at DESC
   LIMIT LEAST(GREATEST(COALESCE(p_limit, 100), 1), 200);
@@ -128,7 +188,7 @@ $$;
 REVOKE ALL ON FUNCTION public.get_active_map_reports(INTEGER) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_active_map_reports(INTEGER) TO anon, authenticated, service_role;
 
--- 4. Perbarui admin_get_moderation_queue() dengan author_avatar_url
+-- 5. Perbarui admin_get_moderation_queue() dengan author_avatar_url & SET search_path = ''
 DROP FUNCTION IF EXISTS public.admin_get_moderation_queue();
 
 CREATE OR REPLACE FUNCTION public.admin_get_moderation_queue()
@@ -203,7 +263,7 @@ $$;
 REVOKE ALL ON FUNCTION public.admin_get_moderation_queue() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_get_moderation_queue() TO authenticated, service_role;
 
--- 5. Dukung nilai health_status = 'restricted' pada cctv_cameras (jika ada check constraint)
+-- 6. Dukung nilai health_status = 'restricted' pada cctv_cameras
 DO $$
 DECLARE
   v_conname TEXT;
@@ -219,13 +279,74 @@ BEGIN
 
   IF v_conname IS NOT NULL THEN
     EXECUTE format('ALTER TABLE public.cctv_cameras DROP CONSTRAINT %I', v_conname);
-    ALTER TABLE public.cctv_cameras
-      ADD CONSTRAINT cctv_cameras_health_status_check
-      CHECK (health_status IN ('live', 'snapshot', 'offline', 'restricted', 'error', 'unsupported', 'inactive'));
   END IF;
+
+  ALTER TABLE public.cctv_cameras
+    ADD CONSTRAINT cctv_cameras_health_status_check
+    CHECK (health_status IN ('live', 'snapshot', 'offline', 'restricted', 'error', 'unsupported', 'inactive'));
 END $$;
 
--- 6. Catat versi migrasi 010 pada schema_migrations
+-- 7. Rate limit lintas-instance untuk Edge Function `route-directions` (khusus service_role)
+CREATE TABLE IF NOT EXISTS private.routing_rate_limits (
+  user_id UUID PRIMARY KEY,
+  window_start TIMESTAMPTZ NOT NULL DEFAULT pg_catalog.now(),
+  request_count INTEGER NOT NULL DEFAULT 1
+);
+
+REVOKE ALL ON TABLE private.routing_rate_limits FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.consume_routing_quota(
+  p_user_id UUID,
+  p_max_requests INTEGER DEFAULT 20,
+  p_window_seconds INTEGER DEFAULT 300
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_now TIMESTAMPTZ := pg_catalog.now();
+  v_row private.routing_rate_limits%ROWTYPE;
+BEGIN
+  IF p_user_id IS NULL THEN
+    RETURN FALSE;
+  END IF;
+
+  SELECT * INTO v_row
+  FROM private.routing_rate_limits
+  WHERE user_id = p_user_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    INSERT INTO private.routing_rate_limits (user_id, window_start, request_count)
+    VALUES (p_user_id, v_now, 1);
+    RETURN TRUE;
+  END IF;
+
+  IF v_row.window_start + pg_catalog.make_interval(secs => p_window_seconds) <= v_now THEN
+    UPDATE private.routing_rate_limits
+    SET window_start = v_now,
+        request_count = 1
+    WHERE user_id = p_user_id;
+    RETURN TRUE;
+  END IF;
+
+  IF v_row.request_count >= p_max_requests THEN
+    RETURN FALSE;
+  END IF;
+
+  UPDATE private.routing_rate_limits
+  SET request_count = v_row.request_count + 1
+  WHERE user_id = p_user_id;
+  RETURN TRUE;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.consume_routing_quota(UUID, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_routing_quota(UUID, INTEGER, INTEGER) TO service_role;
+
+-- 8. Catat versi migrasi 010 pada schema_migrations
 INSERT INTO supabase_migrations.schema_migrations (version, name)
 VALUES ('20261226000010', 'map_24h_lifecycle_and_avatars')
 ON CONFLICT (version) DO NOTHING;

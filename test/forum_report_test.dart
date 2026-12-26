@@ -247,6 +247,8 @@ class _MockPubRepo implements PublicDataRepository {
   @override
   Future<List<PublicReportItem>> fetchPublicReports() async => [];
   @override
+  Future<List<PublicReportItem>> fetchActiveMapReports() async => [];
+  @override
   Future<List<Shelter>> fetchShelters() async => [];
   @override
   Future<WeatherFetchResult> fetchWeatherForAdm4(String adm4Code) async =>

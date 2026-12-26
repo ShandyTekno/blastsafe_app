@@ -12,6 +12,7 @@ class ReverseGeocodingResult {
   final String kelurahan;
   final String kecamatan;
   final String city;
+  final bool isApproximate;
   final String? errorMessage;
 
   const ReverseGeocodingResult({
@@ -21,11 +22,13 @@ class ReverseGeocodingResult {
     this.kelurahan = '',
     this.kecamatan = '',
     this.city = '',
+    this.isApproximate = false,
     this.errorMessage,
   });
 
   factory ReverseGeocodingResult.fail(String message) => ReverseGeocodingResult(
         success: false,
+        isApproximate: true,
         errorMessage: message,
       );
 }
@@ -39,6 +42,8 @@ class ReverseGeocodingService {
     required double lat,
     required double lng,
   }) async {
+    // Gunakan zoom 18 untuk resolusi tingkat jalan yang lebih presisi
+    // dan pisahkan ekstraksi jalan, kelurahan, kecamatan, dan kota.
     final uri = Uri.https(
       'nominatim.openstreetmap.org',
       '/reverse',
@@ -46,7 +51,7 @@ class ReverseGeocodingService {
         'format': 'jsonv2',
         'lat': lat.toStringAsFixed(6),
         'lon': lng.toStringAsFixed(6),
-        'zoom': '17',
+        'zoom': '18',
         'addressdetails': '1',
         'accept-language': 'id',
       },
@@ -87,19 +92,25 @@ class ReverseGeocodingService {
         addressMap['footway'],
         addressMap['residential'],
       ]);
-      final kelurahan = _firstNonEmpty([
-        addressMap['village'],
-        addressMap['suburb'],
-        addressMap['quarter'],
-        addressMap['neighbourhood'],
-        addressMap['hamlet'],
-      ]);
       final kecamatan = _firstNonEmpty([
         addressMap['city_district'],
         addressMap['subdistrict'],
         addressMap['district'],
         addressMap['county'],
       ]);
+      // Resolusi kelurahan secara terpisah; hindari mengambil nama yang sama persis
+      // dengan kecamatan atau area terlalu luas sebagai kelurahan.
+      final rawKelurahan = _firstNonEmpty([
+        addressMap['village'],
+        addressMap['suburb'],
+        addressMap['quarter'],
+        addressMap['neighbourhood'],
+      ]);
+      final kelurahan =
+          (rawKelurahan.isNotEmpty &&
+                  rawKelurahan.toLowerCase() != kecamatan.toLowerCase())
+              ? rawKelurahan
+              : '';
       final city = _firstNonEmpty([
         addressMap['city'],
         addressMap['town'],
@@ -127,6 +138,13 @@ class ReverseGeocodingService {
         );
       }
 
+      final addressType = (decoded['addresstype']?.toString() ?? '').toLowerCase();
+      final isApprox = road.isEmpty ||
+          kelurahan.isEmpty ||
+          addressType == 'city' ||
+          addressType == 'county' ||
+          addressType == 'state';
+
       return ReverseGeocodingResult(
         success: true,
         formattedAddress: formatted,
@@ -134,6 +152,7 @@ class ReverseGeocodingService {
         kelurahan: kelurahan,
         kecamatan: kecamatan,
         city: city,
+        isApproximate: isApprox,
       );
     } catch (_) {
       return ReverseGeocodingResult.fail(

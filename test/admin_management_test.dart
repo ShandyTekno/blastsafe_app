@@ -86,6 +86,9 @@ class _MockAuthRepo implements AuthRepository {
 }
 
 class _MockPublicRepo implements PublicDataRepository {
+  @override
+  Future<List<PublicReportItem>> fetchActiveMapReports() async => [];
+
   List<DistrictInfo> districtsData = [
     const DistrictInfo(
       id: '18.71.05',

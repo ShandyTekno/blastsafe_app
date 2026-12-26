@@ -2,6 +2,7 @@
 // Implementasi Peta Interaktif 2.0 (warga_peta_interaktif + b2_filter_lapisan_peta
 // + b2_peta_*_terpilih) menggunakan flutter_map.
 
+import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -43,11 +44,24 @@ class _MapScreenV2State extends State<MapScreenV2>
   double _currentZoom = 13.0;
   bool _locatingUser = false;
   String? _highlightedReportId;
+  PublicReportItem? _highlightedReportItem;
+  Timer? _expiryTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Timer lokal ringan (tanpa polling jaringan) untuk menyembunyikan marker
+    // banjir/hujan yang melewati batas 24 jam secara real-time saat layar Peta terbuka.
+    _expiryTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!mounted) return;
+      final pub = context.read<PublicDataController>();
+      final hasNewlyExpired =
+          pub.activeMapReports.any((r) => r.isExpiredForActiveMap());
+      if (hasNewlyExpired) {
+        setState(() {});
+      }
+    });
   }
 
   @override
@@ -60,6 +74,7 @@ class _MapScreenV2State extends State<MapScreenV2>
 
   @override
   void dispose() {
+    _expiryTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _searchCtrl.dispose();
     _mapController.dispose();
@@ -533,6 +548,7 @@ class _MapScreenV2State extends State<MapScreenV2>
         if (!mounted) return;
         setState(() {
           _highlightedReportId = focused.id;
+          _highlightedReportItem = focused;
           _currentZoom = 16.5;
         });
         _mapController.move(LatLng(focused.lat!, focused.lng!), 16.5);
@@ -618,7 +634,13 @@ class _MapScreenV2State extends State<MapScreenV2>
       }
     }
 
-    for (final r in pub.publicReports) {
+    final mapReports = <PublicReportItem>[...pub.activeMapReports];
+    if (_highlightedReportItem != null &&
+        !mapReports.any((e) => e.id == _highlightedReportItem!.id)) {
+      mapReports.add(_highlightedReportItem!);
+    }
+
+    for (final r in mapReports) {
       if (r.lat == null || r.lng == null) continue;
       final isHighlighted = r.id == _highlightedReportId;
       final isExpired24h = r.isExpiredForActiveMap();

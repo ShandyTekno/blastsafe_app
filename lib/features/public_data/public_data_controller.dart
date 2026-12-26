@@ -55,6 +55,7 @@ class PublicDataController extends ChangeNotifier {
   List<Shelter> _shelters = [];
   List<CctvCamera> _cctvCameras = [];
   List<PublicReportItem> _publicReports = [];
+  List<PublicReportItem> _activeMapReports = [];
   List<AdminNotification> _announcements = [];
   PublicReportItem? _focusedReport;
 
@@ -97,6 +98,8 @@ class PublicDataController extends ChangeNotifier {
   List<Shelter> get shelters => List.unmodifiable(_shelters);
   List<CctvCamera> get cctvCameras => List.unmodifiable(_cctvCameras);
   List<PublicReportItem> get publicReports => List.unmodifiable(_publicReports);
+  List<PublicReportItem> get activeMapReports =>
+      List.unmodifiable(_activeMapReports);
   List<AdminNotification> get announcements => List.unmodifiable(_announcements);
 
   BmkgWeather? get weather => _weather;
@@ -195,6 +198,7 @@ class PublicDataController extends ChangeNotifier {
         _repo.fetchShelters(),
         _repo.fetchCctvCameras(),
         _repo.fetchPublicReports(),
+        _repo.fetchActiveMapReports(),
         _repo.fetchAnnouncements(),
       ]).timeout(const Duration(seconds: 15));
 
@@ -202,7 +206,8 @@ class PublicDataController extends ChangeNotifier {
       _shelters = results[1] as List<Shelter>;
       _cctvCameras = results[2] as List<CctvCamera>;
       _publicReports = results[3] as List<PublicReportItem>;
-      _announcements = results[4] as List<AdminNotification>;
+      _activeMapReports = results[4] as List<PublicReportItem>;
+      _announcements = results[5] as List<AdminNotification>;
       _lastSyncedAt = DateTime.now();
     } catch (e) {
       _loadError = 'Gagal memuat data publik. Periksa koneksi internet Anda.';

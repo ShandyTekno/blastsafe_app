@@ -49,6 +49,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   bool _loadingGps = false;
   bool _loadingAddress = false;
   bool _userEditedAddress = false;
+  bool _isApproximateAddress = false;
   String? _gpsError;
   String? _addressError;
   final ReverseGeocodingService _geocoding = const ReverseGeocodingService();
@@ -223,6 +224,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     if (!mounted) return;
     setState(() {
       _loadingAddress = false;
+      _isApproximateAddress = res.isApproximate;
       if (res.success && res.formattedAddress.isNotEmpty) {
         if (force || !_userEditedAddress) {
           _locationLabelCtrl.text = res.formattedAddress;
@@ -598,12 +600,30 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                               color: AppColors.statusBahaya,
                             ),
                           )
-                        else if (_incidentLat != null)
+                        else if (_incidentLat != null) ...[
                           SourceLabel(
                             sourceText:
                                 'Koordinat: ${_incidentLat!.toStringAsFixed(5)}, ${_incidentLng!.toStringAsFixed(5)} · Akurasi ±${_captureAccuracy.toInt()} m',
                             icon: Icons.my_location_rounded,
                           ),
+                          if (_captureAccuracy > 30 || _isApproximateAddress) ...[
+                            const SizedBox(height: 6),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppColors.waspadaSoft,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                'Perkiraan lokasi (${_captureAccuracy > 30 ? 'akurasi GPS ±${_captureAccuracy.toInt()} m' : 'nama jalan/kelurahan belum lengkap'}). Anda dapat mengoreksi nama alamat atau menggeser pin secara manual tanpa mengubah koordinat asli pengambilan media.',
+                                style: AppTypography.bodyS.copyWith(
+                                  color: AppColors.waspadaText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ],
                     ),
                   ),

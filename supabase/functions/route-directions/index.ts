@@ -1,8 +1,13 @@
 // supabase/functions/route-directions/index.ts
 // BlastSafe 2.0 — Smart Maps In-App Road Routing via OpenRouteService (HeiGIT)
-// Rahasia ORS_API_KEY hanya disimpan di Supabase Edge Function Secrets (tidak pernah di Flutter/APK/Git).
+// Endpoint resmi terkini: https://api.heigit.org/v2/directions/{profile}/geojson
+// Keamanan:
+//   - Wajib sesi autentikasi Supabase Auth yang valid (Authorization: Bearer <jwt>).
+//   - Kuota lintas-instance ditegakkan di PostgreSQL (`public.consume_routing_quota`).
+//   - `ORS_API_KEY` hanya dibaca dari Supabase Edge Function Secrets (tidak pernah di client/APK/Git).
 
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -17,19 +22,15 @@ const ALLOWED_PROFILES = new Set([
   "cycling-regular",
 ]);
 
-// Rate limit ringan per IP (maks 30 permintaan / menit)
-const rateMap = new Map<string, { count: number; resetAt: number }>();
+const MAX_DISTANCE_KM = 150;
+const QUOTA_MAX_REQUESTS = 20;
+const QUOTA_WINDOW_SECONDS = 300; // 20 permintaan / 5 menit per pengguna
 
-function checkRateLimit(key: string): boolean {
-  const now = Date.now();
-  const entry = rateMap.get(key);
-  if (!entry || now > entry.resetAt) {
-    rateMap.set(key, { count: 1, resetAt: now + 60_000 });
-    return true;
-  }
-  if (entry.count >= 30) return false;
-  entry.count += 1;
-  return true;
+function jsonResponse(payload: Record<string, unknown>, status: number) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+  });
 }
 
 function isValidCoord(lat: unknown, lng: unknown): boolean {
@@ -45,50 +46,128 @@ function isValidCoord(lat: unknown, lng: unknown): boolean {
   );
 }
 
+function haversineKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const r = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * r * Math.asin(Math.sqrt(a));
+}
+
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
   }
 
   if (req.method !== "POST") {
-    return new Response(
-      JSON.stringify({ ok: false, code: "METHOD_NOT_ALLOWED" }),
+    return jsonResponse({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405);
+  }
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim();
+  const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")?.trim();
+  const supabaseServiceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
+    ?.trim();
+  const orsApiKey = Deno.env.get("ORS_API_KEY")?.trim();
+
+  if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceRoleKey) {
+    return jsonResponse(
       {
-        status: 405,
-        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+        ok: false,
+        code: "SERVER_ENV_INCOMPLETE",
+        message: "Konfigurasi backend routing belum lengkap.",
       },
+      503,
     );
   }
 
-  const clientIp =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  if (!checkRateLimit(clientIp)) {
-    return new Response(
-      JSON.stringify({
+  // 1. Wajib autentikasi pengguna aktual (bukan proxy routing publik terbuka)
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const token = authHeader.startsWith("Bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+  if (!token) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "UNAUTHORIZED",
+        message:
+          "Masuk ke akun BlastSafe untuk menggunakan pratinjau rute in-app, atau gunakan Google Maps eksternal.",
+      },
+      401,
+    );
+  }
+
+  const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: userData, error: userErr } = await userClient.auth.getUser(
+    token,
+  );
+  if (userErr || !userData?.user) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "INVALID_SESSION",
+        message: "Sesi autentikasi tidak valid atau telah kedaluwarsa.",
+      },
+      401,
+    );
+  }
+
+  const userId = userData.user.id;
+
+  // 2. Pembatasan kuota lintas-instance di PostgreSQL (service_role)
+  const adminClient = createClient(supabaseUrl, supabaseServiceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: allowed, error: quotaErr } = await adminClient.rpc(
+    "consume_routing_quota",
+    {
+      p_user_id: userId,
+      p_max_requests: QUOTA_MAX_REQUESTS,
+      p_window_seconds: QUOTA_WINDOW_SECONDS,
+    },
+  );
+  if (quotaErr) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "QUOTA_CHECK_UNAVAILABLE",
+        message: "Pemeriksaan kuota routing belum tersedia di server.",
+      },
+      503,
+    );
+  }
+  if (allowed !== true) {
+    return jsonResponse(
+      {
         ok: false,
         code: "RATE_LIMITED",
-        message: "Terlalu banyak permintaan rute. Coba lagi dalam 1 menit.",
-      }),
-      {
-        status: 429,
-        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+        message:
+          "Batas permintaan rute tercapai (maks. 20 permintaan per 5 menit). Coba lagi nanti atau gunakan Google Maps.",
       },
+      429,
     );
   }
 
-  const orsApiKey = Deno.env.get("ORS_API_KEY")?.trim();
+  // 3. Pastikan ORS_API_KEY sudah dikonfigurasi di Supabase Secrets
   if (!orsApiKey) {
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         ok: false,
         code: "ORS_NOT_CONFIGURED",
         message:
           "Layanan rute jalan di dalam aplikasi belum dikonfigurasi di server.",
-      }),
-      {
-        status: 503,
-        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
       },
+      503,
     );
   }
 
@@ -96,28 +175,56 @@ serve(async (req: Request) => {
     const body = await req.json();
     const origin = body?.origin;
     const destination = body?.destination;
-    const profile = ALLOWED_PROFILES.has(body?.profile)
-      ? String(body.profile)
+    const rawProfile = typeof body?.profile === "string"
+      ? body.profile.trim()
       : "driving-car";
+
+    if (!ALLOWED_PROFILES.has(rawProfile)) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: "INVALID_PROFILE",
+          message: "Mode transportasi tidak didukung.",
+        },
+        400,
+      );
+    }
 
     if (
       !isValidCoord(origin?.lat, origin?.lng) ||
       !isValidCoord(destination?.lat, destination?.lng)
     ) {
-      return new Response(
-        JSON.stringify({
+      return jsonResponse(
+        {
           ok: false,
           code: "INVALID_COORDINATES",
           message: "Koordinat asal atau tujuan tidak valid.",
-        }),
-        {
-          status: 400,
-          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
         },
+        400,
       );
     }
 
-    const orsUrl = `https://api.openrouteservice.org/v2/directions/${profile}/geojson`;
+    const directKm = haversineKm(
+      origin.lat,
+      origin.lng,
+      destination.lat,
+      destination.lng,
+    );
+    if (directKm > MAX_DISTANCE_KM) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: "DISTANCE_EXCEEDED",
+          message:
+            "Jarak rute melebihi batas pratinjau dalam aplikasi (150 km). Gunakan Google Maps eksternal.",
+        },
+        400,
+      );
+    }
+
+    // Endpoint resmi OpenRouteService HeiGIT terkini (api.heigit.org)
+    const orsUrl =
+      `https://api.heigit.org/v2/directions/${rawProfile}/geojson`;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10_000);
 
@@ -141,17 +248,14 @@ serve(async (req: Request) => {
     clearTimeout(timeoutId);
 
     if (!orsResp.ok) {
-      return new Response(
-        JSON.stringify({
+      return jsonResponse(
+        {
           ok: false,
           code: "ORS_UPSTREAM_ERROR",
           status: orsResp.status,
           message: "Gagal menghitung rute jalan dari penyedia navigasi.",
-        }),
-        {
-          status: 502,
-          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
         },
+        502,
       );
     }
 
@@ -173,32 +277,26 @@ serve(async (req: Request) => {
       durationSeconds: Number(s.duration ?? 0),
     }));
 
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         ok: true,
-        profile,
+        profile: rawProfile,
         distanceMeters: Number(summary.distance ?? 0),
         durationSeconds: Number(summary.duration ?? 0),
         coordinates,
         steps,
         attribution: "OpenRouteService (HeiGIT) / OpenStreetMap",
-      }),
-      {
-        status: 200,
-        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
       },
+      200,
     );
   } catch (_) {
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         ok: false,
         code: "ROUTING_EXCEPTION",
         message: "Permintaan rute gagal diproses atau timeout.",
-      }),
-      {
-        status: 500,
-        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
       },
+      500,
     );
   }
 });

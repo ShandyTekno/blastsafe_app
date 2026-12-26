@@ -20,6 +20,12 @@ import 'package:blastsafe/features/shelters/shelter_list_screen.dart';
 import 'package:blastsafe/models/app_models.dart';
 
 class MockPublicDataRepository implements PublicDataRepository {
+  @override
+  Future<List<PublicReportItem>> fetchActiveMapReports() async =>
+      (await fetchPublicReports())
+          .where((r) => !r.isExpiredForActiveMap())
+          .toList();
+
   bool simulateError = false;
   bool simulateGpsDenied = false;
   bool simulateWeatherUnavailable = false;

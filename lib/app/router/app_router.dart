@@ -389,7 +389,7 @@ class _AuthCallbackLoadingScreenState
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text(
-          'Email telah diverifikasi. Silakan masuk dengan akun Anda untuk melanjutkan.',
+          'Sesi belum terdeteksi otomatis. Silakan masuk dengan akun Anda untuk melanjutkan dan memeriksa status verifikasi email.',
         ),
       ),
     );

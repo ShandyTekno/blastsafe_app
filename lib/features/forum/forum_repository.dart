@@ -46,15 +46,35 @@ class SupabaseForumRepository implements ForumRepository {
 
   SupabaseClient get _client => Supabase.instance.client;
 
+  static final Map<String, ({String url, DateTime expiresAt})> _signedUrlCache =
+      {};
+
+  /// Bersihkan cache signed URL privat saat logout agar tidak tersisa di memori.
+  static void clearSignedUrlCache() {
+    _signedUrlCache.clear();
+  }
+
   Future<String?> _resolveMediaUrl(String? raw) async {
     if (raw == null || raw.trim().isEmpty) return null;
     if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+    final cached = _signedUrlCache[raw];
+    // TTL cache 30 menit utk signed URL 60 menit — tidak pernah dipakai mendekati kedaluwarsa.
+    if (cached != null && DateTime.now().isBefore(cached.expiresAt)) {
+      return cached.url;
+    }
+    _signedUrlCache.remove(raw);
     try {
-      return await _client.storage
+      final url = await _client.storage
           .from('report_media_private')
-          .createSignedUrl(raw, 3600);
+          .createSignedUrl(raw, 3600)
+          .timeout(const Duration(seconds: 6));
+      _signedUrlCache[raw] = (
+        url: url,
+        expiresAt: DateTime.now().add(const Duration(minutes: 30)),
+      );
+      return url;
     } catch (_) {
-      return raw;
+      return null;
     }
   }
 

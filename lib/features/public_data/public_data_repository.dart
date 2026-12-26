@@ -147,6 +147,7 @@ abstract class PublicDataRepository {
   Future<List<Shelter>> fetchShelters();
   Future<List<CctvCamera>> fetchCctvCameras();
   Future<List<PublicReportItem>> fetchPublicReports();
+  Future<List<PublicReportItem>> fetchActiveMapReports();
   Future<List<AdminNotification>> fetchAnnouncements();
   Future<WeatherFetchResult> fetchWeatherForAdm4(String adm4Code);
   Future<GpsLocationResult> fetchCurrentGps();
@@ -326,13 +327,20 @@ class SupabasePublicDataRepository implements PublicDataRepository {
   static final Map<String, ({String url, DateTime expiresAt})> _signedUrlCache =
       {};
 
+  /// Bersihkan cache signed URL privat (wajib dipanggil saat logout).
+  static void clearSignedUrlCache() {
+    _signedUrlCache.clear();
+  }
+
   Future<String?> _resolveSignedUrl(String? rawKey) async {
     if (rawKey == null || rawKey.isEmpty) return null;
     if (rawKey.startsWith('http')) return rawKey;
     final cached = _signedUrlCache[rawKey];
+    // Pastikan URL tidak pernah dipakai mendekati/melampaui waktu kedaluwarsa (TTL cache 30 mnt utk signed URL 60 mnt).
     if (cached != null && DateTime.now().isBefore(cached.expiresAt)) {
       return cached.url;
     }
+    _signedUrlCache.remove(rawKey);
     try {
       final url = await _client.storage
           .from('report_media_private')
@@ -340,7 +348,7 @@ class SupabasePublicDataRepository implements PublicDataRepository {
           .timeout(const Duration(seconds: 6));
       _signedUrlCache[rawKey] = (
         url: url,
-        expiresAt: DateTime.now().add(const Duration(minutes: 45)),
+        expiresAt: DateTime.now().add(const Duration(minutes: 30)),
       );
       return url;
     } catch (_) {
@@ -399,6 +407,74 @@ class SupabasePublicDataRepository implements PublicDataRepository {
     for (final r in reports) {
       final item = PublicReportItem.fromLegacy(r);
       if (item.isPublic && !existingIds.contains(item.id)) {
+        result.add(item);
+      }
+    }
+    return result;
+  }
+
+  @override
+  Future<List<PublicReportItem>> fetchActiveMapReports() async {
+    final result = <PublicReportItem>[];
+    var rpcSucceeded = false;
+    try {
+      final rows = await _client
+          .rpc('get_active_map_reports', params: {'p_limit': 100})
+          .timeout(const Duration(seconds: 10));
+      rpcSucceeded = true;
+      final list = (rows as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      final mediaUrls = await Future.wait(
+        list.map((m) => _resolveSignedUrl(m['media_object_key']?.toString())),
+      );
+      for (var i = 0; i < list.length; i++) {
+        final m = list[i];
+        result.add(
+          PublicReportItem(
+            id: m['report_id'].toString(),
+            description: m['description']?.toString() ?? '',
+            location: m['location_label']?.toString() ?? 'Bandar Lampung',
+            createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ??
+                DateTime.now(),
+            reporterName: m['author_name']?.toString() ?? 'Warga',
+            reporterUsername: m['author_username']?.toString(),
+            reporterAvatarUrl: m['author_avatar_url']?.toString(),
+            category: ReportCategory.fromString(m['category']?.toString()),
+            publicationState: PublicationState.published,
+            publicationSource: switch (m['publication_source']?.toString()) {
+              'ai' => PublicationSource.ai,
+              'admin' => PublicationSource.admin,
+              _ => PublicationSource.none,
+            },
+            officialVerification:
+                m['official_verification']?.toString() == 'verified'
+                    ? OfficialVerification.verified
+                    : OfficialVerification.unverified,
+            mediaUrl: mediaUrls[i],
+            isVideo: m['is_video'] == true,
+            lat: (m['incident_lat'] as num?)?.toDouble(),
+            lng: (m['incident_lng'] as num?)?.toDouble(),
+            districtId: m['district_id']?.toString(),
+          ),
+        );
+      }
+    } catch (_) {
+      // Fallback aman sebelum Migrasi 010 diterapkan di Cloud.
+      if (!rpcSucceeded) {
+        final all = await fetchPublicReports();
+        return all.where((r) => !r.isExpiredForActiveMap()).toList();
+      }
+    }
+
+    // Gabungkan laporan legacy yang masih aktif (<24 jam utk banjir/hujan) agar kompatibel.
+    final existingIds = result.map((e) => e.id).toSet();
+    final legacyReports = await _db.getReports();
+    for (final r in legacyReports) {
+      final item = PublicReportItem.fromLegacy(r);
+      if (item.isPublic &&
+          !existingIds.contains(item.id) &&
+          !item.isExpiredForActiveMap()) {
         result.add(item);
       }
     }

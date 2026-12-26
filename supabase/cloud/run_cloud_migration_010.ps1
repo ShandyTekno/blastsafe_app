@@ -1,6 +1,7 @@
 # BlastSafe 2.0 - Single-Transaction Corrective Migration 010 Runner
-# Menjalankan 20261226000010_map_24h_lifecycle_and_avatars.sql dalam SATU transaksi
-# (--single-transaction, ON_ERROR_STOP=1) tanpa mengulang migrasi 001..009.
+# Menjalankan 20261226000010_map_24h_lifecycle_and_avatars.sql
+# + 02d_pre_commit_assertions_010.sql dalam SATU proses psql (--single-transaction),
+# rollback otomatis jika ada assertion yang gagal, tanpa mengulang 001..009.
 
 $ErrorActionPreference = "Stop"
 
@@ -19,7 +20,7 @@ try {
   $plainPass = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
   $env:PGPASSWORD = $plainPass
 
-  Write-Host "1/2 Menjalankan migrasi korektif 010 dalam 1 transaksi..."
+  Write-Host "1/2 Menjalankan migrasi korektif 010 + pre-commit security assertions dalam 1 transaksi..."
   docker run --rm `
     -e PGPASSWORD `
     -v "${supabaseDir}:/work:ro" `
@@ -27,24 +28,38 @@ try {
     psql "$conn" `
     --single-transaction `
     -v ON_ERROR_STOP=1 `
-    -f /work/migrations/20261226000010_map_24h_lifecycle_and_avatars.sql
+    -f /work/migrations/20261226000010_map_24h_lifecycle_and_avatars.sql `
+    -f /work/cloud/02d_pre_commit_assertions_010.sql
 
   if ($LASTEXITCODE -ne 0) {
-    throw "Migrasi korektif 010 gagal (exit=$LASTEXITCODE). Transaksi telah di-rollback."
+    throw "Migrasi korektif 010 atau assertion gagal (exit=$LASTEXITCODE). Transaksi telah di-rollback."
   }
 
-  Write-Host "2/2 Verifikasi fungsi, index, dan migration history 010..."
+  Write-Host "2/2 Verifikasi pasca-migrasi 010 (fungsi, index kanonik, constraint CCTV, & history)..."
   $verifySql = @"
-SELECT p.proname, p.proconfig
+SELECT p.proname, p.prosecdef, p.proconfig
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public'
-  AND p.proname IN ('get_public_reports', 'get_active_map_reports', 'admin_get_moderation_queue');
+  AND p.proname IN (
+    'guard_report_state_transitions',
+    'get_public_reports',
+    'get_active_map_reports',
+    'admin_get_moderation_queue',
+    'consume_routing_quota'
+  )
+ORDER BY p.proname;
 
 SELECT indexname
 FROM pg_indexes
 WHERE schemaname = 'public'
-  AND indexname = 'idx_report_capture_published_created_at';
+  AND tablename = 'report_capture_metadata'
+ORDER BY indexname;
+
+SELECT conname, pg_get_constraintdef(oid) AS def
+FROM pg_constraint
+WHERE conrelid = 'public.cctv_cameras'::regclass
+  AND conname = 'cctv_cameras_health_status_check';
 
 SELECT version, name
 FROM supabase_migrations.schema_migrations
@@ -60,7 +75,7 @@ WHERE version = '20261226000010';
     throw "Verifikasi pasca-migrasi 010 gagal dengan exit code $LASTEXITCODE."
   }
 
-  Write-Host "SELESAI: Migrasi korektif 010 dan verifikasi Cloud berhasil."
+  Write-Host "SELESAI: Migrasi korektif 010, pre-commit assertions, dan verifikasi Cloud berhasil."
 }
 finally {
   Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
