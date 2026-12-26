@@ -324,191 +324,221 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                 const Text('Komentar & Balasan', style: AppTypography.titleM),
                 const SizedBox(height: 10),
                 if (topLevelComments.isEmpty)
-                  const BlastCard(
-                    child: Text(
-                      'Belum ada komentar. Jadilah yang pertama memberikan tanggapan yang membantu.',
-                      style: AppTypography.bodyS,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Center(
+                      child: Text(
+                        'Belum ada komentar. Jadilah yang pertama memberikan tanggapan yang membantu.',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.onSurfaceMuted,
+                        ),
+                      ),
                     ),
                   )
                 else
                   ...topLevelComments.map((c) {
                     final replies =
                         comments.where((r) => r.parentId == c.id).toList();
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: BlastCard(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                CircleAvatar(
-                                  radius: 18,
-                                  backgroundColor: AppColors.primaryContainer,
-                                  backgroundImage: (c.authorAvatarUrl != null &&
-                                          c.authorAvatarUrl!.startsWith('http'))
-                                      ? CachedNetworkImageProvider(
-                                          c.authorAvatarUrl!,
-                                        )
-                                      : null,
-                                  child: (c.authorAvatarUrl == null ||
-                                          !c.authorAvatarUrl!.startsWith('http'))
-                                      ? Text(
-                                          c.authorName.trim().isNotEmpty
-                                              ? c.authorName
-                                                  .trim()[0]
-                                                  .toUpperCase()
-                                              : 'W',
-                                          style: AppTypography.labelM.copyWith(
-                                            color: AppColors.primary,
-                                            fontWeight: FontWeight.w700,
+                    final hasAvatar = c.authorAvatarUrl != null &&
+                        c.authorAvatarUrl!.startsWith('http');
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              CircleAvatar(
+                                radius: 18,
+                                backgroundColor: AppColors.primaryContainer,
+                                backgroundImage: hasAvatar
+                                    ? CachedNetworkImageProvider(
+                                        c.authorAvatarUrl!,
+                                      )
+                                    : null,
+                                child: !hasAvatar
+                                    ? Text(
+                                        c.authorName.trim().isNotEmpty
+                                            ? c.authorName
+                                                .trim()[0]
+                                                .toUpperCase()
+                                            : 'W',
+                                        style: AppTypography.labelM.copyWith(
+                                          color: AppColors.primary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            c.authorName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTypography.titleS,
                                           ),
-                                        )
-                                      : null,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              c.authorName,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: AppTypography.titleS,
-                                            ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          _formatRelativeTime(c.createdAt),
+                                          style: AppTypography.bodyS.copyWith(
+                                            color: AppColors.onSurfaceMuted,
                                           ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            _formatRelativeTime(c.createdAt),
-                                            style: AppTypography.bodyS.copyWith(
-                                              color: AppColors.onSurfaceMuted,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(c.body, style: AppTypography.bodyM),
-                                      const SizedBox(height: 4),
-                                      GestureDetector(
-                                        onTap: () =>
-                                            setState(() => _replyingTo = c),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(c.body, style: AppTypography.bodyM),
+                                    const SizedBox(height: 6),
+                                    GestureDetector(
+                                      onTap: () =>
+                                          setState(() => _replyingTo = c),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 2,
+                                        ),
                                         child: Text(
                                           'Balas',
                                           style: AppTypography.labelM.copyWith(
-                                            color: AppColors.primary,
+                                            color: AppColors.onSurfaceSecondary,
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (replies.isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              ...replies.map(
-                                (rep) => Container(
-                                  margin: const EdgeInsets.only(
-                                    left: 28,
-                                    top: 8,
-                                  ),
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surface,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: const Border(
-                                      left: BorderSide(
-                                        color: AppColors.primary,
-                                        width: 2.5,
-                                      ),
                                     ),
-                                  ),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      CircleAvatar(
-                                        radius: 13,
-                                        backgroundColor:
-                                            AppColors.primaryContainer,
-                                        backgroundImage: (rep.authorAvatarUrl !=
-                                                    null &&
-                                                rep.authorAvatarUrl!
-                                                    .startsWith('http'))
-                                            ? CachedNetworkImageProvider(
-                                                rep.authorAvatarUrl!,
-                                              )
-                                            : null,
-                                        child: (rep.authorAvatarUrl == null ||
-                                                !rep.authorAvatarUrl!
-                                                    .startsWith('http'))
-                                            ? Text(
-                                                rep.authorName.trim().isNotEmpty
-                                                    ? rep.authorName
-                                                        .trim()[0]
-                                                        .toUpperCase()
-                                                    : 'W',
-                                                style:
-                                                    AppTypography.bodyS.copyWith(
-                                                  color: AppColors.primary,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              )
-                                            : null,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
+                                    if (replies.isNotEmpty)
+                                      Container(
+                                        margin: const EdgeInsets.only(top: 10),
+                                        padding: const EdgeInsets.only(left: 12),
+                                        decoration: const BoxDecoration(
+                                          border: Border(
+                                            left: BorderSide(
+                                              color: AppColors.outline,
+                                              width: 1.5,
+                                            ),
+                                          ),
+                                        ),
                                         child: Column(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                Flexible(
-                                                  child: Text(
-                                                    rep.authorName,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: AppTypography.labelM,
+                                          children: replies.map((rep) {
+                                            final repHasAvatar =
+                                                rep.authorAvatarUrl != null &&
+                                                    rep.authorAvatarUrl!
+                                                        .startsWith('http');
+                                            return Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: 10,
+                                              ),
+                                              child: Row(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  CircleAvatar(
+                                                    radius: 13,
+                                                    backgroundColor: AppColors
+                                                        .primaryContainer,
+                                                    backgroundImage: repHasAvatar
+                                                        ? CachedNetworkImageProvider(
+                                                            rep.authorAvatarUrl!,
+                                                          )
+                                                        : null,
+                                                    child: !repHasAvatar
+                                                        ? Text(
+                                                            rep.authorName
+                                                                    .trim()
+                                                                    .isNotEmpty
+                                                                ? rep.authorName
+                                                                    .trim()[0]
+                                                                    .toUpperCase()
+                                                                : 'W',
+                                                            style: AppTypography
+                                                                .bodyS
+                                                                .copyWith(
+                                                              color: AppColors
+                                                                  .primary,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
+                                                          )
+                                                        : null,
                                                   ),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Text(
-                                                  _formatRelativeTime(
-                                                    rep.createdAt,
+                                                  const SizedBox(width: 8),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Row(
+                                                          children: [
+                                                            Flexible(
+                                                              child: Text(
+                                                                rep.authorName,
+                                                                maxLines: 1,
+                                                                overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                style: AppTypography
+                                                                    .labelM
+                                                                    .copyWith(
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                            const SizedBox(
+                                                              width: 6,
+                                                            ),
+                                                            Text(
+                                                              _formatRelativeTime(
+                                                                rep.createdAt,
+                                                              ),
+                                                              style: AppTypography
+                                                                  .bodyS
+                                                                  .copyWith(
+                                                                color: AppColors
+                                                                    .onSurfaceMuted,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                        const SizedBox(height: 2),
+                                                        Text(
+                                                          rep.body,
+                                                          style:
+                                                              AppTypography
+                                                                  .bodyM,
+                                                        ),
+                                                      ],
+                                                    ),
                                                   ),
-                                                  style: AppTypography.bodyS
-                                                      .copyWith(
-                                                    color: AppColors
-                                                        .onSurfaceMuted,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              rep.body,
-                                              style: AppTypography.bodyS,
-                                            ),
-                                          ],
+                                                ],
+                                              ),
+                                            );
+                                          }).toList(),
                                         ),
                                       ),
-                                    ],
-                                  ),
+                                  ],
                                 ),
                               ),
                             ],
-                          ],
+                          ),
                         ),
-                      ),
+                        const Divider(height: 1, color: AppColors.outline),
+                      ],
                     );
                   }),
               ],

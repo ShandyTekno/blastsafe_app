@@ -2,6 +2,7 @@
 // State controller tunggal untuk modul publik (Beranda, Peta, Shelter, CCTV, Cuaca).
 // Memastikan angka shelter, status kecamatan, laporan publik, dan CCTV konsisten di seluruh layar.
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../core/models/blast_models.dart';
@@ -195,7 +196,7 @@ class PublicDataController extends ChangeNotifier {
         _repo.fetchCctvCameras(),
         _repo.fetchPublicReports(),
         _repo.fetchAnnouncements(),
-      ]);
+      ]).timeout(const Duration(seconds: 15));
 
       _districts = results[0] as List<DistrictInfo>;
       _shelters = results[1] as List<Shelter>;
@@ -203,14 +204,15 @@ class PublicDataController extends ChangeNotifier {
       _publicReports = results[3] as List<PublicReportItem>;
       _announcements = results[4] as List<AdminNotification>;
       _lastSyncedAt = DateTime.now();
-
-      await refreshGpsAndWeather();
     } catch (e) {
       _loadError = 'Gagal memuat data publik. Periksa koneksi internet Anda.';
     } finally {
       _isLoading = false;
       notifyListeners();
     }
+
+    // Pisahkan loading GPS, reverse geocoding, dan BMKG agar tidak memblokir Beranda/Peta.
+    unawaited(refreshGpsAndWeather());
   }
 
   Future<void> refreshGpsAndWeather() async {

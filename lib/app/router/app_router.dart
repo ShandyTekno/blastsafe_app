@@ -347,11 +347,76 @@ class AppRouter {
   }
 }
 
-class _AuthCallbackLoadingScreen extends StatelessWidget {
+class _AuthCallbackLoadingScreen extends StatefulWidget {
   const _AuthCallbackLoadingScreen();
 
   @override
+  State<_AuthCallbackLoadingScreen> createState() =>
+      _AuthCallbackLoadingScreenState();
+}
+
+class _AuthCallbackLoadingScreenState
+    extends State<_AuthCallbackLoadingScreen> {
+  bool _navigated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resolveCallback());
+  }
+
+  Future<void> _resolveCallback() async {
+    final auth = context.read<AuthController>();
+    // Cek cepat hingga 6 detik apakah PKCE/deep link sudah menghasilkan sesi aktif.
+    for (var i = 0; i < 12; i++) {
+      if (!mounted || _navigated) return;
+      if (!auth.session.isGuest && !auth.session.isBlocked) {
+        _goToDashboard(auth);
+        return;
+      }
+      if (i == 2 || i == 6) {
+        await auth.refreshSessionStatus();
+        if (!mounted || _navigated) return;
+        if (!auth.session.isGuest && !auth.session.isBlocked) {
+          _goToDashboard(auth);
+          return;
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    if (!mounted || _navigated) return;
+    _navigated = true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Email telah diverifikasi. Silakan masuk dengan akun Anda untuk melanjutkan.',
+        ),
+      ),
+    );
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      AppRoutes.authEmailLogin,
+      (_) => false,
+    );
+  }
+
+  void _goToDashboard(AuthController auth) {
+    if (_navigated) return;
+    _navigated = true;
+    final target = auth.session.isAdmin
+        ? AppRoutes.adminRoot
+        : (auth.consumeReturnRoute() ?? AppRoutes.wargaRoot);
+    Navigator.of(context).pushNamedAndRemoveUntil(target, (_) => false);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthController>();
+    if (!_navigated && !auth.session.isGuest && !auth.session.isBlocked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _goToDashboard(auth);
+      });
+    }
+
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(

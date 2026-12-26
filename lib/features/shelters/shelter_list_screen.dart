@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
@@ -17,6 +18,7 @@ import '../../core/widgets/blast_bottom_sheet.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
 import '../../models/app_models.dart';
+import '../../services/location_service.dart';
 import '../public_data/public_data_controller.dart';
 
 class ShelterListScreen extends StatefulWidget {
@@ -414,20 +416,210 @@ class ShelterDetailScreen extends StatelessWidget {
   }
 }
 
-class EvacuationRouteScreen extends StatelessWidget {
-  final Shelter shelter;
-  const EvacuationRouteScreen({super.key, required this.shelter});
+class _RouteStep {
+  final String instruction;
+  final double distanceMeters;
+  final double durationSeconds;
+
+  const _RouteStep({
+    required this.instruction,
+    required this.distanceMeters,
+    required this.durationSeconds,
+  });
+}
+
+class EvacuationRouteScreen extends StatefulWidget {
+  final Shelter? shelter;
+  final String? customTitle;
+  final double? customLat;
+  final double? customLng;
+  final bool isHazardLocation;
+
+  const EvacuationRouteScreen({
+    super.key,
+    required Shelter this.shelter,
+  })  : customTitle = null,
+        customLat = null,
+        customLng = null,
+        isHazardLocation = false;
+
+  const EvacuationRouteScreen.toLocation({
+    super.key,
+    required String title,
+    required double lat,
+    required double lng,
+    this.isHazardLocation = false,
+  })  : shelter = null,
+        customTitle = title,
+        customLat = lat,
+        customLng = lng;
+
+  String get targetName => shelter?.name ?? customTitle ?? 'Lokasi Tujuan';
+  double get targetLat => shelter?.lat ?? customLat ?? -5.4292;
+  double get targetLng => shelter?.lng ?? customLng ?? 105.2610;
+
+  @override
+  State<EvacuationRouteScreen> createState() => _EvacuationRouteScreenState();
+}
+
+class _EvacuationRouteScreenState extends State<EvacuationRouteScreen> {
+  final MapController _mapController = MapController();
+
+  LatLng? _origin;
+  List<LatLng> _polylinePoints = [];
+  List<_RouteStep> _steps = [];
+  double? _distanceMeters;
+  double? _durationSeconds;
+  String _profile = 'driving-car';
+  bool _loadingRoute = true;
+  bool _showSteps = false;
+  String? _routeNotice;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadRoute());
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadRoute() async {
+    setState(() {
+      _loadingRoute = true;
+      _routeNotice = null;
+    });
+
+    final pub = context.read<PublicDataController>();
+    var pos = pub.gpsPosition;
+    pos ??= await LocationService.getCurrentPosition();
+
+    if (!mounted) return;
+    if (pos == null) {
+      setState(() {
+        _loadingRoute = false;
+        _polylinePoints = [];
+        _steps = [];
+        _distanceMeters = null;
+        _durationSeconds = null;
+        _routeNotice =
+            'Lokasi GPS Anda belum tersedia. Aktifkan GPS untuk menghitung rute, atau gunakan Google Maps eksternal.';
+      });
+      return;
+    }
+
+    final origin = LatLng(pos.latitude, pos.longitude);
+    setState(() => _origin = origin);
+
+    try {
+      final resp = await Supabase.instance.client.functions
+          .invoke(
+            'route-directions',
+            body: {
+              'origin': {'lat': origin.latitude, 'lng': origin.longitude},
+              'destination': {
+                'lat': widget.targetLat,
+                'lng': widget.targetLng,
+              },
+              'profile': _profile,
+            },
+          )
+          .timeout(const Duration(seconds: 12));
+
+      if (!mounted) return;
+      final data = resp.data;
+      if (data is Map && data['ok'] == true) {
+        final rawCoords = (data['coordinates'] as List?) ?? const [];
+        final pts = <LatLng>[];
+        for (final c in rawCoords) {
+          if (c is List && c.length >= 2) {
+            final lat = (c[0] as num?)?.toDouble();
+            final lng = (c[1] as num?)?.toDouble();
+            if (lat != null && lng != null) pts.add(LatLng(lat, lng));
+          }
+        }
+        final rawSteps = (data['steps'] as List?) ?? const [];
+        final steps = rawSteps
+            .whereType<Map>()
+            .map(
+              (s) => _RouteStep(
+                instruction: s['instruction']?.toString() ?? '',
+                distanceMeters:
+                    (s['distanceMeters'] as num?)?.toDouble() ?? 0,
+                durationSeconds:
+                    (s['durationSeconds'] as num?)?.toDouble() ?? 0,
+              ),
+            )
+            .where((s) => s.instruction.isNotEmpty)
+            .toList();
+
+        setState(() {
+          _loadingRoute = false;
+          _polylinePoints = pts;
+          _steps = steps;
+          _distanceMeters = (data['distanceMeters'] as num?)?.toDouble();
+          _durationSeconds = (data['durationSeconds'] as num?)?.toDouble();
+          _routeNotice = null;
+        });
+
+        if (pts.length >= 2) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            try {
+              final bounds = LatLngBounds.fromPoints([
+                origin,
+                LatLng(widget.targetLat, widget.targetLng),
+                ...pts,
+              ]);
+              _mapController.fitCamera(
+                CameraFit.bounds(
+                  bounds: bounds,
+                  padding: const EdgeInsets.all(48),
+                ),
+              );
+            } catch (_) {}
+          });
+        }
+      } else {
+        final msg = (data is Map ? data['message']?.toString() : null) ??
+            'Layanan rute di dalam aplikasi belum tersedia saat ini.';
+        setState(() {
+          _loadingRoute = false;
+          _polylinePoints = [];
+          _steps = [];
+          _distanceMeters = null;
+          _durationSeconds = null;
+          _routeNotice = msg;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingRoute = false;
+        _polylinePoints = [];
+        _steps = [];
+        _distanceMeters = null;
+        _durationSeconds = null;
+        _routeNotice =
+            'Layanan rute jalan di dalam aplikasi belum aktif atau tidak dapat dijangkau. Gunakan tombol Google Maps di bawah untuk navigasi eksternal.';
+      });
+    }
+  }
 
   Future<void> _openExternalMaps(BuildContext context) async {
+    final modeFlag = _profile == 'foot-walking' ? 'w' : 'd';
     final candidates = [
       Uri.parse(
-        'google.navigation:q=${shelter.lat},${shelter.lng}&mode=d',
+        'google.navigation:q=${widget.targetLat},${widget.targetLng}&mode=$modeFlag',
       ),
       Uri.parse(
-        'geo:${shelter.lat},${shelter.lng}?q=${shelter.lat},${shelter.lng}(${Uri.encodeComponent(shelter.name)})',
+        'geo:${widget.targetLat},${widget.targetLng}?q=${widget.targetLat},${widget.targetLng}(${Uri.encodeComponent(widget.targetName)})',
       ),
       Uri.parse(
-        'https://www.google.com/maps/dir/?api=1&destination=${shelter.lat},${shelter.lng}',
+        'https://www.google.com/maps/dir/?api=1&destination=${widget.targetLat},${widget.targetLng}',
       ),
     ];
 
@@ -449,41 +641,157 @@ class EvacuationRouteScreen extends StatelessWidget {
     }
   }
 
+  String _formatDistance(double meters) {
+    if (meters < 1000) return '${meters.round()} m';
+    return '${(meters / 1000).toStringAsFixed(1)} km';
+  }
+
+  String _formatDuration(double seconds) {
+    final mins = (seconds / 60).ceil();
+    if (mins < 60) return '$mins mnt';
+    final hrs = mins ~/ 60;
+    final rem = mins % 60;
+    return rem == 0 ? '$hrs jam' : '$hrs jam $rem mnt';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final target = LatLng(shelter.lat, shelter.lng);
+    final target = LatLng(widget.targetLat, widget.targetLng);
 
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: BlastAppBar(
-        title: 'Petunjuk Arah Evakuasi',
-        subtitle: shelter.name,
+        title: widget.isHazardLocation
+            ? 'Rute ke Lokasi Laporan'
+            : 'Petunjuk Arah Evakuasi',
+        subtitle: widget.targetName,
+        actions: [
+          IconButton(
+            tooltip: 'Muat Ulang Rute',
+            onPressed: _loadingRoute ? null : _loadRoute,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
       ),
       body: Column(
         children: [
           Expanded(
-            child: FlutterMap(
-              options: MapOptions(initialCenter: target, initialZoom: 15),
+            child: Stack(
               children: [
-                TileLayer(
-                  urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.group.blastsafe',
-                ),
-                MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: target,
-                      width: 44,
-                      height: 44,
-                      child: const Icon(
-                        Icons.location_on_rounded,
-                        color: AppColors.statusAman,
-                        size: 40,
+                FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(initialCenter: target, initialZoom: 15),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.group.blastsafe',
+                    ),
+                    if (_polylinePoints.length >= 2)
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: _polylinePoints,
+                            strokeWidth: 5,
+                            color: AppColors.primary,
+                            borderStrokeWidth: 2,
+                            borderColor: Colors.white,
+                          ),
+                        ],
                       ),
+                    MarkerLayer(
+                      markers: [
+                        if (_origin != null)
+                          Marker(
+                            point: _origin!,
+                            width: 24,
+                            height: 24,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 3,
+                                ),
+                              ),
+                            ),
+                          ),
+                        Marker(
+                          point: target,
+                          width: 44,
+                          height: 44,
+                          child: Icon(
+                            Icons.location_on_rounded,
+                            color: widget.isHazardLocation
+                                ? AppColors.statusSiaga
+                                : AppColors.statusAman,
+                            size: 40,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  right: 12,
+                  child: Row(
+                    children: [
+                      BlastFilterChip(
+                        label: 'Kendaraan',
+                        selected: _profile == 'driving-car',
+                        onTap: () {
+                          if (_profile != 'driving-car') {
+                            setState(() => _profile = 'driving-car');
+                            _loadRoute();
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      BlastFilterChip(
+                        label: 'Jalan Kaki',
+                        selected: _profile == 'foot-walking',
+                        onTap: () {
+                          if (_profile != 'foot-walking') {
+                            setState(() => _profile = 'foot-walking');
+                            _loadRoute();
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                if (_loadingRoute)
+                  const Positioned.fill(
+                    child: IgnorePointer(
+                      child: Center(
+                        child: Card(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                SizedBox(width: 10),
+                                Text('Menghitung rute jalan...'),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -499,16 +807,110 @@ class EvacuationRouteScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (_distanceMeters != null && _durationSeconds != null) ...[
+                    Row(
+                      children: [
+                        BlastBadge(
+                          label: _formatDistance(_distanceMeters!),
+                          backgroundColor: AppColors.infoSoft,
+                          foregroundColor: AppColors.infoText,
+                          icon: Icons.straighten_rounded,
+                        ),
+                        const SizedBox(width: 8),
+                        BlastBadge(
+                          label: '± ${_formatDuration(_durationSeconds!)}',
+                          backgroundColor: AppColors.amanSoft,
+                          foregroundColor: AppColors.amanText,
+                          icon: Icons.schedule_rounded,
+                        ),
+                        const Spacer(),
+                        if (_steps.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: () =>
+                                setState(() => _showSteps = !_showSteps),
+                            icon: Icon(
+                              _showSteps
+                                  ? Icons.expand_more_rounded
+                                  : Icons.directions_outlined,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _showSteps ? 'Tutup Arahan' : 'Langkah (${_steps.length})',
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (_showSteps && _steps.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 140),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: _steps.length,
+                          separatorBuilder: (_, __) =>
+                              const Divider(height: 1),
+                          itemBuilder: (_, idx) {
+                            final st = _steps[idx];
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      st.instruction,
+                                      style: AppTypography.bodyS,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    _formatDistance(st.distanceMeters),
+                                    style: AppTypography.labelS.copyWith(
+                                      color: AppColors.onSurfaceMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                  ],
+                  if (_routeNotice != null) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.waspadaSoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        _routeNotice!,
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.waspadaText,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   Container(
+                    width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: AppColors.waspadaSoft,
+                      color: widget.isHazardLocation
+                          ? AppColors.bahayaSoft
+                          : AppColors.infoSoft.withOpacity(0.6),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
-                      'Rute perjalanan di dalam aplikasi belum tersedia (peta hanya menampilkan titik tujuan). Gunakan tombol Google Maps di bawah untuk navigasi eksternal, dan tetap waspadai kondisi genangan.',
+                      widget.isHazardLocation
+                          ? 'Peringatan: Tujuan merupakan lokasi laporan kejadian/banjir. Pratinjau rute tidak memetakan ketinggian genangan real-time; hindari jalur banjir.'
+                          : 'Pratinjau rute jalan raya — sistem belum memetakan kondisi genangan real-time. Selalu utamakan jalur aman & ikuti arahan petugas.',
                       style: AppTypography.bodyS.copyWith(
-                        color: AppColors.waspadaText,
+                        color: widget.isHazardLocation
+                            ? AppColors.bahayaText
+                            : AppColors.infoText,
                       ),
                     ),
                   ),

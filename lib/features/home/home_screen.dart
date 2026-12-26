@@ -1,6 +1,7 @@
 // lib/features/home/home_screen.dart
 // Implementasi Beranda 2.0 (warga_beranda) + DistrictSelectorSheet (b1_pemilihan_lokasi_kecamatan).
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +18,8 @@ import '../../core/widgets/status_badges.dart';
 import '../../models/app_models.dart';
 import '../auth/auth_controller.dart';
 import '../district_status/district_status_detail_screen.dart';
+import '../forum/forum_models.dart';
+import '../forum/report_detail_screen.dart';
 import '../notifications/notification_controller.dart';
 import '../public_data/public_data_controller.dart';
 import '../public_data/public_data_repository.dart';
@@ -404,7 +407,7 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                 )
               else
                 SizedBox(
-                  height: 112,
+                  height: 274,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: pub.nearbyCommunityObservations.length,
@@ -412,37 +415,16 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                     itemBuilder: (ctx, i) {
                       final obs = pub.nearbyCommunityObservations[i];
                       return SizedBox(
-                        width: 240,
-                        child: BlastCard(
-                          padding: const EdgeInsets.all(14),
-                          onTap: () => widget.onSwitchTab?.call(2),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: BlastBadge(
-                                      label: obs.category.label,
-                                      backgroundColor: AppColors.infoSoft,
-                                      foregroundColor: AppColors.infoText,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    _formatRelative(obs.createdAt),
-                                    style: AppTypography.bodyS,
-                                  ),
-                                ],
+                        width: 280,
+                        child: _ObservationCard(
+                          report: obs,
+                          relativeTime: _formatRelative(obs.createdAt),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ReportDetailScreen(
+                                post: ForumPost.fromPublicReport(obs),
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                obs.description,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.titleS,
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                       );
@@ -477,7 +459,14 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                         padding: const EdgeInsets.only(bottom: 12),
                         child: _CompactReportCard(
                           report: r,
-                          onTap: () => widget.onSwitchTab?.call(2),
+                          relativeTime: _formatRelative(r.createdAt),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ReportDetailScreen(
+                                post: ForumPost.fromPublicReport(r),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -819,14 +808,214 @@ class _AnnouncementBannerCard extends StatelessWidget {
   }
 }
 
-class _CompactReportCard extends StatelessWidget {
+class _ObservationCard extends StatelessWidget {
   final PublicReportItem report;
+  final String relativeTime;
   final VoidCallback onTap;
 
-  const _CompactReportCard({required this.report, required this.onTap});
+  const _ObservationCard({
+    required this.report,
+    required this.relativeTime,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final hasMedia =
+        report.mediaUrl != null && report.mediaUrl!.startsWith('http');
+    final hasAvatar = report.reporterAvatarUrl != null &&
+        report.reporterAvatarUrl!.startsWith('http');
+
+    return BlastCard(
+      onTap: onTap,
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── MEDIA THUMBNAIL ───────────────────────────────────────
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+            child: SizedBox(
+              height: 112,
+              width: double.infinity,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (hasMedia && !report.isVideo)
+                    CachedNetworkImage(
+                      imageUrl: report.mediaUrl!,
+                      fit: BoxFit.cover,
+                      placeholder: (_, __) => Container(
+                        color: AppColors.outlineSubtle,
+                        child: const Center(
+                          child: SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                      ),
+                      errorWidget: (_, __, ___) => _mediaFallback(),
+                    )
+                  else if (hasMedia && report.isVideo)
+                    Container(
+                      color: AppColors.primaryDark,
+                      child: const Center(
+                        child: Icon(
+                          Icons.play_circle_fill_rounded,
+                          color: Colors.white,
+                          size: 40,
+                        ),
+                      ),
+                    )
+                  else
+                    _mediaFallback(),
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: BlastBadge(
+                      label: report.category.label,
+                      backgroundColor: AppColors.infoSoft.withOpacity(0.95),
+                      foregroundColor: AppColors.infoText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // ── CONTENT ───────────────────────────────────────────────
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 13,
+                        backgroundColor: AppColors.primaryContainer,
+                        backgroundImage: hasAvatar
+                            ? CachedNetworkImageProvider(
+                                report.reporterAvatarUrl!,
+                              )
+                            : null,
+                        child: !hasAvatar
+                            ? Text(
+                                report.reporterName.trim().isNotEmpty
+                                    ? report.reporterName
+                                        .trim()[0]
+                                        .toUpperCase()
+                                    : 'W',
+                                style: AppTypography.labelS.copyWith(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              report.reporterName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.labelM.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              '${report.reporterUsername != null ? '@${report.reporterUsername} · ' : ''}$relativeTime',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.bodyS.copyWith(
+                                fontSize: 11,
+                                color: AppColors.onSurfaceMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    report.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.onSurface,
+                    ),
+                  ),
+                  const Spacer(),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 13,
+                        color: AppColors.onSurfaceMuted,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          report.location,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.bodyS.copyWith(fontSize: 11),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  PublicationBadge(
+                    state: report.publicationState,
+                    source: report.publicationSource,
+                    verification: report.officialVerification,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _mediaFallback() {
+    return Container(
+      color: AppColors.outlineSubtle,
+      child: const Center(
+        child: Icon(
+          Icons.image_outlined,
+          color: AppColors.onSurfaceMuted,
+          size: 28,
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactReportCard extends StatelessWidget {
+  final PublicReportItem report;
+  final String relativeTime;
+  final VoidCallback onTap;
+
+  const _CompactReportCard({
+    required this.report,
+    required this.relativeTime,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasMedia =
+        report.mediaUrl != null && report.mediaUrl!.startsWith('http');
+    final hasAvatar = report.reporterAvatarUrl != null &&
+        report.reporterAvatarUrl!.startsWith('http');
+
     return BlastCard(
       onTap: onTap,
       padding: const EdgeInsets.all(14),
@@ -836,32 +1025,46 @@ class _CompactReportCard extends StatelessWidget {
           Row(
             children: [
               CircleAvatar(
-                radius: 16,
+                radius: 17,
                 backgroundColor: AppColors.primaryContainer,
-                child: Text(
-                  report.reporterName.isNotEmpty
-                      ? report.reporterName[0].toUpperCase()
-                      : 'W',
-                  style: AppTypography.labelM.copyWith(
-                    color: AppColors.primary,
-                  ),
-                ),
+                backgroundImage: hasAvatar
+                    ? CachedNetworkImageProvider(report.reporterAvatarUrl!)
+                    : null,
+                child: !hasAvatar
+                    ? Text(
+                        report.reporterName.trim().isNotEmpty
+                            ? report.reporterName.trim()[0].toUpperCase()
+                            : 'W',
+                        style: AppTypography.labelM.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      )
+                    : null,
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(report.reporterName, style: AppTypography.titleS),
                     Text(
-                      report.location,
+                      report.reporterName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTypography.bodyS,
+                      style: AppTypography.titleS,
+                    ),
+                    Text(
+                      '${report.reporterUsername != null ? '@${report.reporterUsername} · ' : ''}$relativeTime',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.bodyS.copyWith(
+                        color: AppColors.onSurfaceMuted,
+                      ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               BlastBadge(
                 label: report.category.label,
                 backgroundColor: AppColors.siagaSoft,
@@ -869,6 +1072,49 @@ class _CompactReportCard extends StatelessWidget {
               ),
             ],
           ),
+          if (hasMedia) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: report.isVideo
+                    ? Container(
+                        color: AppColors.primaryDark,
+                        child: const Center(
+                          child: Icon(
+                            Icons.play_circle_fill_rounded,
+                            color: Colors.white,
+                            size: 44,
+                          ),
+                        ),
+                      )
+                    : CachedNetworkImage(
+                        imageUrl: report.mediaUrl!,
+                        fit: BoxFit.cover,
+                        placeholder: (_, __) => Container(
+                          color: AppColors.outlineSubtle,
+                          child: const Center(
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                        ),
+                        errorWidget: (_, __, ___) => Container(
+                          color: AppColors.outlineSubtle,
+                          child: const Center(
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              color: AppColors.onSurfaceMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           Text(
             report.description,
@@ -876,11 +1122,43 @@ class _CompactReportCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: AppTypography.bodyM,
           ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(
+                Icons.location_on_outlined,
+                size: 14,
+                color: AppColors.onSurfaceMuted,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  report.location,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.bodyS,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
-          PublicationBadge(
-            state: report.publicationState,
-            source: report.publicationSource,
-            verification: report.officialVerification,
+          Row(
+            children: [
+              Expanded(
+                child: PublicationBadge(
+                  state: report.publicationState,
+                  source: report.publicationSource,
+                  verification: report.officialVerification,
+                ),
+              ),
+              Text(
+                'Detail →',
+                style: AppTypography.labelM.copyWith(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ],
       ),

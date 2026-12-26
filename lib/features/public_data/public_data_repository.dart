@@ -20,11 +20,13 @@ class PublicReportItem {
   final DateTime createdAt;
   final String reporterName;
   final String? reporterUsername;
+  final String? reporterAvatarUrl;
   final ReportCategory category;
   final PublicationState publicationState;
   final PublicationSource publicationSource;
   final OfficialVerification officialVerification;
   final String? mediaUrl;
+  final bool isVideo;
   final double? lat;
   final double? lng;
   final String? districtId;
@@ -36,11 +38,13 @@ class PublicReportItem {
     required this.createdAt,
     required this.reporterName,
     this.reporterUsername,
+    this.reporterAvatarUrl,
     this.category = ReportCategory.banjir,
     this.publicationState = PublicationState.published,
     this.publicationSource = PublicationSource.legacy,
     this.officialVerification = OfficialVerification.unverified,
     this.mediaUrl,
+    this.isVideo = false,
     this.lat,
     this.lng,
     this.districtId,
@@ -51,6 +55,16 @@ class PublicReportItem {
   bool get isWeatherObservation =>
       category == ReportCategory.hujan ||
       category == ReportCategory.cuacaEkstrem;
+
+  /// Laporan banjir dan hujan hanya tampil di peta aktif selama 24 jam.
+  bool get isTimeLimitedMapCategory =>
+      category == ReportCategory.banjir || category == ReportCategory.hujan;
+
+  bool isExpiredForActiveMap({DateTime? now}) {
+    if (!isTimeLimitedMapCategory) return false;
+    final ref = now ?? DateTime.now();
+    return ref.difference(createdAt).inHours >= 24;
+  }
 
   bool isStaleWeather({DateTime? now}) {
     if (!isWeatherObservation) return false;
@@ -298,6 +312,8 @@ class SupabasePublicDataRepository implements PublicDataRepository {
         return CctvStreamStatus.snapshot;
       case 'unsupported':
         return CctvStreamStatus.unsupported;
+      case 'restricted':
+        return CctvStreamStatus.restricted;
       case 'error':
         return CctvStreamStatus.error;
       case 'inactive':
@@ -307,21 +323,46 @@ class SupabasePublicDataRepository implements PublicDataRepository {
     }
   }
 
+  static final Map<String, ({String url, DateTime expiresAt})> _signedUrlCache =
+      {};
+
+  Future<String?> _resolveSignedUrl(String? rawKey) async {
+    if (rawKey == null || rawKey.isEmpty) return null;
+    if (rawKey.startsWith('http')) return rawKey;
+    final cached = _signedUrlCache[rawKey];
+    if (cached != null && DateTime.now().isBefore(cached.expiresAt)) {
+      return cached.url;
+    }
+    try {
+      final url = await _client.storage
+          .from('report_media_private')
+          .createSignedUrl(rawKey, 3600)
+          .timeout(const Duration(seconds: 6));
+      _signedUrlCache[rawKey] = (
+        url: url,
+        expiresAt: DateTime.now().add(const Duration(minutes: 45)),
+      );
+      return url;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<List<PublicReportItem>> fetchPublicReports() async {
     final result = <PublicReportItem>[];
     try {
-      final rows = await _client.rpc('get_public_reports', params: {'p_limit': 60});
-      for (final raw in (rows as List)) {
-        final m = Map<String, dynamic>.from(raw as Map);
-        String? mediaUrl = m['media_object_key']?.toString();
-        if (mediaUrl != null && !mediaUrl.startsWith('http')) {
-          try {
-            mediaUrl = await _client.storage
-                .from('report_media_private')
-                .createSignedUrl(mediaUrl, 3600);
-          } catch (_) {}
-        }
+      final rows = await _client
+          .rpc('get_public_reports', params: {'p_limit': 60})
+          .timeout(const Duration(seconds: 10));
+      final list = (rows as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      final mediaUrls = await Future.wait(
+        list.map((m) => _resolveSignedUrl(m['media_object_key']?.toString())),
+      );
+      for (var i = 0; i < list.length; i++) {
+        final m = list[i];
         result.add(
           PublicReportItem(
             id: m['report_id'].toString(),
@@ -329,7 +370,9 @@ class SupabasePublicDataRepository implements PublicDataRepository {
             location: m['location_label']?.toString() ?? 'Bandar Lampung',
             createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ??
                 DateTime.now(),
-            reporterName: 'Warga BlastSafe',
+            reporterName: m['author_name']?.toString() ?? 'Warga',
+            reporterUsername: m['author_username']?.toString(),
+            reporterAvatarUrl: m['author_avatar_url']?.toString(),
             category: ReportCategory.fromString(m['category']?.toString()),
             publicationState: PublicationState.published,
             publicationSource: switch (m['publication_source']?.toString()) {
@@ -341,7 +384,8 @@ class SupabasePublicDataRepository implements PublicDataRepository {
                 m['official_verification']?.toString() == 'verified'
                     ? OfficialVerification.verified
                     : OfficialVerification.unverified,
-            mediaUrl: mediaUrl,
+            mediaUrl: mediaUrls[i],
+            isVideo: m['is_video'] == true,
             lat: (m['incident_lat'] as num?)?.toDouble(),
             lng: (m['incident_lng'] as num?)?.toDouble(),
             districtId: m['district_id']?.toString(),

@@ -155,6 +155,7 @@ enum CctvStreamStatus {
   live,
   snapshot,
   offline,
+  restricted,
   error,
   unsupported,
   inactive;
@@ -167,6 +168,8 @@ enum CctvStreamStatus {
         return 'Snapshot';
       case CctvStreamStatus.offline:
         return 'Offline';
+      case CctvStreamStatus.restricted:
+        return 'Akses Terbatas';
       case CctvStreamStatus.error:
         return 'Gangguan';
       case CctvStreamStatus.unsupported:

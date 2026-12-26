@@ -9,6 +9,7 @@ class ForumPost {
   final String? authorId;
   final String authorName;
   final String authorUsername;
+  final String? authorAvatarUrl;
   final bool authorEmailVerified;
   final String description;
   final String location;
@@ -33,6 +34,7 @@ class ForumPost {
     this.authorId,
     required this.authorName,
     required this.authorUsername,
+    this.authorAvatarUrl,
     this.authorEmailVerified = false,
     required this.description,
     required this.location,
@@ -69,6 +71,7 @@ class ForumPost {
       authorId: authorId,
       authorName: authorName,
       authorUsername: authorUsername,
+      authorAvatarUrl: authorAvatarUrl,
       authorEmailVerified: authorEmailVerified,
       description: description,
       location: location,
@@ -92,14 +95,18 @@ class ForumPost {
 
   factory ForumPost.fromPublicReport(PublicReportItem r) {
     final lowerMedia = (r.mediaUrl ?? '').toLowerCase();
-    final isVid = lowerMedia.endsWith('.mp4') ||
+    final isVid = r.isVideo ||
+        lowerMedia.endsWith('.mp4') ||
         lowerMedia.endsWith('.mov') ||
         lowerMedia.endsWith('.avi');
     return ForumPost(
       id: r.id,
       authorName: r.reporterName,
-      authorUsername:
-          r.reporterUsername ?? r.reporterName.toLowerCase().replaceAll(' ', ''),
+      authorUsername: (r.reporterUsername != null &&
+              r.reporterUsername!.trim().isNotEmpty)
+          ? r.reporterUsername!
+          : r.reporterName.toLowerCase().replaceAll(' ', ''),
+      authorAvatarUrl: r.reporterAvatarUrl,
       description: r.description,
       location: r.location,
       createdAt: r.createdAt,

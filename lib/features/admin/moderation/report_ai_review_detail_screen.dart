@@ -116,6 +116,27 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
               children: [
                 Row(
                   children: [
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor: AppColors.primaryContainer,
+                      backgroundImage: (post.authorAvatarUrl != null &&
+                              post.authorAvatarUrl!.startsWith('http'))
+                          ? CachedNetworkImageProvider(post.authorAvatarUrl!)
+                          : null,
+                      child: (post.authorAvatarUrl == null ||
+                              !post.authorAvatarUrl!.startsWith('http'))
+                          ? Text(
+                              post.authorName.trim().isNotEmpty
+                                  ? post.authorName.trim()[0].toUpperCase()
+                                  : 'W',
+                              style: AppTypography.labelM.copyWith(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            )
+                          : null,
+                    ),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -128,6 +149,7 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                         ],
                       ),
                     ),
+                    const SizedBox(width: 8),
                     BlastBadge(
                       label: post.category.label,
                       backgroundColor: AppColors.siagaSoft,

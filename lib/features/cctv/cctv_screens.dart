@@ -4,6 +4,7 @@
 // Tidak pernah mengklaim tayangan demo/offline sebagai LIVE.
 
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -282,11 +283,40 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
       setState(() => _effectiveStatus = CctvStreamStatus.unsupported);
       return;
     }
+    if (cam.healthStatus == CctvStreamStatus.restricted) {
+      setState(() {
+        _loadingPlayer = false;
+        _playbackError = false;
+        _effectiveStatus = CctvStreamStatus.restricted;
+      });
+      return;
+    }
 
     setState(() {
       _loadingPlayer = true;
       _playbackError = false;
     });
+
+    // Pra-cek HTTP HEAD cepat agar 401/403 langsung berhenti tanpa loading tanpa batas.
+    final parsedUri = Uri.tryParse(url);
+    if (parsedUri != null &&
+        (parsedUri.scheme == 'http' || parsedUri.scheme == 'https')) {
+      try {
+        final headResp =
+            await http.head(parsedUri).timeout(const Duration(seconds: 5));
+        if (headResp.statusCode == 401 || headResp.statusCode == 403) {
+          if (!mounted) return;
+          setState(() {
+            _loadingPlayer = false;
+            _playbackError = false;
+            _effectiveStatus = CctvStreamStatus.restricted;
+          });
+          return;
+        }
+      } catch (_) {
+        // Lanjut ke video player jika HEAD tidak didukung server stream.
+      }
+    }
 
     try {
       await _controller?.dispose();
@@ -302,12 +332,17 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
         _loadingPlayer = false;
         _effectiveStatus = CctvStreamStatus.live;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
+      final msg = e.toString().toLowerCase();
+      final isRestricted =
+          msg.contains('403') || msg.contains('401') || msg.contains('forbidden');
       setState(() {
         _loadingPlayer = false;
-        _playbackError = true;
-        _effectiveStatus = CctvStreamStatus.error;
+        _playbackError = !isRestricted;
+        _effectiveStatus = isRestricted
+            ? CctvStreamStatus.restricted
+            : CctvStreamStatus.error;
       });
     }
   }
@@ -358,7 +393,45 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (_effectiveStatus == CctvStreamStatus.unsupported)
+          if (_effectiveStatus == CctvStreamStatus.restricted)
+            BlastCard(
+              color: AppColors.waspadaSoft.withOpacity(0.5),
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.lock_outline_rounded,
+                    size: 44,
+                    color: AppColors.waspadaText,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Akses Terbatas oleh Server Penyedia',
+                    style: AppTypography.titleM,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Tayangan CCTV tidak dapat diputar langsung karena dibatasi oleh server penyedia (HTTP 403 / Akses Terbatas). Silakan pantau melalui portal resmi.',
+                    style: AppTypography.bodyS,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  BlastPrimaryButton(
+                    label: 'Buka Portal CCTV Resmi',
+                    icon: Icons.open_in_browser_rounded,
+                    onPressed: _openOfficialBrowser,
+                  ),
+                  const SizedBox(height: 8),
+                  BlastSecondaryButton(
+                    label: 'Coba Periksa Ulang',
+                    icon: Icons.refresh_rounded,
+                    onPressed: _initStream,
+                  ),
+                ],
+              ),
+            )
+          else if (_effectiveStatus == CctvStreamStatus.unsupported)
             _BrowserFallbackCard(
               camera: cam,
               onOpenBrowser: _openOfficialBrowser,

@@ -187,6 +187,14 @@ class SupabaseAdminManagementRepository implements AdminManagementRepository {
           checkedAt: now,
         );
       }
+      if (resp.statusCode == 401 || resp.statusCode == 403) {
+        return CctvConnectionProbeResult(
+          status: CctvStreamStatus.restricted,
+          message:
+              'Server CCTV membatasi akses langsung (HTTP ${resp.statusCode}). Buka tayangan melalui Portal CCTV Resmi.',
+          checkedAt: now,
+        );
+      }
       return CctvConnectionProbeResult(
         status: CctvStreamStatus.offline,
         message: 'Server kamera mengembalikan status HTTP ${resp.statusCode}.',

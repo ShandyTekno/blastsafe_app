@@ -241,6 +241,11 @@ class CctvStatusBadge extends StatelessWidget {
           AppColors.outdatedText,
           Icons.videocam_off_outlined,
         ),
+      CctvStreamStatus.restricted => (
+          AppColors.waspadaSoft,
+          AppColors.waspadaText,
+          Icons.lock_outline_rounded,
+        ),
       CctvStreamStatus.error => (
           AppColors.bahayaSoft,
           AppColors.bahayaText,

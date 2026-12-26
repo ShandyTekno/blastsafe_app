@@ -2,6 +2,7 @@
 // Implementasi admin_laporan, b5_ai_moderation_center, b5_antrean_pemeriksaan_manual,
 // b5_moderasi_komentar, dan b5_riwayat_moderasi.
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -193,8 +194,16 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                     'Belum ada laporan pada kategori filter ini.',
               )
             else
-              ...items.map(
-                (item) => Padding(
+              ...items.map((item) {
+                final post = item.post;
+                final hasAvatar = post.authorAvatarUrl != null &&
+                    post.authorAvatarUrl!.startsWith('http');
+                final hasMedia =
+                    post.mediaUrl != null && post.mediaUrl!.startsWith('http');
+                final wibTime =
+                    post.createdAt.toUtc().add(const Duration(hours: 7));
+
+                return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: BlastCard(
                     onTap: () => Navigator.of(context).push(
@@ -208,37 +217,123 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                       children: [
                         Row(
                           children: [
-                            PublicationBadge(
-                              state: item.post.publicationState,
-                              source: item.post.publicationSource,
-                              verification: item.post.officialVerification,
+                            CircleAvatar(
+                              radius: 17,
+                              backgroundColor: AppColors.primaryContainer,
+                              backgroundImage: hasAvatar
+                                  ? CachedNetworkImageProvider(
+                                      post.authorAvatarUrl!,
+                                    )
+                                  : null,
+                              child: !hasAvatar
+                                  ? Text(
+                                      post.authorName.trim().isNotEmpty
+                                          ? post.authorName
+                                              .trim()[0]
+                                              .toUpperCase()
+                                          : 'W',
+                                      style: AppTypography.labelM.copyWith(
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    )
+                                  : null,
                             ),
-                            const Spacer(),
-                            Text(
-                              DateFormat('dd MMM, HH:mm', 'id_ID')
-                                  .format(item.post.createdAt),
-                              style: AppTypography.bodyS,
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    post.authorName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.titleS,
+                                  ),
+                                  Text(
+                                    '@${post.authorUsername} · ${DateFormat('dd MMM, HH:mm', 'id_ID').format(wibTime)} WIB',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.bodyS.copyWith(
+                                      color: AppColors.onSurfaceMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            BlastBadge(
+                              label: post.category.label,
+                              backgroundColor: AppColors.siagaSoft,
+                              foregroundColor: AppColors.siagaText,
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          item.post.description,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.titleS,
+                        const SizedBox(height: 10),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (hasMedia) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: SizedBox(
+                                  width: 64,
+                                  height: 64,
+                                  child: post.isVideo
+                                      ? Container(
+                                          color: AppColors.primaryDark,
+                                          child: const Icon(
+                                            Icons.play_circle_fill_rounded,
+                                            color: Colors.white,
+                                            size: 28,
+                                          ),
+                                        )
+                                      : CachedNetworkImage(
+                                          imageUrl: post.mediaUrl!,
+                                          fit: BoxFit.cover,
+                                          errorWidget: (_, __, ___) => Container(
+                                            color: AppColors.outlineSubtle,
+                                            child: const Icon(
+                                              Icons.image_not_supported_outlined,
+                                              size: 20,
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    post.description,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.bodyM,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  SourceLabel(
+                                    sourceText: post.location,
+                                    icon: Icons.location_on_outlined,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 4),
-                        SourceLabel(
-                          sourceText:
-                              '${item.post.authorName} · ${item.post.location}',
-                          icon: Icons.location_on_outlined,
+                        const SizedBox(height: 10),
+                        PublicationBadge(
+                          state: post.publicationState,
+                          source: post.publicationSource,
+                          verification: post.officialVerification,
                         ),
                       ],
                     ),
                   ),
-                ),
-              ),
+                );
+              }),
           ],
         ),
       ),

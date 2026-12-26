@@ -85,18 +85,26 @@ class SupabaseForumRepository implements ForumRepository {
   Future<List<ForumPost>> fetchPublicFeed({String? currentUserId}) async {
     final publicItems = <ForumPost>[];
 
-    // 1. Ambil laporan BlastSafe 2.0 yang sudah published via projection RPC
+    // 1. Ambil laporan BlastSafe 2.0 yang sudah published via projection RPC (parallel signed URL)
     try {
-      final rows = await _client.rpc('get_public_reports', params: {'p_limit': 60});
-      for (final raw in (rows as List)) {
-        final m = Map<String, dynamic>.from(raw as Map);
-        final mediaUrl = await _resolveMediaUrl(m['media_object_key']?.toString());
+      final rows = await _client
+          .rpc('get_public_reports', params: {'p_limit': 60})
+          .timeout(const Duration(seconds: 10));
+      final list = (rows as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      final mediaUrls = await Future.wait(
+        list.map((m) => _resolveMediaUrl(m['media_object_key']?.toString())),
+      );
+      for (var i = 0; i < list.length; i++) {
+        final m = list[i];
         publicItems.add(
           ForumPost(
             id: m['report_id'].toString(),
             authorId: m['author_id']?.toString(),
             authorName: m['author_name']?.toString() ?? 'Warga',
             authorUsername: m['author_username']?.toString() ?? 'warga',
+            authorAvatarUrl: m['author_avatar_url']?.toString(),
             authorEmailVerified: true,
             description: m['description']?.toString() ?? '',
             location: m['location_label']?.toString() ?? 'Bandar Lampung',
@@ -107,7 +115,7 @@ class SupabaseForumRepository implements ForumRepository {
             publicationSource: _parseSource(m['publication_source']?.toString()),
             officialVerification:
                 _parseVerif(m['official_verification']?.toString()),
-            mediaUrl: mediaUrl,
+            mediaUrl: mediaUrls[i],
             isVideo: m['is_video'] == true,
             lat: (m['incident_lat'] as num?)?.toDouble(),
             lng: (m['incident_lng'] as num?)?.toDouble(),

@@ -5,6 +5,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +18,8 @@ import '../../core/widgets/blast_bottom_sheet.dart';
 import '../../core/widgets/status_badges.dart';
 import '../../models/app_models.dart';
 import '../cctv/cctv_screens.dart';
+import '../forum/forum_models.dart';
+import '../forum/report_detail_screen.dart';
 import '../public_data/public_data_controller.dart';
 import '../public_data/public_data_repository.dart';
 import '../shelters/shelter_list_screen.dart';
@@ -30,7 +33,8 @@ class MapScreenV2 extends StatefulWidget {
   State<MapScreenV2> createState() => _MapScreenV2State();
 }
 
-class _MapScreenV2State extends State<MapScreenV2> {
+class _MapScreenV2State extends State<MapScreenV2>
+    with WidgetsBindingObserver {
   final MapController _mapController = MapController();
   final TextEditingController _searchCtrl = TextEditingController();
 
@@ -41,7 +45,22 @@ class _MapScreenV2State extends State<MapScreenV2> {
   String? _highlightedReportId;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      // Evaluasi ulang masa berlaku marker banjir/hujan 24 jam saat kembali ke aplikasi.
+      setState(() {});
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchCtrl.dispose();
     _mapController.dispose();
     super.dispose();
@@ -252,44 +271,141 @@ class _MapScreenV2State extends State<MapScreenV2> {
   }
 
   void _showReportSheet(PublicReportItem report) {
+    final pub = context.read<PublicDataController>();
     final isStale = report.isStaleWeather();
+    final isExpired24h = report.isExpiredForActiveMap();
+    final isHazard = report.category == ReportCategory.banjir ||
+        report.category == ReportCategory.potensiBanjir ||
+        report.category == ReportCategory.cuacaEkstrem;
+    final hasMedia =
+        report.mediaUrl != null && report.mediaUrl!.startsWith('http');
+    final wibTime = report.createdAt.toUtc().add(const Duration(hours: 7));
+
+    String? distanceText;
+    final gps = pub.gpsPosition;
+    if (gps != null && report.lat != null && report.lng != null) {
+      final meters = Geolocator.distanceBetween(
+        gps.latitude,
+        gps.longitude,
+        report.lat!,
+        report.lng!,
+      );
+      distanceText = meters < 1000
+          ? '${meters.round()} m dari lokasi Anda'
+          : '${(meters / 1000).toStringAsFixed(1)} km dari lokasi Anda';
+    }
+
     showBlastBottomSheet<void>(
       context: context,
-      builder: (ctx) => Padding(
+      builder: (ctx) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
               children: [
                 BlastBadge(
                   label: report.category.label,
-                  backgroundColor: isStale
+                  backgroundColor: isExpired24h || isStale
                       ? AppColors.outdatedSoft
                       : AppColors.siagaSoft,
-                  foregroundColor:
-                      isStale ? AppColors.outdatedText : AppColors.siagaText,
+                  foregroundColor: isExpired24h || isStale
+                      ? AppColors.outdatedText
+                      : AppColors.siagaText,
                 ),
-                const SizedBox(width: 8),
-                if (isStale)
+                if (isExpired24h)
+                  const BlastBadge(
+                    label: 'Riwayat Kejadian (>24 jam)',
+                    backgroundColor: AppColors.outdatedSoft,
+                    foregroundColor: AppColors.outdatedText,
+                    icon: Icons.history_rounded,
+                  )
+                else if (isStale)
                   const BlastBadge(
                     label: 'Belum Diperbarui',
                     backgroundColor: AppColors.outdatedSoft,
                     foregroundColor: AppColors.outdatedText,
                     icon: Icons.history_toggle_off_rounded,
                   ),
+                if (distanceText != null)
+                  BlastBadge(
+                    label: distanceText,
+                    backgroundColor: AppColors.infoSoft,
+                    foregroundColor: AppColors.infoText,
+                    icon: Icons.near_me_outlined,
+                  ),
               ],
             ),
+            if (hasMedia) ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: report.isVideo
+                      ? Container(
+                          color: AppColors.primaryDark,
+                          child: const Center(
+                            child: Icon(
+                              Icons.play_circle_fill_rounded,
+                              color: Colors.white,
+                              size: 44,
+                            ),
+                          ),
+                        )
+                      : CachedNetworkImage(
+                          imageUrl: report.mediaUrl!,
+                          fit: BoxFit.cover,
+                          errorWidget: (_, __, ___) => Container(
+                            color: AppColors.outlineSubtle,
+                            child: const Center(
+                              child: Icon(Icons.broken_image_outlined),
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             Text(report.description, style: AppTypography.titleS),
             const SizedBox(height: 6),
             SourceLabel(
               sourceText: '${report.reporterName} · ${report.location}',
-              timestampText: DateFormat('dd MMM, HH:mm', 'id_ID')
-                  .format(report.createdAt),
+              timestampText:
+                  '${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(wibTime)} WIB',
             ),
-            if (isStale) ...[
+            if (isHazard && !isExpired24h) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.bahayaSoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      color: AppColors.bahayaText,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Area berpotensi genangan/cuaca ekstrem. Waspadai jalur saat melintas.',
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.bahayaText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ] else if (isExpired24h || isStale) ...[
               const SizedBox(height: 10),
               Container(
                 width: double.infinity,
@@ -299,26 +415,62 @@ class _MapScreenV2State extends State<MapScreenV2> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  'Informasi belum diperbarui; kondisi saat ini belum diketahui.',
+                  isExpired24h
+                      ? 'Laporan lama (>24 jam). Tidak lagi ditampilkan sebagai titik aktif pada peta, tetapi tetap tersimpan di Forum.'
+                      : 'Informasi belum diperbarui; kondisi saat ini belum diketahui.',
                   style: AppTypography.bodyS.copyWith(
                     color: AppColors.outdatedText,
                   ),
                 ),
               ),
             ],
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             PublicationBadge(
               state: report.publicationState,
               source: report.publicationSource,
               verification: report.officialVerification,
             ),
             const SizedBox(height: 16),
-            BlastPrimaryButton(
-              label: 'Lihat Laporan di Forum',
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                widget.onSwitchTab?.call(2);
-              },
+            Row(
+              children: [
+                Expanded(
+                  child: BlastPrimaryButton(
+                    label: 'Lihat Detail',
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ReportDetailScreen(
+                            post: ForumPost.fromPublicReport(report),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                if (report.lat != null && report.lng != null) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: BlastSecondaryButton(
+                      label: 'Lihat Rute',
+                      icon: Icons.directions_outlined,
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => EvacuationRouteScreen.toLocation(
+                              title: report.location,
+                              lat: report.lat!,
+                              lng: report.lng!,
+                              isHazardLocation: isHazard,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         ),
@@ -468,30 +620,38 @@ class _MapScreenV2State extends State<MapScreenV2> {
 
     for (final r in pub.publicReports) {
       if (r.lat == null || r.lng == null) continue;
-      if (query.isNotEmpty &&
+      final isHighlighted = r.id == _highlightedReportId;
+      final isExpired24h = r.isExpiredForActiveMap();
+
+      // Lifecycle 24 jam: laporan banjir & hujan >24 jam tidak tampil di peta aktif,
+      // kecuali sedang dibuka khusus dari Forum sebagai pin Riwayat Kejadian.
+      if (isExpired24h && !isHighlighted) continue;
+
+      if (!isHighlighted &&
+          query.isNotEmpty &&
           !r.description.toLowerCase().contains(query) &&
           !r.location.toLowerCase().contains(query)) {
         continue;
       }
-      final matchesLayer = switch (layer) {
-        MapLayerFilter.all => true,
-        MapLayerFilter.banjir => r.category == ReportCategory.banjir,
-        MapLayerFilter.hujan => r.category == ReportCategory.hujan,
-        MapLayerFilter.potensiBanjir =>
-          r.category == ReportCategory.potensiBanjir,
-        MapLayerFilter.cuacaEkstrem =>
-          r.category == ReportCategory.cuacaEkstrem,
-        MapLayerFilter.gangguanJalan =>
-          r.category == ReportCategory.gangguanJalan,
-        MapLayerFilter.kondisiPulih =>
-          r.category == ReportCategory.kondisiPulih,
-        _ => false,
-      };
+      final matchesLayer = isHighlighted ||
+          switch (layer) {
+            MapLayerFilter.all => true,
+            MapLayerFilter.banjir => r.category == ReportCategory.banjir,
+            MapLayerFilter.hujan => r.category == ReportCategory.hujan,
+            MapLayerFilter.potensiBanjir =>
+              r.category == ReportCategory.potensiBanjir,
+            MapLayerFilter.cuacaEkstrem =>
+              r.category == ReportCategory.cuacaEkstrem,
+            MapLayerFilter.gangguanJalan =>
+              r.category == ReportCategory.gangguanJalan,
+            MapLayerFilter.kondisiPulih =>
+              r.category == ReportCategory.kondisiPulih,
+            _ => false,
+          };
       if (!matchesLayer) continue;
 
       final isStale = r.isStaleWeather();
-      final isHighlighted = r.id == _highlightedReportId;
-      final color = isStale
+      final color = (isExpired24h || isStale)
           ? AppColors.outdated
           : (r.category == ReportCategory.banjir
               ? AppColors.statusSiaga
@@ -523,9 +683,11 @@ class _MapScreenV2State extends State<MapScreenV2> {
                 ],
               ),
               child: Icon(
-                isStale
-                    ? Icons.history_toggle_off_rounded
-                    : Icons.water_drop_outlined,
+                isExpired24h
+                    ? Icons.history_rounded
+                    : (isStale
+                        ? Icons.history_toggle_off_rounded
+                        : Icons.water_drop_outlined),
                 color: Colors.white,
                 size: isHighlighted ? 22 : 18,
               ),

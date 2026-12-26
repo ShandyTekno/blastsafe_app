@@ -61,10 +61,35 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
   @override
   Future<List<ModerationQueueItem>> fetchModerationQueue() async {
     final items = <ModerationQueueItem>[];
-    final rows = await _client.rpc('admin_get_moderation_queue');
+    final rows = await _client
+        .rpc('admin_get_moderation_queue')
+        .timeout(const Duration(seconds: 12));
 
-    for (final raw in (rows as List)) {
-      final m = Map<String, dynamic>.from(raw as Map);
+    final rawList = (rows as List)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .where((m) {
+      final st = m['publication_state']?.toString();
+      return st != 'uploading' && st != 'draft';
+    }).toList();
+
+    final signedUrls = await Future.wait(
+      rawList.map((m) async {
+        final rawKey = m['media_object_key']?.toString();
+        if (rawKey == null || rawKey.isEmpty) return null;
+        if (rawKey.startsWith('http')) return rawKey;
+        try {
+          return await _client.storage
+              .from('report_media_private')
+              .createSignedUrl(rawKey, 3600)
+              .timeout(const Duration(seconds: 6));
+        } catch (_) {
+          return null;
+        }
+      }),
+    );
+
+    for (var i = 0; i < rawList.length; i++) {
+      final m = rawList[i];
       final state = switch (m['publication_state']?.toString()) {
         'draft' => PublicationState.draft,
         'uploading' => PublicationState.uploading,
@@ -76,23 +101,12 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
         'removed' => PublicationState.removed,
         _ => PublicationState.pendingValidation,
       };
-      if (state == PublicationState.uploading ||
-          state == PublicationState.draft) {
-        continue;
-      }
-      String? mediaUrl = m['media_object_key']?.toString();
-      if (mediaUrl != null && !mediaUrl.startsWith('http')) {
-        try {
-          mediaUrl = await _client.storage
-              .from('report_media_private')
-              .createSignedUrl(mediaUrl, 3600);
-        } catch (_) {}
-      }
       final post = ForumPost(
         id: m['report_id'].toString(),
         authorId: m['author_id']?.toString(),
         authorName: m['author_name']?.toString() ?? 'Warga',
         authorUsername: m['author_username']?.toString() ?? 'warga',
+        authorAvatarUrl: m['author_avatar_url']?.toString(),
         authorEmailVerified: m['author_email_verified'] == true,
         description: m['description']?.toString() ?? '',
         location: m['location_label']?.toString() ?? 'Bandar Lampung',
@@ -109,7 +123,7 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
             m['official_verification']?.toString() == 'verified'
                 ? OfficialVerification.verified
                 : OfficialVerification.unverified,
-        mediaUrl: mediaUrl,
+        mediaUrl: signedUrls[i],
         isVideo: m['is_video'] == true,
         lat: (m['incident_lat'] as num?)?.toDouble(),
         lng: (m['incident_lng'] as num?)?.toDouble(),
