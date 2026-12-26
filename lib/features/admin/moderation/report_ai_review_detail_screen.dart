@@ -7,6 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../../../app/configuration/app_config.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../../core/models/blast_models.dart';
@@ -37,7 +38,13 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(title, style: AppTypography.titleL),
+        backgroundColor: AppColors.surfaceElevatedOf(ctx),
+        title: Text(
+          title,
+          style: AppTypography.titleL.copyWith(
+            color: AppColors.textPrimaryOf(ctx),
+          ),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -101,7 +108,7 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
     final ai = current.aiAssessment;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: BlastAppBar(
         title: 'Detail Analisis & Moderasi',
         subtitle: post.id,
@@ -220,17 +227,25 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                       ),
                     ),
                     BlastBadge(
-                      label: ai == null ? 'Belum Dianalisis' : 'Indikasi Awal AI',
+                      label: !AppConfig.aiModerationEnabled
+                          ? 'AI Belum Aktif'
+                          : (ai == null
+                              ? 'Belum Dianalisis'
+                              : 'Indikasi Awal AI'),
                       backgroundColor: AppColors.purpleSoft,
                       foregroundColor: AppColors.purpleText,
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
-                if (ai == null)
+                if (!AppConfig.aiModerationEnabled || ai == null)
                   Text(
-                    'Belum ada catatan evaluasi AI otomatis untuk laporan ini. Keputusan publikasi dan verifikasi berada di tangan administrator.',
-                    style: AppTypography.bodyS,
+                    !AppConfig.aiModerationEnabled
+                        ? 'Pemeriksaan AI otomatis belum diaktifkan. Keputusan publikasi dan verifikasi resmi sepenuhnya berada di tangan administrator.'
+                        : 'Belum ada catatan evaluasi AI otomatis untuk laporan ini. Keputusan publikasi dan verifikasi berada di tangan administrator.',
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
                   )
                 else ...[
                   _AiRow('Relevansi Media', ai.mediaRelevance),

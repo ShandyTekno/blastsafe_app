@@ -485,11 +485,22 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
               const BlastHairlineDivider(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                child: Text(
-                  'Ringkasan Situasi Wilayah',
-                  style: AppTypography.titleM.copyWith(
-                    color: AppColors.textPrimaryOf(context),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ringkasan Situasi Wilayah',
+                      style: AppTypography.titleM.copyWith(
+                        color: AppColors.textPrimaryOf(context),
+                      ),
+                    ),
+                    Text(
+                      'Cakupan data: Kota Bandar Lampung',
+                      style: AppTypography.bodyS.copyWith(
+                        color: AppColors.textSecondaryOf(context),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               BlastStatStrip(
@@ -505,12 +516,12 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                     valueColor: AppColors.statusAman,
                   ),
                   BlastStatItem(
-                    label: 'Sisa Kursi',
+                    label: 'Sisa Kapasitas',
                     value: '${pub.remainingShelterCapacity}',
                     valueColor: AppColors.primaryOf(context),
                   ),
                   BlastStatItem(
-                    label: 'CCTV Aktif',
+                    label: 'CCTV Terdaftar',
                     value: '${pub.activeCctvCount}/${pub.cctvCameras.length}',
                     valueColor: AppColors.cctv,
                   ),
@@ -969,7 +980,7 @@ class _HomeMiniMapPreview extends StatelessWidget {
               FlutterMap(
                 options: MapOptions(
                   initialCenter: center,
-                  initialZoom: 12.6,
+                  initialZoom: 12.2,
                   interactionOptions: const InteractionOptions(
                     flags: InteractiveFlag.none,
                   ),

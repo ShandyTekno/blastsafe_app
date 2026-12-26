@@ -12,7 +12,9 @@ import '../../../app/router/app_router.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_typography.dart';
+import '../../../app/theme/theme_controller.dart';
 import '../../../core/widgets/app_buttons.dart';
+import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/blast_bottom_sheet.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../auth/auth_controller.dart';
@@ -68,11 +70,15 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
+    final themeCtrl = context.watch<ThemeController>();
     final session = auth.session;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: AppBar(title: const Text('Profil Administrator')),
+      backgroundColor: AppColors.canvasOf(context),
+      appBar: const BlastAppBar(
+        title: 'Profil Administrator',
+        showBack: false,
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -181,6 +187,36 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                 (_) => false,
               );
             },
+          ),
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceSubtleOf(context),
+              borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
+              border: Border.all(color: AppColors.hairlineOf(context)),
+            ),
+            child: SwitchListTile(
+              value: themeCtrl.isDark,
+              onChanged: (v) => themeCtrl.toggleDarkMode(v),
+              secondary: Icon(
+                themeCtrl.isDark
+                    ? Icons.dark_mode_outlined
+                    : Icons.light_mode_outlined,
+                color: AppColors.primaryOf(context),
+              ),
+              title: Text(
+                'Tampilan Mode Gelap',
+                style: AppTypography.titleS.copyWith(
+                  color: AppColors.textPrimaryOf(context),
+                ),
+              ),
+              subtitle: Text(
+                themeCtrl.isDark ? 'Mode Gelap aktif' : 'Mode Terang aktif',
+                style: AppTypography.bodyS.copyWith(
+                  color: AppColors.textSecondaryOf(context),
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 20),
           OutlinedButton.icon(
@@ -661,13 +697,13 @@ class _ProfileActionTile extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppColors.surfaceCard,
+            color: AppColors.surfaceSubtleOf(context),
             borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
-            border: Border.all(color: AppColors.outline),
+            border: Border.all(color: AppColors.hairlineOf(context)),
           ),
           child: Row(
             children: [
-              Icon(icon, color: AppColors.primary),
+              Icon(icon, color: AppColors.primaryOf(context)),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -677,20 +713,21 @@ class _ProfileActionTile extends StatelessWidget {
                       title,
                       style: AppTypography.bodyL.copyWith(
                         fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimaryOf(context),
                       ),
                     ),
                     Text(
                       subtitle,
                       style: AppTypography.bodyS.copyWith(
-                        color: AppColors.onSurfaceSecondary,
+                        color: AppColors.textSecondaryOf(context),
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
-                color: AppColors.onSurfaceSecondary,
+                color: AppColors.textMutedOf(context),
               ),
             ],
           ),

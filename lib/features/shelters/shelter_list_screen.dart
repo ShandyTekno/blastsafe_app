@@ -404,13 +404,13 @@ class ShelterDetailScreen extends StatelessWidget {
                           : 'Perkiraan jarak garis lurus: ${shelter.distance.toStringAsFixed(1)} km (±${pub.gpsPosition!.accuracy.toInt()} m)',
                   icon: Icons.straighten_rounded,
                 ),
-                if (shelter.phone.trim().isNotEmpty && shelter.phone != '-') ...[
-                  const SizedBox(height: 6),
-                  SourceLabel(
-                    sourceText: 'Kontak posko: ${shelter.phone}',
-                    icon: Icons.phone_outlined,
-                  ),
-                ],
+                SourceLabel(
+                  sourceText: (shelter.phone.trim().isNotEmpty &&
+                          shelter.phone != '-')
+                      ? 'Kontak posko: ${shelter.phone}'
+                      : 'Kontak posko belum tersedia',
+                  icon: Icons.phone_outlined,
+                ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -488,9 +488,15 @@ class ShelterDetailScreen extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: BlastSecondaryButton(
-                    label: 'Hubungi',
+                    label: (shelter.phone.trim().isNotEmpty &&
+                            shelter.phone != '-')
+                        ? 'Hubungi'
+                        : 'Kontak Kosong',
                     icon: Icons.phone_outlined,
-                    onPressed: () => _confirmAndCall(context),
+                    onPressed: (shelter.phone.trim().isNotEmpty &&
+                            shelter.phone != '-')
+                        ? () => _confirmAndCall(context)
+                        : null,
                   ),
                 ),
               ],
@@ -507,45 +513,71 @@ class ShelterDetailScreen extends StatelessWidget {
                     border: Border.all(color: AppColors.hairlineOf(context)),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: FlutterMap(
-                    options: MapOptions(
-                      initialCenter: LatLng(shelter.lat, shelter.lng),
-                      initialZoom: 15.0,
-                      interactionOptions: const InteractionOptions(
-                        flags: InteractiveFlag.none,
-                      ),
-                    ),
+                  child: Stack(
                     children: [
-                      TileLayer(
-                        urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.group.blastsafe',
-                      ),
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: LatLng(shelter.lat, shelter.lng),
-                            width: 36,
-                            height: 36,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: shelter.isAvailable
-                                    ? AppColors.statusAman
-                                    : AppColors.statusBahaya,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 2.5,
+                      FlutterMap(
+                        options: MapOptions(
+                          initialCenter: LatLng(shelter.lat, shelter.lng),
+                          initialZoom: 15.0,
+                          interactionOptions: const InteractionOptions(
+                            flags: InteractiveFlag.none,
+                          ),
+                        ),
+                        children: [
+                          TileLayer(
+                            urlTemplate:
+                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName: 'com.group.blastsafe',
+                          ),
+                          MarkerLayer(
+                            markers: [
+                              Marker(
+                                point: LatLng(shelter.lat, shelter.lng),
+                                width: 36,
+                                height: 36,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: shelter.isAvailable
+                                        ? AppColors.statusAman
+                                        : AppColors.statusBahaya,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 2.5,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.home_work_outlined,
+                                    color: Colors.white,
+                                    size: 18,
+                                  ),
                                 ),
                               ),
-                              child: const Icon(
-                                Icons.home_work_outlined,
-                                color: Colors.white,
-                                size: 18,
-                              ),
-                            ),
+                            ],
                           ),
                         ],
+                      ),
+                      Positioned(
+                        left: 8,
+                        bottom: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceElevatedOf(context)
+                                .withOpacity(0.9),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '© OpenStreetMap',
+                            style: AppTypography.labelS.copyWith(
+                              fontSize: 10,
+                              color: AppColors.textSecondaryOf(context),
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),

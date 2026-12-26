@@ -48,7 +48,7 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: AppBar(title: const Text('Kelola Shelter')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.of(context).push(
@@ -99,11 +99,13 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: AppColors.surfaceCard,
+                              color: AppColors.surfaceSubtleOf(context),
                               borderRadius: BorderRadius.circular(
                                 BlastSafeTheme.radiusMd,
                               ),
-                              border: Border.all(color: AppColors.outline),
+                              border: Border.all(
+                                color: AppColors.hairlineOf(context),
+                              ),
                             ),
                             child: Row(
                               children: [
@@ -157,14 +159,19 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
                                         s.name,
                                         style: AppTypography.bodyL.copyWith(
                                           fontWeight: FontWeight.w700,
+                                          color: AppColors.textPrimaryOf(
+                                            context,
+                                          ),
                                         ),
                                       ),
                                       Text(
-                                        '${s.address} · Okupansi ${s.currentOccupancy}/${s.capacity}',
+                                        '${s.address} · ${s.currentOccupancy}/${s.capacity} (${s.capacity > 0 ? ((s.currentOccupancy / s.capacity) * 100).round() : 0}%)',
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: AppTypography.bodyS.copyWith(
-                                          color: AppColors.onSurfaceSecondary,
+                                          color: AppColors.textSecondaryOf(
+                                            context,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -172,7 +179,9 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 BlastBadge(
-                                  label: s.statusLabel,
+                                  label: s.currentOccupancy > s.capacity
+                                      ? 'Kelebihan ${s.currentOccupancy - s.capacity}'
+                                      : s.statusLabel,
                                   backgroundColor: s.currentOccupancy >= s.capacity
                                       ? AppColors.bahayaSoft
                                       : AppColors.amanSoft,
@@ -1357,11 +1366,13 @@ class _AdminUserListScreenState extends State<AdminUserListScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: AppColors.surfaceCard,
+                              color: AppColors.surfaceSubtleOf(context),
                               borderRadius: BorderRadius.circular(
                                 BlastSafeTheme.radiusMd,
                               ),
-                              border: Border.all(color: AppColors.outline),
+                              border: Border.all(
+                                color: AppColors.hairlineOf(context),
+                              ),
                             ),
                             child: Row(
                               children: [

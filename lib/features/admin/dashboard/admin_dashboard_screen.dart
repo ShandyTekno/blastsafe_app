@@ -10,9 +10,11 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../../core/models/blast_models.dart';
+import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../auth/auth_controller.dart';
 import '../../public_data/public_data_controller.dart';
+import '../broadcasts/admin_broadcast_screens.dart';
 import '../management/admin_crud_screens.dart';
 import '../management/admin_management_controller.dart';
 import '../moderation/admin_moderation_controller.dart';
@@ -81,12 +83,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final offlineCctvCount = pub.cctvCameras
         .where((c) => !c.isActive || c.healthStatus != CctvStreamStatus.live)
         .length;
+    final fullOrOverShelters = pub.shelters
+        .where((s) => s.capacity > 0 && s.currentOccupancy >= s.capacity)
+        .length;
 
     final trendCounts = _computeLast7DaysTrend(mod);
     final recentActivities = _combineActivities(mgmt, mod);
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
@@ -125,12 +130,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       children: [
                         Text(
                           'Pusat Kendali Admin',
-                          style: AppTypography.headlineM.copyWith(fontSize: 20),
+                          style: AppTypography.headlineM.copyWith(
+                            fontSize: 20,
+                            color: AppColors.textPrimaryOf(context),
+                          ),
                         ),
                         Text(
                           'Halo, ${session.displayName ?? "Administrator"} · Bandar Lampung',
                           style: AppTypography.bodyS.copyWith(
-                            color: AppColors.onSurfaceSecondary,
+                            color: AppColors.textSecondaryOf(context),
                           ),
                         ),
                       ],
@@ -138,12 +146,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   ),
                   IconButton(
                     tooltip: 'Muat ulang data',
-                    onPressed: () {
-                      pub.refreshAll();
-                      mod.loadAll();
-                      mgmt.loadAll();
-                    },
-                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: _refreshAll,
+                    icon: Icon(
+                      Icons.refresh_rounded,
+                      color: AppColors.textPrimaryOf(context),
+                    ),
                   ),
                 ],
               ),
@@ -157,12 +164,31 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     color: AppColors.bahayaSoft,
                     borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
                   ),
-                  child: Text(
-                    mgmt.errorMessage ?? mod.errorMessage ?? 'Gagal memuat data admin.',
-                    style: AppTypography.bodyS.copyWith(color: AppColors.bahayaText),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          mgmt.errorMessage ??
+                              mod.errorMessage ??
+                              'Gagal memuat data admin.',
+                          style: AppTypography.bodyS.copyWith(
+                            color: AppColors.bahayaText,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _refreshAll,
+                        child: const Text('Coba Lagi'),
+                      ),
+                    ],
                   ),
                 ),
               ],
+
+              if ((pub.isLoading || mod.isLoading || mgmt.isLoading) &&
+                  totalReports == 0 &&
+                  totalUsers == 0)
+                const BlastLoadingSkeleton(itemCount: 3, itemHeight: 100),
 
               // Grid Metrik Utama (Kanonik)
               GridView.count(
@@ -383,13 +409,33 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         ),
                       ),
                     ),
+                    const Divider(height: 16),
+                    _AttentionTile(
+                      icon: Icons.home_work_outlined,
+                      color: fullOrOverShelters > 0
+                          ? AppColors.statusBahaya
+                          : AppColors.statusAman,
+                      title:
+                          '$fullOrOverShelters shelter penuh / melebihi kapasitas',
+                      subtitle: 'Periksa kapasitas & hunian di Kelola Shelter',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const AdminShelterListScreen(),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
               const SizedBox(height: 16),
 
               // Pintasan Pengelolaan
-              Text('Pintasan Pengelolaan', style: AppTypography.titleL),
+              Text(
+                'Pintasan Pengelolaan',
+                style: AppTypography.titleL.copyWith(
+                  color: AppColors.textPrimaryOf(context),
+                ),
+              ),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 10,
@@ -424,6 +470,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const AdminUserListScreen(),
+                      ),
+                    ),
+                  ),
+                  _ShortcutPill(
+                    icon: Icons.campaign_outlined,
+                    label: 'Pengumuman Resmi',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AdminBroadcastHubScreen(),
                       ),
                     ),
                   ),
@@ -569,9 +624,9 @@ class _MetricTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
+        color: AppColors.surfaceSubtleOf(context),
         borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
-        border: Border.all(color: AppColors.outline),
+        border: Border.all(color: AppColors.hairlineOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -587,7 +642,7 @@ class _MetricTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.bodyS.copyWith(
-                    color: AppColors.onSurfaceSecondary,
+                    color: AppColors.textSecondaryOf(context),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -603,7 +658,7 @@ class _MetricTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTypography.bodyS.copyWith(
-              color: AppColors.onSurfaceSecondary,
+              color: AppColors.textSecondaryOf(context),
             ),
           ),
         ],
@@ -630,9 +685,9 @@ class _CompactStatCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
+        color: AppColors.surfaceSubtleOf(context),
         borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
-        border: Border.all(color: AppColors.outline),
+        border: Border.all(color: AppColors.hairlineOf(context)),
       ),
       child: Row(
         children: [
@@ -653,12 +708,15 @@ class _CompactStatCard extends StatelessWidget {
                 Text(
                   title,
                   style: AppTypography.bodyS.copyWith(
-                    color: AppColors.onSurfaceSecondary,
+                    color: AppColors.textSecondaryOf(context),
                   ),
                 ),
                 Text(
                   value,
-                  style: AppTypography.titleL.copyWith(fontSize: 16),
+                  style: AppTypography.titleL.copyWith(
+                    fontSize: 16,
+                    color: AppColors.textPrimaryOf(context),
+                  ),
                 ),
               ],
             ),
@@ -685,16 +743,23 @@ class _SectionCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
+        color: AppColors.surfaceSubtleOf(context),
         borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
-        border: Border.all(color: AppColors.outline),
+        border: Border.all(color: AppColors.hairlineOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Expanded(child: Text(title, style: AppTypography.titleL)),
+              Expanded(
+                child: Text(
+                  title,
+                  style: AppTypography.titleL.copyWith(
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+              ),
               if (trailing != null) trailing!,
             ],
           ),
@@ -804,10 +869,12 @@ class _ShortcutPill extends StatelessWidget {
     return ActionChip(
       avatar: Icon(icon, size: 18, color: AppColors.primary),
       label: Text(label),
-      onPressed: onTap,
-      backgroundColor: AppColors.surfaceCard,
-      side: const BorderSide(color: AppColors.outline),
-      labelStyle: AppTypography.labelM.copyWith(color: AppColors.onSurface),
+            onPressed: onTap,
+      backgroundColor: AppColors.surfaceElevatedOf(context),
+      side: BorderSide(color: AppColors.hairlineOf(context)),
+      labelStyle: AppTypography.labelM.copyWith(
+        color: AppColors.textPrimaryOf(context),
+      ),
     );
   }
 }

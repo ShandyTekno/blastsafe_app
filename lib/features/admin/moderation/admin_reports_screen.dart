@@ -27,7 +27,14 @@ class AdminReportsScreen extends StatefulWidget {
 }
 
 class _AdminReportsScreenState extends State<AdminReportsScreen> {
+  final _searchCtrl = TextEditingController();
   int _filterIdx = 0; // 0: Antrean Manual, 1: Semua, 2: Terpublikasi, 3: Ditolak
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -40,15 +47,25 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
   @override
   Widget build(BuildContext context) {
     final mod = context.watch<AdminModerationController>();
-    final items = switch (_filterIdx) {
+    final rawItems = switch (_filterIdx) {
       0 => mod.manualReviewQueue,
       1 => mod.allItems,
       2 => mod.publishedItems,
       _ => mod.rejectedItems,
     };
+    final q = _searchCtrl.text.trim().toLowerCase();
+    final items = q.isEmpty
+        ? rawItems
+        : rawItems.where((item) {
+            final p = item.post;
+            return p.authorName.toLowerCase().contains(q) ||
+                p.authorUsername.toLowerCase().contains(q) ||
+                p.description.toLowerCase().contains(q) ||
+                p.location.toLowerCase().contains(q);
+          }).toList();
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: BlastAppBar(
         title: 'AI Moderation Center',
         subtitle: 'Moderasi laporan & antrean manual',
@@ -161,7 +178,14 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            BlastSearchField(
+              controller: _searchCtrl,
+              hint: 'Cari pelapor, deskripsi, atau lokasi...',
+              onChanged: (_) => setState(() {}),
+              onClear: () => setState(() {}),
+            ),
+            const SizedBox(height: 12),
             SizedBox(
               height: 38,
               child: ListView(
