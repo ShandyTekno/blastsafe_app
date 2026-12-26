@@ -1099,8 +1099,7 @@ class _AdminCctvFormScreenState extends State<AdminCctvFormScreen> {
     setState(() => _saving = true);
     try {
       final cam = CctvCamera(
-        id: widget.initialCamera?.id ??
-            'cctv_${DateTime.now().millisecondsSinceEpoch}',
+        id: widget.initialCamera?.id ?? '',
         name: _nameCtrl.text.trim(),
         districtId: _districtId,
         address: _addressCtrl.text.trim(),

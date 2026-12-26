@@ -77,7 +77,47 @@ FROM auth.users u
 WHERE NOT EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id = u.id)
 ON CONFLICT (user_id) DO NOTHING;
 
--- 4. Catat migration history 009
+-- 4. Perbarui get_public_comments untuk menyertakan avatar_url aktual dari profiles
+DROP FUNCTION IF EXISTS public.get_public_comments(TEXT);
+CREATE OR REPLACE FUNCTION public.get_public_comments(p_report_id TEXT)
+RETURNS TABLE (
+  id UUID,
+  report_id TEXT,
+  author_id UUID,
+  author_name TEXT,
+  author_username TEXT,
+  author_avatar_url TEXT,
+  parent_id UUID,
+  body TEXT,
+  created_at TIMESTAMPTZ
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    c.id,
+    c.report_id,
+    c.author_id,
+    COALESCE(p.display_name, 'Warga') AS author_name,
+    COALESCE(p.username, 'warga') AS author_username,
+    p.avatar_url AS author_avatar_url,
+    c.parent_id,
+    c.body,
+    c.created_at
+  FROM public.report_comments c
+  LEFT JOIN public.profiles p ON p.id = c.author_id
+  WHERE c.report_id = p_report_id
+    AND c.status = 'active'
+    AND public.is_public_report(c.report_id)
+  ORDER BY c.created_at ASC;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_public_comments(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_comments(TEXT) TO anon, authenticated, service_role;
+
+-- 5. Catat migration history 009
 INSERT INTO supabase_migrations.schema_migrations (version, name)
 VALUES ('20261226000009', 'profiles_insert_policy_and_cctv_fix')
 ON CONFLICT (version) DO NOTHING;

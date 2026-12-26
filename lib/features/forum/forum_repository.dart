@@ -311,6 +311,7 @@ class SupabaseForumRepository implements ForumRepository {
           authorId: m['author_id'].toString(),
           authorName: m['author_name']?.toString() ?? 'Warga',
           authorUsername: m['author_username']?.toString() ?? 'warga',
+          authorAvatarUrl: m['author_avatar_url']?.toString(),
           parentId: m['parent_id']?.toString(),
           body: m['body'].toString(),
           createdAt:

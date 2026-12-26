@@ -347,15 +347,26 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                 CircleAvatar(
                                   radius: 18,
                                   backgroundColor: AppColors.primaryContainer,
-                                  child: Text(
-                                    c.authorName.trim().isNotEmpty
-                                        ? c.authorName.trim()[0].toUpperCase()
-                                        : 'W',
-                                    style: AppTypography.labelM.copyWith(
-                                      color: AppColors.primary,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
+                                  backgroundImage: (c.authorAvatarUrl != null &&
+                                          c.authorAvatarUrl!.startsWith('http'))
+                                      ? CachedNetworkImageProvider(
+                                          c.authorAvatarUrl!,
+                                        )
+                                      : null,
+                                  child: (c.authorAvatarUrl == null ||
+                                          !c.authorAvatarUrl!.startsWith('http'))
+                                      ? Text(
+                                          c.authorName.trim().isNotEmpty
+                                              ? c.authorName
+                                                  .trim()[0]
+                                                  .toUpperCase()
+                                              : 'W',
+                                          style: AppTypography.labelM.copyWith(
+                                            color: AppColors.primary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        )
+                                      : null,
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -427,17 +438,30 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                         radius: 13,
                                         backgroundColor:
                                             AppColors.primaryContainer,
-                                        child: Text(
-                                          rep.authorName.trim().isNotEmpty
-                                              ? rep.authorName
-                                                  .trim()[0]
-                                                  .toUpperCase()
-                                              : 'W',
-                                          style: AppTypography.bodyS.copyWith(
-                                            color: AppColors.primary,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
+                                        backgroundImage: (rep.authorAvatarUrl !=
+                                                    null &&
+                                                rep.authorAvatarUrl!
+                                                    .startsWith('http'))
+                                            ? CachedNetworkImageProvider(
+                                                rep.authorAvatarUrl!,
+                                              )
+                                            : null,
+                                        child: (rep.authorAvatarUrl == null ||
+                                                !rep.authorAvatarUrl!
+                                                    .startsWith('http'))
+                                            ? Text(
+                                                rep.authorName.trim().isNotEmpty
+                                                    ? rep.authorName
+                                                        .trim()[0]
+                                                        .toUpperCase()
+                                                    : 'W',
+                                                style:
+                                                    AppTypography.bodyS.copyWith(
+                                                  color: AppColors.primary,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              )
+                                            : null,
                                       ),
                                       const SizedBox(width: 8),
                                       Expanded(

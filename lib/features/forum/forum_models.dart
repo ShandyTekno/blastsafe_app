@@ -122,6 +122,7 @@ class ForumComment {
   final String authorId;
   final String authorName;
   final String authorUsername;
+  final String? authorAvatarUrl;
   final String? parentId;
   final String body;
   final DateTime createdAt;
@@ -132,6 +133,7 @@ class ForumComment {
     required this.authorId,
     required this.authorName,
     required this.authorUsername,
+    this.authorAvatarUrl,
     this.parentId,
     required this.body,
     required this.createdAt,
