@@ -248,14 +248,32 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                     ),
                   )
                 else ...[
-                  _AiRow('Relevansi Media', ai.mediaRelevance),
-                  _AiRow('Konsistensi Deskripsi', ai.descriptionConsistency),
-                  _AiRow('Konsistensi Kategori', ai.categoryConsistency),
-                  _AiRow('Kepatuhan Kebijakan', ai.policyCompliance),
-                  _AiRow('Indikasi Spam/Duplikasi', ai.spamOrDuplicate),
-                  _AiRow('Konsistensi Metadata', ai.metadataConsistency),
-                  _AiRow('Versi Model / Policy',
-                      '${ai.modelVersion} / ${ai.policyVersion}'),
+                  _AiRow('Status Pemeriksaan', ai.status),
+                  _AiRow(
+                    'Rekomendasi AI',
+                    ai.decision ??
+                        (ai.outcome == AiAssessmentOutcome.pass
+                            ? 'RELEVANT'
+                            : 'NEEDS_REVIEW'),
+                  ),
+                  if (ai.detectedCategory != null)
+                    _AiRow('Kategori Terdeteksi', ai.detectedCategory!),
+                  if (ai.confidence != null)
+                    _AiRow(
+                      'Keyakinan Model',
+                      '${(ai.confidence! * 100).round()}% (penilaian model)',
+                    ),
+                  if (ai.analysisReason != null &&
+                      ai.analysisReason!.trim().isNotEmpty)
+                    _AiRow('Alasan Analisis', ai.analysisReason!),
+                  _AiRow(
+                    'Waktu Pemeriksaan',
+                    '${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(ai.evaluatedAt.toUtc().add(const Duration(hours: 7)))} WIB',
+                  ),
+                  _AiRow(
+                    'Versi Model / Prompt',
+                    '${ai.modelVersion} / ${ai.policyVersion}',
+                  ),
                 ],
               ],
             ),

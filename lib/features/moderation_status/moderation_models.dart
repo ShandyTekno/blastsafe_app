@@ -25,6 +25,12 @@ class AiAssessmentSummary {
   final String modelVersion;
   final String policyVersion;
   final DateTime evaluatedAt;
+  final String? decision;
+  final String? detectedCategory;
+  final double? confidence;
+  final String? analysisReason;
+  final String status;
+  final Map<String, dynamic>? tokenUsage;
 
   const AiAssessmentSummary({
     required this.idempotencyKey,
@@ -40,7 +46,59 @@ class AiAssessmentSummary {
     required this.modelVersion,
     required this.policyVersion,
     required this.evaluatedAt,
+    this.decision,
+    this.detectedCategory,
+    this.confidence,
+    this.analysisReason,
+    this.status = 'completed',
+    this.tokenUsage,
   });
+
+  factory AiAssessmentSummary.fromRow(Map<String, dynamic> m) {
+    final outcomeStr = m['outcome']?.toString() ?? 'error';
+    final outcome = switch (outcomeStr) {
+      'pass' => AiAssessmentOutcome.pass,
+      'review_required' => AiAssessmentOutcome.reviewRequired,
+      'timeout' => AiAssessmentOutcome.timeout,
+      _ => AiAssessmentOutcome.error,
+    };
+    final decisionStr = m['decision']?.toString();
+    final rawReasons = m['reason_codes'];
+    final reasons = rawReasons is List
+        ? rawReasons.map((e) => e.toString()).toList()
+        : const <String>[];
+    final rawTokens = m['token_usage'];
+    return AiAssessmentSummary(
+      idempotencyKey: m['idempotency_key']?.toString() ?? '',
+      outcome: outcome,
+      mediaRelevance: decisionStr == 'RELEVANT'
+          ? 'relevant'
+          : (decisionStr == 'IRRELEVANT' ? 'unrelated' : 'uncertain'),
+      descriptionConsistency: decisionStr == 'RELEVANT'
+          ? 'consistent'
+          : (decisionStr == 'IRRELEVANT' ? 'mismatch' : 'uncertain'),
+      categoryConsistency: decisionStr == 'RELEVANT'
+          ? 'consistent'
+          : (decisionStr == 'IRRELEVANT' ? 'mismatch' : 'uncertain'),
+      policyCompliance: 'compliant',
+      spamOrDuplicate: decisionStr == 'IRRELEVANT' ? 'suspected' : 'clean',
+      metadataConsistency: 'consistent',
+      uncertaintyFlag: decisionStr != 'RELEVANT',
+      reasonCodes: reasons,
+      modelVersion: m['model_version']?.toString() ?? 'gemini-3.5-flash-lite',
+      policyVersion: m['policy_version']?.toString() ?? 'v1.1',
+      evaluatedAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ??
+          DateTime.now(),
+      decision: decisionStr,
+      detectedCategory: m['detected_category']?.toString(),
+      confidence: (m['confidence'] as num?)?.toDouble(),
+      analysisReason: m['analysis_reason']?.toString(),
+      status: m['status']?.toString() ?? 'completed',
+      tokenUsage: rawTokens is Map
+          ? Map<String, dynamic>.from(rawTokens)
+          : null,
+    );
+  }
 
   bool get shouldAutoPublish =>
       outcome == AiAssessmentOutcome.pass &&

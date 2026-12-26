@@ -88,6 +88,30 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
       }),
     );
 
+    final reportIds =
+        rawList.map((m) => m['report_id'].toString()).toList();
+    final assessmentsByReport = <String, AiAssessmentSummary>{};
+    if (reportIds.isNotEmpty) {
+      try {
+        final aiRows = await _client
+            .from('ai_assessments')
+            .select(
+              'report_id, idempotency_key, outcome, reason_codes, model_version, policy_version, created_at, decision, detected_category, confidence, analysis_reason, status, token_usage',
+            )
+            .inFilter('report_id', reportIds)
+            .order('created_at', ascending: false);
+        for (final raw in (aiRows as List)) {
+          final map = Map<String, dynamic>.from(raw as Map);
+          final rid = map['report_id']?.toString() ?? '';
+          if (rid.isNotEmpty && !assessmentsByReport.containsKey(rid)) {
+            assessmentsByReport[rid] = AiAssessmentSummary.fromRow(map);
+          }
+        }
+      } catch (_) {
+        // Non-fatal: antrean moderasi tetap tampil meski ai_assessments gagal dimuat.
+      }
+    }
+
     for (var i = 0; i < rawList.length; i++) {
       final m = rawList[i];
       final state = switch (m['publication_state']?.toString()) {
@@ -136,6 +160,7 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
           captureLat: (m['capture_lat'] as num?)?.toDouble(),
           captureLng: (m['capture_lng'] as num?)?.toDouble(),
           captureAccuracyMeters: (m['capture_accuracy_m'] as num?)?.toDouble(),
+          aiAssessment: assessmentsByReport[post.id],
         ),
       );
     }
@@ -239,38 +264,65 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
     try {
       final response = await _client.functions.invoke(
         'ai-moderate-report',
-        body: {'reportId': item.post.id},
+        body: {
+          'report_id': item.post.id,
+          'idempotency_key': 'idem_${item.post.id}',
+        },
       );
       final data = response.data;
       if (data is! Map<String, dynamic>) {
         throw Exception('Invalid AI response');
       }
-      final outcomeStr = data['outcome']?.toString() ?? 'error';
-      final outcome = switch (outcomeStr) {
-        'pass' => AiAssessmentOutcome.pass,
-        'review_required' => AiAssessmentOutcome.reviewRequired,
-        'timeout' => AiAssessmentOutcome.timeout,
-        _ => AiAssessmentOutcome.error,
-      };
-      final targetState = outcome == AiAssessmentOutcome.pass
-          ? PublicationState.published
-          : (outcome == AiAssessmentOutcome.reviewRequired
-              ? PublicationState.pendingAdmin
-              : PublicationState.pendingValidation);
 
-      // Hormati keputusan admin jika sudah rejected/removed (anti-race condition)
+      // Hormati keputusan admin jika sudah rejected/removed/published
       if (item.post.publicationState == PublicationState.rejected ||
-          item.post.publicationState == PublicationState.removed) {
+          item.post.publicationState == PublicationState.removed ||
+          item.post.publicationState == PublicationState.published) {
         return item;
       }
 
+      final assessmentMap = data['assessment'] is Map
+          ? Map<String, dynamic>.from(data['assessment'] as Map)
+          : <String, dynamic>{};
+      final decision = assessmentMap['decision']?.toString() ?? 'NEEDS_REVIEW';
+      final isFallback = data['fallback_manual'] == true;
+      final summary = AiAssessmentSummary(
+        idempotencyKey: 'idem_${item.post.id}',
+        outcome: isFallback
+            ? AiAssessmentOutcome.error
+            : (decision == 'RELEVANT'
+                ? AiAssessmentOutcome.pass
+                : AiAssessmentOutcome.reviewRequired),
+        mediaRelevance: decision == 'RELEVANT'
+            ? 'relevant'
+            : (decision == 'IRRELEVANT' ? 'unrelated' : 'uncertain'),
+        descriptionConsistency: decision == 'RELEVANT' ? 'consistent' : 'uncertain',
+        categoryConsistency: decision == 'RELEVANT' ? 'consistent' : 'uncertain',
+        policyCompliance: 'compliant',
+        spamOrDuplicate: decision == 'IRRELEVANT' ? 'suspected' : 'clean',
+        metadataConsistency: 'consistent',
+        uncertaintyFlag: decision != 'RELEVANT',
+        reasonCodes: [
+          data['reason_code']?.toString() ?? decision,
+        ],
+        modelVersion:
+            assessmentMap['model_version']?.toString() ?? 'gemini-3.5-flash-lite',
+        policyVersion: assessmentMap['policy_version']?.toString() ?? 'v1.1',
+        evaluatedAt: DateTime.now(),
+        decision: decision,
+        detectedCategory: assessmentMap['detected_category']?.toString(),
+        confidence: (assessmentMap['confidence'] as num?)?.toDouble(),
+        analysisReason: assessmentMap['analysis_reason']?.toString(),
+        status: isFallback ? 'fallback_manual' : 'completed',
+      );
+
+      // Mode recommendation-only: seluruh laporan tetap diarahkan ke pending_admin.
       return item.copyWith(
         post: item.post.copyWith(
-          publicationState: targetState,
-          publicationSource: targetState == PublicationState.published
-              ? PublicationSource.ai
-              : PublicationSource.none,
+          publicationState: PublicationState.pendingAdmin,
+          publicationSource: PublicationSource.none,
         ),
+        aiAssessment: summary,
       );
     } catch (_) {
       return item.copyWith(

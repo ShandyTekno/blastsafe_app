@@ -471,6 +471,28 @@ class SupabaseForumRepository implements ForumRepository {
         },
       );
 
+      // Jika feature flag AI aktif, jalankan worker moderasi server-side (non-blocking fallback).
+      var effectiveState = finalizedState?.toString();
+      if (AppConfig.aiModerationEnabled && effectiveState != 'published') {
+        try {
+          final aiResp = await _client.functions
+              .invoke(
+                'ai-moderate-report',
+                body: {
+                  'report_id': reportId,
+                  'idempotency_key': draft.idempotencyKey,
+                },
+              )
+              .timeout(const Duration(seconds: 22));
+          final aiData = aiResp.data;
+          if (aiData is Map && aiData['publication_state'] != null) {
+            effectiveState = aiData['publication_state'].toString();
+          }
+        } catch (_) {
+          // Fail-closed: tetap pending_validation / antrean admin.
+        }
+      }
+
       onProgress(1.0);
       _submittedIdempotencyKeys.add(draft.idempotencyKey);
       final resolvedUrl = await _resolveMediaUrl(objectPath);
@@ -485,10 +507,10 @@ class SupabaseForumRepository implements ForumRepository {
         location: locationWithCoords,
         createdAt: draft.capturedAt,
         category: draft.category,
-        publicationState: finalizedState?.toString() == 'published'
+        publicationState: effectiveState == 'published'
             ? PublicationState.published
-            : (AppConfig.aiModerationEnabled
-                ? PublicationState.reviewingAi
+            : (effectiveState == 'pending_admin'
+                ? PublicationState.pendingAdmin
                 : PublicationState.pendingValidation),
         publicationSource: PublicationSource.none,
         officialVerification: OfficialVerification.unverified,
