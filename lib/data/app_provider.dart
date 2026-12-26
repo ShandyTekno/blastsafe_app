@@ -13,7 +13,6 @@ import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
-import 'package:supabase/supabase.dart';
 
 final supabase = Supabase.instance.client;
 

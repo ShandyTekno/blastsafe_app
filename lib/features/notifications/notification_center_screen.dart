@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
-import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/models/blast_models.dart';
 import '../../core/widgets/app_buttons.dart';

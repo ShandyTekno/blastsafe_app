@@ -6,7 +6,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -16,7 +15,6 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/models/blast_models.dart';
 import '../../core/widgets/app_form_field.dart';
-import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
 import '../../core/widgets/blast_brand_logo.dart';
 import '../../core/widgets/blast_design_widgets.dart';
@@ -32,7 +30,6 @@ import '../forum/report_detail_screen.dart';
 import '../guides/guides_screen.dart';
 import '../notifications/notification_controller.dart';
 import '../public_data/public_data_controller.dart';
-import '../public_data/public_data_repository.dart';
 import '../shelters/shelter_list_screen.dart';
 import '../weather/weather_detail_screen.dart';
 

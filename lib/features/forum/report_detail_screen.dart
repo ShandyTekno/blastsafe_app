@@ -11,10 +11,8 @@ import '../../app/configuration/app_config.dart';
 import '../../app/router/app_router.dart';
 import '../../app/router/auth_guard.dart';
 import '../../app/theme/app_colors.dart';
-import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/widgets/app_buttons.dart';
-import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
 import '../../core/widgets/blast_design_widgets.dart';
@@ -750,15 +748,6 @@ class FullscreenMediaScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-String _formatRelativeTime(DateTime t) {
-  final diff = DateTime.now().difference(t.toLocal());
-  if (diff.inMinutes < 1) return 'Baru saja';
-  if (diff.inMinutes < 60) return '${diff.inMinutes} menit lalu';
-  if (diff.inHours < 24) return '${diff.inHours} jam lalu';
-  if (diff.inDays < 7) return '${diff.inDays} hari lalu';
-  return DateFormat('dd MMM', 'id_ID').format(t.toLocal());
 }
 
 Future<void> showAbuseReportSheet(

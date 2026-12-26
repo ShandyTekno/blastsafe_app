@@ -63,7 +63,7 @@ class DatabaseService {
           'shelter_${DateTime.now().millisecondsSinceEpoch}.$fileExtension';
 
       // 2. Ganti 'shelter_images' dengan nama BUCKET Anda di Supabase
-      final String bucketName = 'shelter_images';
+      const String bucketName = 'shelter_images';
 
       // 3. Proses upload file fisik ke bucket Supabase
       await Supabase.instance.client.storage
@@ -77,7 +77,7 @@ class DatabaseService {
 
       return publicUrl; // URL ini yang akan masuk ke variabel imageUrl
     } catch (e) {
-      print('Gagal upload gambar ke Supabase: $e');
+      debugPrint('Gagal upload gambar ke Supabase: $e');
       return null; // Jika gagal, kembalikan null agar tidak error
     }
   }
@@ -163,7 +163,7 @@ class DatabaseService {
       // Tambahkan (response as List) agar Flutter yakin ini adalah data list
       return (response as List).map((m) => WargaReport.fromJson(m)).toList();
     } catch (e) {
-      print("Error getReports: $e");
+      debugPrint("Error getReports: $e");
       return [];
     }
   }

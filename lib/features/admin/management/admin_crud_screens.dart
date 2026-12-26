@@ -560,6 +560,7 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
                 onPressed: (_saving || _loadingAddress)
                     ? null
                     : () async {
+                        final messenger = ScaffoldMessenger.of(context);
                         final pub = context.read<PublicDataController>();
                         await pub.refreshGpsAndWeather();
                         if (!mounted) return;
@@ -571,7 +572,7 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
                           });
                           await _lookupAddress(force: true);
                         } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          messenger.showSnackBar(
                             const SnackBar(
                               content: Text(
                                 'GPS tidak tersedia atau izin lokasi ditolak.',

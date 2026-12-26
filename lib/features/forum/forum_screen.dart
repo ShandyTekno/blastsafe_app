@@ -21,7 +21,6 @@ import '../profile/profile_sub_screens.dart';
 import '../public_data/public_data_controller.dart';
 import '../public_data/public_data_repository.dart';
 import 'forum_controller.dart';
-import 'forum_models.dart';
 import 'report_detail_screen.dart';
 
 class ForumScreenV2 extends StatefulWidget {
