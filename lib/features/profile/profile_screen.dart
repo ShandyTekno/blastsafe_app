@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../../app/configuration/app_config.dart';
 import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/theme_controller.dart';
@@ -129,13 +130,15 @@ class _GuestProfileView extends StatelessWidget {
                       }
                     },
                   ),
-                  const SizedBox(height: 10),
-                  BlastSecondaryButton(
-                    label: 'Masuk dengan Nomor HP',
-                    icon: Icons.smartphone_outlined,
-                    onPressed: () => Navigator.of(context)
-                        .pushNamed(AppRoutes.authPhoneLogin),
-                  ),
+                  if (AppConfig.phoneOtpEnabled) ...[
+                    const SizedBox(height: 10),
+                    BlastSecondaryButton(
+                      label: 'Masuk dengan Nomor HP',
+                      icon: Icons.smartphone_outlined,
+                      onPressed: () => Navigator.of(context)
+                          .pushNamed(AppRoutes.authPhoneLogin),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -278,10 +281,13 @@ class _AuthenticatedProfileViewState extends State<_AuthenticatedProfileView> {
                           ),
                           if (session.emailVerified) ...[
                             const SizedBox(width: 6),
-                            Icon(
-                              Icons.verified_rounded,
-                              size: 18,
-                              color: AppColors.primaryOf(context),
+                            Tooltip(
+                              message: 'Akun warga dengan email terverifikasi',
+                              child: Icon(
+                                Icons.verified_rounded,
+                                size: 18,
+                                color: AppColors.primaryOf(context),
+                              ),
                             ),
                           ],
                         ],
@@ -392,17 +398,6 @@ class _AuthenticatedProfileViewState extends State<_AuthenticatedProfileView> {
                                     ),
                                   ],
                                 ),
-                              if (session.email != null) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  session.email!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTypography.bodyS.copyWith(
-                                    color: AppColors.textMutedOf(context),
-                                  ),
-                                ),
-                              ],
                             ],
                           ),
                         ),
@@ -447,7 +442,7 @@ class _AuthenticatedProfileViewState extends State<_AuthenticatedProfileView> {
                     valueColor: AppColors.primaryOf(context),
                   ),
                   BlastStatItem(
-                    label: 'Verifikasi',
+                    label: 'Resmi Admin',
                     value: '$verifiedCount',
                     valueColor: AppColors.statusAman,
                   ),
@@ -581,6 +576,7 @@ class _CompactProfileReportRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasMedia = post.mediaUrl != null && post.mediaUrl!.trim().isNotEmpty;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -588,66 +584,125 @@ class _CompactProfileReportRow extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Column(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    BlastBadge(
-                      label: post.category.label,
-                      backgroundColor: AppColors.siagaSoft,
-                      foregroundColor: AppColors.siagaText,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        DateFormat('dd MMM yyyy, HH:mm', 'id_ID')
-                            .format(post.createdAt.toUtc().add(const Duration(hours: 7))),
-                        maxLines: 1,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          BlastBadge(
+                            label: post.category.label,
+                            backgroundColor: AppColors.siagaSoft,
+                            foregroundColor: AppColors.siagaText,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(
+                                post.createdAt
+                                    .toUtc()
+                                    .add(const Duration(hours: 7)),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.textMutedOf(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        post.description,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTypography.bodyS.copyWith(
-                          color: AppColors.textMutedOf(context),
+                        style: AppTypography.bodyM.copyWith(
+                          color: AppColors.textPrimaryOf(context),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  post.description,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.bodyM.copyWith(
-                    color: AppColors.textPrimaryOf(context),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 14,
+                            color: AppColors.textSecondaryOf(context),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              post.location,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.textSecondaryOf(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      PublicationBadge(
+                        state: post.publicationState,
+                        source: post.publicationSource,
+                        verification: post.officialVerification,
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.location_on_outlined,
-                      size: 14,
-                      color: AppColors.textSecondaryOf(context),
+                if (hasMedia) ...[
+                  const SizedBox(width: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: 72,
+                      height: 72,
+                      color: AppColors.surfaceSubtleOf(context),
+                      child: post.isVideo
+                          ? Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Container(
+                                  color: Colors.black87,
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.videocam_outlined,
+                                      color: Colors.white70,
+                                      size: 24,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.black54,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.play_arrow_rounded,
+                                    color: Colors.white,
+                                    size: 18,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Image.network(
+                              post.mediaUrl!,
+                              width: 72,
+                              height: 72,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Icon(
+                                Icons.broken_image_outlined,
+                                color: AppColors.textMutedOf(context),
+                              ),
+                            ),
                     ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        post.location,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.bodyS.copyWith(
-                          color: AppColors.textSecondaryOf(context),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                PublicationBadge(
-                  state: post.publicationState,
-                  source: post.publicationSource,
-                  verification: post.officialVerification,
-                ),
+                  ),
+                ],
               ],
             ),
           ),

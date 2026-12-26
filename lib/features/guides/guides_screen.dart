@@ -10,6 +10,7 @@ import '../../app/theme/app_typography.dart';
 import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
+import '../../core/widgets/blast_design_widgets.dart';
 import '../shelters/shelter_list_screen.dart';
 
 class GuidesScreenV2 extends StatefulWidget {
@@ -32,7 +33,7 @@ class _GuidesScreenV2State extends State<GuidesScreenV2> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: BlastAppBar(
         title: 'Panduan Banjir',
         actions: [
@@ -58,22 +59,21 @@ class _GuidesScreenV2State extends State<GuidesScreenV2> {
       ),
       body: Column(
         children: [
-          Container(
-            color: AppColors.surfaceCard,
+          Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: AppColors.surfaceSubtleOf(context),
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: AppColors.outline),
+                border: Border.all(color: AppColors.hairlineOf(context)),
               ),
               child: Row(
                 children: [
                   _SegmentButton(
                     label: 'Sebelum',
                     selected: _tabIndex == 0,
-                    activeColor: AppColors.primary,
+                    activeColor: AppColors.primaryOf(context),
                     onTap: () => setState(() => _tabIndex = 0),
                   ),
                   _SegmentButton(
@@ -92,7 +92,7 @@ class _GuidesScreenV2State extends State<GuidesScreenV2> {
               ),
             ),
           ),
-          const Divider(height: 1),
+          const BlastHairlineDivider(),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
@@ -120,7 +120,9 @@ class _GuidesScreenV2State extends State<GuidesScreenV2> {
                 const SizedBox(height: 14),
                 Text(
                   'Catatan: Materi panduan disiapkan sebagai acuan keselamatan umum dan tetap perlu disesuaikan dengan arahan petugas BPBD setempat.',
-                  style: AppTypography.bodyS,
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.textSecondaryOf(context),
+                  ),
                   textAlign: TextAlign.center,
                 ),
               ],
@@ -391,44 +393,52 @@ class _GuideStepCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: BlastCard(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
-              child: Center(
-                child: Text(
-                  '$step',
-                  style: AppTypography.labelM.copyWith(color: Colors.white),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+                child: Center(
+                  child: Text(
+                    '$step',
+                    style: AppTypography.labelM.copyWith(color: Colors.white),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: AppTypography.titleS),
-                  const SizedBox(height: 4),
-                  Text(
-                    description,
-                    style: AppTypography.bodyS.copyWith(
-                      color: AppColors.onSurfaceSecondary,
-                      height: 1.45,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: AppTypography.titleS.copyWith(
+                        color: AppColors.textPrimaryOf(context),
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Text(
+                      description,
+                      style: AppTypography.bodyS.copyWith(
+                        color: AppColors.textSecondaryOf(context),
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+        const BlastHairlineDivider(indent: 44),
+      ],
     );
   }
 }

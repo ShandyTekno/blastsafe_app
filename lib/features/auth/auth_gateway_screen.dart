@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../app/configuration/app_config.dart';
 import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
@@ -113,15 +114,17 @@ class AuthGatewayScreen extends StatelessWidget {
                 icon: Icons.g_mobiledata_rounded,
                 onPressed: isLoading ? null : () => _handleGoogleTap(context),
               ),
-              const SizedBox(height: 12),
-              BlastSecondaryButton(
-                label: 'Masuk dengan Nomor HP',
-                icon: Icons.smartphone_outlined,
-                onPressed: isLoading
-                    ? null
-                    : () => Navigator.of(context)
-                        .pushNamed(AppRoutes.authPhoneLogin),
-              ),
+              if (AppConfig.phoneOtpEnabled) ...[
+                const SizedBox(height: 12),
+                BlastSecondaryButton(
+                  label: 'Masuk dengan Nomor HP',
+                  icon: Icons.smartphone_outlined,
+                  onPressed: isLoading
+                      ? null
+                      : () => Navigator.of(context)
+                          .pushNamed(AppRoutes.authPhoneLogin),
+                ),
+              ],
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,

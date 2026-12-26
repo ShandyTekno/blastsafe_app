@@ -16,6 +16,7 @@ import '../../core/models/blast_models.dart';
 import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
+import '../../core/widgets/blast_design_widgets.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
 import '../public_data/public_data_controller.dart';
@@ -57,11 +58,14 @@ class _CctvListScreenState extends State<CctvListScreen> {
   }
 
   Widget _buildOfficialPortalBanner() {
+    final isDark = AppColors.isDark(context);
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.purpleSoft,
+        color: isDark
+            ? AppColors.cctv.withOpacity(0.14)
+            : AppColors.purpleSoft,
         borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
         border: Border.all(color: AppColors.cctv.withOpacity(0.28)),
       ),
@@ -75,7 +79,11 @@ class _CctvListScreenState extends State<CctvListScreen> {
               Expanded(
                 child: Text(
                   'Portal Resmi CCTV Seribu Wajah',
-                  style: AppTypography.titleS.copyWith(color: AppColors.purpleText),
+                  style: AppTypography.titleS.copyWith(
+                    color: isDark
+                        ? AppColors.textPrimaryDark
+                        : AppColors.purpleText,
+                  ),
                 ),
               ),
             ],
@@ -83,7 +91,11 @@ class _CctvListScreenState extends State<CctvListScreen> {
           const SizedBox(height: 4),
           Text(
             'Sumber resmi Pemerintah Kota Bandar Lampung. Buka daftar atau peta kamera resmi langsung di browser.',
-            style: AppTypography.bodyS.copyWith(color: AppColors.purpleText),
+            style: AppTypography.bodyS.copyWith(
+              color: isDark
+                  ? AppColors.textSecondaryDark
+                  : AppColors.purpleText,
+            ),
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -127,15 +139,14 @@ class _CctvListScreenState extends State<CctvListScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: const BlastAppBar(
         title: 'Daftar CCTV Publik',
         subtitle: 'CCTV Seribu Wajah & kamera resmi Pemkot Bandar Lampung',
       ),
       body: Column(
         children: [
-          Container(
-            color: AppColors.surfaceCard,
+          Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Column(
               children: [
@@ -147,7 +158,7 @@ class _CctvListScreenState extends State<CctvListScreen> {
                 ),
                 const SizedBox(height: 10),
                 SizedBox(
-                  height: 34,
+                  height: 36,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
@@ -176,7 +187,7 @@ class _CctvListScreenState extends State<CctvListScreen> {
               ],
             ),
           ),
-          const Divider(height: 1),
+          const BlastHairlineDivider(),
           _buildOfficialPortalBanner(),
           Expanded(
             child: pub.isLoading && pub.cctvCameras.isEmpty
@@ -189,55 +200,115 @@ class _CctvListScreenState extends State<CctvListScreen> {
                             'Administrator dapat menambahkan kamera CCTV resmi ke tabel cctv_cameras. Anda tetap dapat memantau langsung melalui tombol Portal Resmi Seribu Wajah di atas.',
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.only(bottom: 24),
                         itemCount: cams.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        separatorBuilder: (_, __) =>
+                            const BlastHairlineDivider(indent: 16),
                         itemBuilder: (ctx, i) {
                           final cam = cams[i];
-                          return BlastCard(
+                          final isOnline =
+                              cam.healthStatus == CctvStreamStatus.live ||
+                                  cam.healthStatus == CctvStreamStatus.snapshot;
+                          final isRestricted =
+                              cam.healthStatus == CctvStreamStatus.restricted;
+                          return InkWell(
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => CctvDetailScreen(camera: cam),
                               ),
                             ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 48,
-                                  height: 48,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.purpleSoft,
-                                    borderRadius: BorderRadius.circular(12),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 14,
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 48,
+                                    height: 48,
+                                    decoration: BoxDecoration(
+                                      color: isOnline
+                                          ? AppColors.cctv.withOpacity(0.14)
+                                          : isRestricted
+                                              ? AppColors.statusWaspada
+                                                  .withOpacity(0.14)
+                                              : AppColors.surfaceSubtleOf(
+                                                  context,
+                                                ),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Icon(
+                                      isRestricted
+                                          ? Icons.lock_outline_rounded
+                                          : isOnline
+                                              ? Icons.videocam_outlined
+                                              : Icons.videocam_off_outlined,
+                                      color: isOnline
+                                          ? AppColors.cctv
+                                          : isRestricted
+                                              ? AppColors.statusWaspada
+                                              : AppColors.textMutedOf(context),
+                                    ),
                                   ),
-                                  child: const Icon(
-                                    Icons.videocam_outlined,
-                                    color: AppColors.cctv,
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          cam.name,
+                                          style: AppTypography.titleS.copyWith(
+                                            color: AppColors.textPrimaryOf(
+                                              context,
+                                            ),
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          cam.address,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.bodyS.copyWith(
+                                            color: AppColors.textSecondaryOf(
+                                              context,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          children: [
+                                            CctvStatusBadge(
+                                              status: cam.healthStatus,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                cam.providerName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: AppTypography.bodyS
+                                                    .copyWith(
+                                                  color: AppColors.textMutedOf(
+                                                    context,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(cam.name, style: AppTypography.titleS),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        cam.address,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTypography.bodyS,
-                                      ),
-                                      const SizedBox(height: 6),
-                                      CctvStatusBadge(status: cam.healthStatus),
-                                    ],
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: AppColors.textMutedOf(context),
                                   ),
-                                ),
-                                const Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: AppColors.onSurfaceMuted,
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           );
                         },

@@ -12,6 +12,7 @@ import '../../app/theme/app_typography.dart';
 import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
+import '../../core/widgets/blast_bottom_sheet.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
 import '../auth/auth_controller.dart';
@@ -143,59 +144,95 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           )
                         : null,
                   ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: isLoading
-                            ? null
-                            : () => _pickAvatar(ImageSource.camera),
-                        icon: const Icon(Icons.camera_alt_outlined, size: 16),
-                        label: const Text('Kamera'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: isLoading
-                            ? null
-                            : () => _pickAvatar(ImageSource.gallery),
-                        icon:
-                            const Icon(Icons.photo_library_outlined, size: 16),
-                        label: const Text('Galeri'),
-                      ),
-                      if (googlePhoto != null)
-                        OutlinedButton.icon(
-                          onPressed: isLoading
-                              ? null
-                              : () => setState(() {
-                                    _pickedAvatar = null;
-                                    _externalAvatarUrl = googlePhoto;
-                                    _removeAvatar = false;
-                                  }),
-                          icon: const Icon(Icons.g_mobiledata_rounded, size: 18),
-                          label: const Text('Gunakan Foto Google'),
-                        ),
-                      if (hasAvatar)
-                        TextButton.icon(
-                          onPressed: isLoading
-                              ? null
-                              : () => setState(() {
-                                    _pickedAvatar = null;
-                                    _externalAvatarUrl = null;
-                                    _removeAvatar = true;
-                                  }),
-                          icon: const Icon(
-                            Icons.delete_outline,
-                            size: 16,
-                            color: AppColors.statusBahaya,
-                          ),
-                          label: const Text(
-                            'Hapus',
-                            style: TextStyle(color: AppColors.statusBahaya),
-                          ),
-                        ),
-                    ],
+                  const SizedBox(height: 12),
+                  BlastSecondaryButton(
+                    label: 'Ubah Foto Profil',
+                    icon: Icons.photo_camera_outlined,
+                    onPressed: isLoading
+                        ? null
+                        : () => showBlastBottomSheet<void>(
+                              context: context,
+                              builder: (ctx) => Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  8,
+                                  16,
+                                  20,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Ubah Foto Profil',
+                                      style: AppTypography.titleL.copyWith(
+                                        color: AppColors.textPrimaryOf(ctx),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    ListTile(
+                                      leading: Icon(
+                                        Icons.camera_alt_outlined,
+                                        color: AppColors.primaryOf(ctx),
+                                      ),
+                                      title: const Text('Ambil Foto dari Kamera'),
+                                      onTap: () {
+                                        Navigator.pop(ctx);
+                                        _pickAvatar(ImageSource.camera);
+                                      },
+                                    ),
+                                    ListTile(
+                                      leading: Icon(
+                                        Icons.photo_library_outlined,
+                                        color: AppColors.primaryOf(ctx),
+                                      ),
+                                      title: const Text('Pilih dari Galeri'),
+                                      onTap: () {
+                                        Navigator.pop(ctx);
+                                        _pickAvatar(ImageSource.gallery);
+                                      },
+                                    ),
+                                    if (googlePhoto != null)
+                                      ListTile(
+                                        leading: Icon(
+                                          Icons.g_mobiledata_rounded,
+                                          color: AppColors.primaryOf(ctx),
+                                        ),
+                                        title: const Text('Gunakan Foto Google'),
+                                        onTap: () {
+                                          Navigator.pop(ctx);
+                                          setState(() {
+                                            _pickedAvatar = null;
+                                            _externalAvatarUrl = googlePhoto;
+                                            _removeAvatar = false;
+                                          });
+                                        },
+                                      ),
+                                    if (hasAvatar)
+                                      ListTile(
+                                        leading: const Icon(
+                                          Icons.delete_outline,
+                                          color: AppColors.statusBahaya,
+                                        ),
+                                        title: const Text(
+                                          'Hapus Foto Profil',
+                                          style: TextStyle(
+                                            color: AppColors.statusBahaya,
+                                          ),
+                                        ),
+                                        onTap: () {
+                                          Navigator.pop(ctx);
+                                          setState(() {
+                                            _pickedAvatar = null;
+                                            _externalAvatarUrl = null;
+                                            _removeAvatar = true;
+                                          });
+                                        },
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
                   ),
                   const SizedBox(height: 16),
                   BlastTextField(

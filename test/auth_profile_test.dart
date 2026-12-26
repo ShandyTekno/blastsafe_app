@@ -212,7 +212,7 @@ void main() {
 
       expect(find.text('Masuk dengan Email'), findsOneWidget);
       expect(find.text('Lanjutkan dengan Google'), findsOneWidget);
-      expect(find.text('Masuk dengan Nomor HP'), findsOneWidget);
+      expect(find.text('Masuk dengan Nomor HP'), findsNothing);
       expect(find.text('Buat Akun Baru'), findsOneWidget);
       expect(find.text('Lanjutkan sebagai Tamu'), findsOneWidget);
       expect(find.text('Akses Cepat Pusat Darurat'), findsOneWidget);

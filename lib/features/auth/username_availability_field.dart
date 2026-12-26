@@ -137,6 +137,7 @@ class _UsernameAvailabilityFieldState extends State<UsernameAvailabilityField> {
   }
 
   Widget _buildStatusRow() {
+    final isDark = AppColors.isDark(context);
     switch (_state) {
       case UsernameCheckState.idle:
         return const SizedBox.shrink();
@@ -152,7 +153,7 @@ class _UsernameAvailabilityFieldState extends State<UsernameAvailabilityField> {
             Text(
               'Memeriksa ketersediaan username...',
               style: AppTypography.bodyS.copyWith(
-                color: AppColors.onSurfaceSecondary,
+                color: AppColors.textSecondaryOf(context),
               ),
             ),
           ],
@@ -160,45 +161,51 @@ class _UsernameAvailabilityFieldState extends State<UsernameAvailabilityField> {
       case UsernameCheckState.available:
         return Row(
           children: [
-            const Icon(
+            Icon(
               Icons.check_circle_outline_rounded,
               size: 15,
-              color: AppColors.statusAman,
+              color: isDark ? const Color(0xFF4ADE80) : AppColors.statusAman,
             ),
             const SizedBox(width: 6),
             Text(
               'Username tersedia',
-              style: AppTypography.bodyS.copyWith(color: AppColors.amanText),
+              style: AppTypography.bodyS.copyWith(
+                color: isDark ? const Color(0xFF4ADE80) : AppColors.amanText,
+              ),
             ),
           ],
         );
       case UsernameCheckState.taken:
         return Row(
           children: [
-            const Icon(
+            Icon(
               Icons.cancel_outlined,
               size: 15,
-              color: AppColors.statusBahaya,
+              color: isDark ? const Color(0xFFF87171) : AppColors.statusBahaya,
             ),
             const SizedBox(width: 6),
             Text(
               'Username sudah digunakan',
-              style: AppTypography.bodyS.copyWith(color: AppColors.bahayaText),
+              style: AppTypography.bodyS.copyWith(
+                color: isDark ? const Color(0xFFF87171) : AppColors.bahayaText,
+              ),
             ),
           ],
         );
       case UsernameCheckState.invalidFormat:
         return Row(
           children: [
-            const Icon(
+            Icon(
               Icons.info_outline_rounded,
               size: 15,
-              color: AppColors.statusWaspada,
+              color: isDark ? const Color(0xFFFBBF24) : AppColors.statusWaspada,
             ),
             const SizedBox(width: 6),
             Text(
               'Format username tidak valid (3–30 huruf/angka/titik/_)',
-              style: AppTypography.bodyS.copyWith(color: AppColors.waspadaText),
+              style: AppTypography.bodyS.copyWith(
+                color: isDark ? const Color(0xFFFBBF24) : AppColors.waspadaText,
+              ),
             ),
           ],
         );

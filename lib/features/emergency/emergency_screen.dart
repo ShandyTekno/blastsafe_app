@@ -15,6 +15,7 @@ import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
+import '../../core/widgets/blast_design_widgets.dart';
 import '../../models/app_models.dart';
 import '../public_data/public_data_controller.dart';
 import '../shelters/shelter_list_screen.dart';
@@ -51,21 +52,25 @@ class EmergencyScreenV2 extends StatelessWidget {
             const SizedBox(height: 14),
             Text(
               'Hubungi $name?',
-              style: AppTypography.titleL,
+              style: AppTypography.titleL.copyWith(
+                color: AppColors.textPrimaryOf(ctx),
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 6),
             Text(
               '$description · Nomor: $phone',
               style: AppTypography.bodyM.copyWith(
-                color: AppColors.onSurfaceSecondary,
+                color: AppColors.textSecondaryOf(ctx),
               ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
               'Aplikasi akan membuka aplikasi telepon perangkat Anda untuk melakukan panggilan. Ini bukan pengiriman tim penyelamat otomatis.',
-              style: AppTypography.bodyS,
+              style: AppTypography.bodyS.copyWith(
+                color: AppColors.textMutedOf(ctx),
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 18),
@@ -141,16 +146,34 @@ class EmergencyScreenV2 extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Bagikan Lokasi Saat Ini', style: AppTypography.titleL),
+            Text(
+              'Bagikan Lokasi Saat Ini',
+              style: AppTypography.titleL.copyWith(
+                color: AppColors.textPrimaryOf(ctx),
+              ),
+            ),
             const SizedBox(height: 6),
             Text(
               'Koordinat di bawah ini hanya dibagikan jika Anda memilih tombol Bagikan atau Salin.',
-              style: AppTypography.bodyS,
+              style: AppTypography.bodyS.copyWith(
+                color: AppColors.textSecondaryOf(ctx),
+              ),
             ),
             const SizedBox(height: 12),
-            BlastCard(
-              color: AppColors.surface,
-              child: Text(shareText, style: AppTypography.bodyS),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceSubtleOf(ctx),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.hairlineOf(ctx)),
+              ),
+              child: Text(
+                shareText,
+                style: AppTypography.bodyS.copyWith(
+                  color: AppColors.textPrimaryOf(ctx),
+                ),
+              ),
             ),
             const SizedBox(height: 16),
             Row(
@@ -198,22 +221,29 @@ class EmergencyScreenV2 extends StatelessWidget {
     final pos = pub.gpsPosition;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Pusat Darurat', style: AppTypography.headlineM),
-                      SizedBox(height: 2),
+                      Text(
+                        'Pusat Darurat',
+                        style: AppTypography.headlineM.copyWith(
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
                       Text(
                         'Tersedia tanpa login & tanpa izin lokasi',
-                        style: AppTypography.bodyS,
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.textSecondaryOf(context),
+                        ),
                       ),
                     ],
                   ),
@@ -239,22 +269,27 @@ class EmergencyScreenV2 extends StatelessWidget {
             const SizedBox(height: 16),
 
             // ── LOKASI SAAT INI ────────────────────────────────────────────
-            BlastCard(
+            Container(
               padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceSubtleOf(context),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.hairlineOf(context)),
+              ),
               child: Row(
                 children: [
                   Container(
                     width: 42,
                     height: 42,
-                    decoration: const BoxDecoration(
-                      color: AppColors.infoSoft,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryOf(context).withOpacity(0.14),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       pos != null
                           ? Icons.my_location_rounded
                           : Icons.location_off_outlined,
-                      color: AppColors.primary,
+                      color: AppColors.primaryOf(context),
                       size: 20,
                     ),
                   ),
@@ -263,15 +298,19 @@ class EmergencyScreenV2 extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Lokasi Anda Saat Ini',
-                          style: AppTypography.bodyS,
+                          style: AppTypography.bodyS.copyWith(
+                            color: AppColors.textSecondaryOf(context),
+                          ),
                         ),
                         Text(
                           pos != null
                               ? '${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)} (±${pos.accuracy.toInt()} m)'
                               : 'GPS tidak aktif / izin lokasi ditolak',
-                          style: AppTypography.titleS,
+                          style: AppTypography.titleS.copyWith(
+                            color: AppColors.textPrimaryOf(context),
+                          ),
                         ),
                       ],
                     ),
@@ -376,23 +415,28 @@ class EmergencyScreenV2 extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             ...contacts.map(
-              (c) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _EmergencyContactTile(
-                  contact: c,
-                  onTap: () => _confirmCall(
-                    context,
-                    name: c.name,
-                    phone: c.phone,
-                    description: c.description,
+              (c) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _EmergencyContactTile(
+                    contact: c,
+                    onTap: () => _confirmCall(
+                      context,
+                      name: c.name,
+                      phone: c.phone,
+                      description: c.description,
+                    ),
                   ),
-                ),
+                  const BlastHairlineDivider(indent: 56),
+                ],
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             Text(
               'Catatan: Nomor kontak darurat wajib diverifikasi kembali oleh pengelola wilayah sebelum rilis produksi; gunakan hanya dalam keadaan darurat nyata.',
-              style: AppTypography.bodyS,
+              style: AppTypography.bodyS.copyWith(
+                color: AppColors.textMutedOf(context),
+              ),
             ),
             const SizedBox(height: 16),
 
@@ -445,65 +489,74 @@ class _EmergencyContactTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlastCard(
+    return InkWell(
       onTap: onTap,
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: const BoxDecoration(
-              color: AppColors.infoSoft,
-              shape: BoxShape.circle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.primaryOf(context).withOpacity(0.14),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.support_agent_rounded,
+                color: AppColors.primaryOf(context),
+                size: 22,
+              ),
             ),
-            child: const Icon(
-              Icons.support_agent_rounded,
-              color: AppColors.primary,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(contact.name, style: AppTypography.titleS),
-                Text(
-                  contact.description,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.bodyS,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.infoSoft,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.phone_outlined,
-                  size: 14,
-                  color: AppColors.primary,
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  contact.phone,
-                  style: AppTypography.labelM.copyWith(
-                    color: AppColors.primary,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    contact.name,
+                    style: AppTypography.titleS.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                    ),
                   ),
-                ),
-              ],
+                  Text(
+                    contact.description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.primaryOf(context).withOpacity(0.12),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.phone_outlined,
+                    size: 14,
+                    color: AppColors.primaryOf(context),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    contact.phone,
+                    style: AppTypography.labelM.copyWith(
+                      color: AppColors.primaryOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

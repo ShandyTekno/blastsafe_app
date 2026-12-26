@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../app/configuration/app_config.dart';
 import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
@@ -261,7 +262,9 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                   children: [
                     Expanded(
                       child: BlastSecondaryButton(
-                        label: 'Google',
+                        label: AppConfig.phoneOtpEnabled
+                            ? 'Google'
+                            : 'Lanjutkan dengan Google',
                         icon: Icons.g_mobiledata_rounded,
                         onPressed: isLoading
                             ? null
@@ -299,17 +302,19 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                               },
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: BlastSecondaryButton(
-                        label: 'Nomor HP',
-                        icon: Icons.smartphone_outlined,
-                        onPressed: isLoading
-                            ? null
-                            : () => Navigator.of(context)
-                                .pushNamed(AppRoutes.authPhoneLogin),
+                    if (AppConfig.phoneOtpEnabled) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: BlastSecondaryButton(
+                          label: 'Nomor HP',
+                          icon: Icons.smartphone_outlined,
+                          onPressed: isLoading
+                              ? null
+                              : () => Navigator.of(context)
+                                  .pushNamed(AppRoutes.authPhoneLogin),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 28),

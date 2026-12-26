@@ -10,6 +10,9 @@ import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/models/blast_models.dart';
 import '../../core/widgets/app_buttons.dart';
+import '../../core/widgets/app_form_field.dart';
+import '../../core/widgets/app_header.dart';
+import '../../core/widgets/blast_design_widgets.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
 import '../auth/auth_controller.dart';
@@ -49,21 +52,24 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
     final unread = ctrl.unreadCount(session);
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: AppBar(
-        title: const Text('Pusat Notifikasi'),
+      backgroundColor: AppColors.canvasOf(context),
+      appBar: BlastAppBar(
+        title: 'Pusat Notifikasi',
         actions: [
           if (unread > 0)
             TextButton(
               onPressed: () => ctrl.markAllAsRead(session),
-              child: const Text('Tandai Semua Dibaca'),
+              child: const Text('Tandai Dibaca'),
             ),
           IconButton(
             tooltip: 'Pengaturan Notifikasi',
             onPressed: () => Navigator.of(context).pushNamed(
               AppRoutes.profileNotificationSettings,
             ),
-            icon: const Icon(Icons.tune_rounded),
+            icon: Icon(
+              Icons.tune_rounded,
+              color: AppColors.textPrimaryOf(context),
+            ),
           ),
         ],
       ),
@@ -80,26 +86,33 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
               ),
             ),
           SizedBox(
-            height: 46,
+            height: 50,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               children: [
-                _CategoryChip(
-                  label: 'Semua',
-                  selected: _selectedCategory == null,
-                  onTap: () => setState(() => _selectedCategory = null),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: BlastFilterChip(
+                    label: 'Semua',
+                    selected: _selectedCategory == null,
+                    onTap: () => setState(() => _selectedCategory = null),
+                  ),
                 ),
                 ...NotificationCategory.values.map(
-                  (c) => _CategoryChip(
-                    label: c.label,
-                    selected: _selectedCategory == c,
-                    onTap: () => setState(() => _selectedCategory = c),
+                  (c) => Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: BlastFilterChip(
+                      label: c.label,
+                      selected: _selectedCategory == c,
+                      onTap: () => setState(() => _selectedCategory = c),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
+          const BlastHairlineDivider(),
           Expanded(
             child: _buildBody(
               context: context,
@@ -166,9 +179,9 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
     return RefreshIndicator(
       onRefresh: () => ctrl.loadInbox(session),
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.only(bottom: 24),
         itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        separatorBuilder: (_, __) => const BlastHairlineDivider(indent: 16),
         itemBuilder: (_, idx) {
           final item = items[idx];
           return _NotificationTile(
@@ -197,72 +210,76 @@ class NotificationDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: AppBar(title: const Text('Detail Notifikasi')),
+      backgroundColor: AppColors.canvasOf(context),
+      appBar: const BlastAppBar(title: 'Detail Notifikasi'),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceCard,
-              borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
-              border: Border.all(color: AppColors.outline),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    BlastBadge(
-                      label: item.category.label,
-                      backgroundColor: AppColors.infoSoft,
-                      foregroundColor: AppColors.infoText,
-                    ),
-                    if (item.priority == 'darurat')
-                      const BlastBadge(
-                        label: 'Darurat',
-                        backgroundColor: AppColors.bahayaSoft,
-                        foregroundColor: AppColors.bahayaText,
-                      )
-                    else if (item.priority == 'penting')
-                      const BlastBadge(
-                        label: 'Penting',
-                        backgroundColor: AppColors.waspadaSoft,
-                        foregroundColor: AppColors.waspadaText,
-                      ),
-                    if (item.reportVerification == OfficialVerification.verified)
-                      const BlastBadge(
-                        label: 'Terverifikasi Resmi',
-                        backgroundColor: AppColors.amanSoft,
-                        foregroundColor: AppColors.amanText,
-                      )
-                    else if (item.reportPublicationSource == PublicationSource.ai)
-                      const BlastBadge(
-                        label: 'Lolos Pemeriksaan AI',
-                        backgroundColor: AppColors.purpleSoft,
-                        foregroundColor: AppColors.purpleText,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(item.title, style: AppTypography.headlineM),
-                const SizedBox(height: 6),
-                Text(
-                  DateFormat('dd MMM yyyy · HH:mm', 'id_ID')
-                      .format(item.createdAt),
-                  style: AppTypography.bodyS.copyWith(
-                    color: AppColors.onSurfaceSecondary,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  BlastBadge(
+                    label: item.category.label,
+                    backgroundColor: AppColors.infoSoft,
+                    foregroundColor: AppColors.infoText,
                   ),
+                  if (item.priority == 'darurat')
+                    const BlastBadge(
+                      label: 'Darurat',
+                      backgroundColor: AppColors.bahayaSoft,
+                      foregroundColor: AppColors.bahayaText,
+                    )
+                  else if (item.priority == 'penting')
+                    const BlastBadge(
+                      label: 'Penting',
+                      backgroundColor: AppColors.waspadaSoft,
+                      foregroundColor: AppColors.waspadaText,
+                    ),
+                  if (item.reportVerification == OfficialVerification.verified)
+                    const BlastBadge(
+                      label: 'Terverifikasi Resmi',
+                      backgroundColor: AppColors.amanSoft,
+                      foregroundColor: AppColors.amanText,
+                    )
+                  else if (item.reportPublicationSource == PublicationSource.ai)
+                    const BlastBadge(
+                      label: 'Lolos Pemeriksaan AI',
+                      backgroundColor: AppColors.purpleSoft,
+                      foregroundColor: AppColors.purpleText,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                item.title,
+                style: AppTypography.headlineM.copyWith(
+                  color: AppColors.textPrimaryOf(context),
                 ),
-                const Divider(height: 24),
-                Text(item.body, style: AppTypography.bodyL),
-              ],
-            ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                DateFormat('dd MMM yyyy · HH:mm', 'id_ID')
+                    .format(item.createdAt),
+                style: AppTypography.bodyS.copyWith(
+                  color: AppColors.textSecondaryOf(context),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const BlastHairlineDivider(),
+              const SizedBox(height: 16),
+              Text(
+                item.body,
+                style: AppTypography.bodyL.copyWith(
+                  color: AppColors.textPrimaryOf(context),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 24),
           BlastPrimaryButton(
             label: _deepLinkLabel(item.deepLinkType),
             icon: Icons.open_in_new_rounded,
@@ -325,42 +342,81 @@ class _NotificationTile extends StatelessWidget {
     required this.onDelete,
   });
 
+  IconData _categoryIcon(NotificationCategory cat) {
+    switch (cat) {
+      case NotificationCategory.peringatan:
+        return Icons.campaign_outlined;
+      case NotificationCategory.kejadianSekitar:
+        return Icons.water_drop_outlined;
+      case NotificationCategory.aktivitas:
+        return Icons.notifications_active_outlined;
+    }
+  }
+
+  Color _categoryColor(BuildContext context, NotificationCategory cat) {
+    switch (cat) {
+      case NotificationCategory.peringatan:
+        return AppColors.statusSiaga;
+      case NotificationCategory.kejadianSekitar:
+        return AppColors.primaryOf(context);
+      case NotificationCategory.aktivitas:
+        return AppColors.statusAman;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final accent = _categoryColor(context, item.category);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
       child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: item.isRead ? AppColors.surfaceCard : AppColors.infoSoft.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
-          border: Border.all(
-            color: item.isRead ? AppColors.outline : AppColors.primary.withValues(alpha: 0.35),
-          ),
-        ),
+        color: item.isRead
+            ? Colors.transparent
+            : AppColors.primaryOf(context).withOpacity(0.06),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: 10,
-              height: 10,
-              margin: const EdgeInsets.only(top: 6),
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
-                color: item.isRead ? Colors.transparent : AppColors.primary,
+                color: accent.withOpacity(0.14),
                 shape: BoxShape.circle,
               ),
+              child: Icon(_categoryIcon(item.category), color: accent, size: 20),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    item.title,
-                    style: AppTypography.bodyL.copyWith(
-                      fontWeight: item.isRead ? FontWeight.w500 : FontWeight.w700,
-                    ),
+                  Row(
+                    children: [
+                      if (!item.isRead) ...[
+                        Container(
+                          width: 8,
+                          height: 8,
+                          margin: const EdgeInsets.only(right: 6),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryOf(context),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                      Expanded(
+                        child: Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.bodyL.copyWith(
+                            color: AppColors.textPrimaryOf(context),
+                            fontWeight:
+                                item.isRead ? FontWeight.w500 : FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -368,7 +424,7 @@ class _NotificationTile extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.bodyS.copyWith(
-                      color: AppColors.onSurfaceSecondary,
+                      color: AppColors.textSecondaryOf(context),
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -376,7 +432,7 @@ class _NotificationTile extends StatelessWidget {
                     '${item.category.label} · ${DateFormat('dd MMM HH:mm', 'id_ID').format(item.createdAt)}',
                     style: AppTypography.bodyS.copyWith(
                       fontSize: 11.5,
-                      color: AppColors.onSurfaceMuted,
+                      color: AppColors.textMutedOf(context),
                     ),
                   ),
                 ],
@@ -385,38 +441,14 @@ class _NotificationTile extends StatelessWidget {
             IconButton(
               tooltip: 'Hapus dari inbox',
               onPressed: onDelete,
-              icon: const Icon(
+              icon: Icon(
                 Icons.delete_outline_rounded,
                 size: 20,
-                color: AppColors.onSurfaceSecondary,
+                color: AppColors.textMutedOf(context),
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _CategoryChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _CategoryChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        onSelected: (_) => onTap(),
       ),
     );
   }

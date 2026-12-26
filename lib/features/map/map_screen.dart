@@ -385,7 +385,12 @@ class _MapScreenV2State extends State<MapScreenV2>
               ),
             ],
             const SizedBox(height: 10),
-            Text(report.description, style: AppTypography.titleS),
+            Text(
+              report.description,
+              style: AppTypography.titleS.copyWith(
+                color: AppColors.textPrimaryOf(ctx),
+              ),
+            ),
             const SizedBox(height: 6),
             SourceLabel(
               sourceText: '${report.reporterName} · ${report.location}',
@@ -771,7 +776,7 @@ class _MapScreenV2State extends State<MapScreenV2>
     }
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       body: Stack(
         children: [
           FlutterMap(
@@ -806,11 +811,14 @@ class _MapScreenV2State extends State<MapScreenV2>
                       Expanded(
                         child: Container(
                           decoration: BoxDecoration(
-                            color: AppColors.surfaceCard,
+                            color: AppColors.surfaceElevatedOf(context),
                             borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: AppColors.hairlineOf(context),
+                            ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withOpacity(0.08),
+                                color: Colors.black.withOpacity(0.10),
                                 blurRadius: 12,
                               ),
                             ],
@@ -825,11 +833,14 @@ class _MapScreenV2State extends State<MapScreenV2>
                       ),
                       const SizedBox(width: 8),
                       Material(
-                        color: AppColors.surfaceCard,
+                        color: AppColors.surfaceElevatedOf(context),
                         borderRadius: BorderRadius.circular(14),
                         elevation: 2,
                         child: IconButton(
-                          icon: const Icon(Icons.layers_outlined),
+                          icon: Icon(
+                            Icons.layers_outlined,
+                            color: AppColors.textPrimaryOf(context),
+                          ),
                           tooltip: 'Filter Lapisan',
                           onPressed: () => _openLayerFilterSheet(pub),
                         ),
@@ -872,8 +883,8 @@ class _MapScreenV2State extends State<MapScreenV2>
               children: [
                 FloatingActionButton.small(
                   heroTag: 'map_refresh',
-                  backgroundColor: AppColors.surfaceCard,
-                  foregroundColor: AppColors.primary,
+                  backgroundColor: AppColors.surfaceElevatedOf(context),
+                  foregroundColor: AppColors.primaryOf(context),
                   tooltip: 'Segarkan Data Peta',
                   onPressed: () => pub.refreshAll(),
                   child: const Icon(Icons.refresh_rounded),
@@ -881,32 +892,32 @@ class _MapScreenV2State extends State<MapScreenV2>
                 const SizedBox(height: 8),
                 FloatingActionButton.small(
                   heroTag: 'map_legend',
-                  backgroundColor: AppColors.surfaceCard,
-                  foregroundColor: AppColors.onSurface,
+                  backgroundColor: AppColors.surfaceElevatedOf(context),
+                  foregroundColor: AppColors.textPrimaryOf(context),
                   onPressed: _openLegendSheet,
                   child: const Icon(Icons.info_outline_rounded),
                 ),
                 const SizedBox(height: 8),
                 FloatingActionButton.small(
                   heroTag: 'map_zoom_in',
-                  backgroundColor: AppColors.surfaceCard,
-                  foregroundColor: AppColors.onSurface,
+                  backgroundColor: AppColors.surfaceElevatedOf(context),
+                  foregroundColor: AppColors.textPrimaryOf(context),
                   onPressed: () => _zoomBy(1),
                   child: const Icon(Icons.add_rounded),
                 ),
                 const SizedBox(height: 6),
                 FloatingActionButton.small(
                   heroTag: 'map_zoom_out',
-                  backgroundColor: AppColors.surfaceCard,
-                  foregroundColor: AppColors.onSurface,
+                  backgroundColor: AppColors.surfaceElevatedOf(context),
+                  foregroundColor: AppColors.textPrimaryOf(context),
                   onPressed: () => _zoomBy(-1),
                   child: const Icon(Icons.remove_rounded),
                 ),
                 const SizedBox(height: 8),
                 FloatingActionButton.small(
                   heroTag: 'map_recenter',
-                  backgroundColor: AppColors.surfaceCard,
-                  foregroundColor: AppColors.primary,
+                  backgroundColor: AppColors.surfaceElevatedOf(context),
+                  foregroundColor: AppColors.primaryOf(context),
                   tooltip: 'Gunakan Lokasi Saya',
                   onPressed: _locatingUser
                       ? null
@@ -920,6 +931,27 @@ class _MapScreenV2State extends State<MapScreenV2>
                       : const Icon(Icons.my_location_rounded),
                 ),
               ],
+            ),
+          ),
+
+          // ── ATTRIBUTION PILL ─────────────────────────────────────────────
+          Positioned(
+            left: 16,
+            bottom: 72,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceElevatedOf(context).withOpacity(0.88),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: AppColors.hairlineOf(context)),
+              ),
+              child: Text(
+                'Peta: © OpenStreetMap',
+                style: AppTypography.labelS.copyWith(
+                  color: AppColors.textSecondaryOf(context),
+                  fontSize: 10,
+                ),
+              ),
             ),
           ),
 

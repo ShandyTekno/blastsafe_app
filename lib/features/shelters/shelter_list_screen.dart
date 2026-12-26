@@ -15,6 +15,7 @@ import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
+import '../../core/widgets/blast_design_widgets.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
 import '../../models/app_models.dart';
@@ -62,40 +63,36 @@ class _ShelterListScreenState extends State<ShelterListScreen> {
     final items = _filtered(pub.shelters);
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: const BlastAppBar(
         title: 'Daftar Shelter Evakuasi',
         subtitle: 'Data kapasitas terhitung dari sumber kanonik',
       ),
       body: Column(
         children: [
-          Container(
-            color: AppColors.surfaceCard,
+          BlastStatStrip(
+            items: [
+              BlastStatItem(
+                label: 'Total',
+                value: '${pub.totalShelters}',
+                valueColor: AppColors.primaryOf(context),
+              ),
+              BlastStatItem(
+                label: 'Tersedia',
+                value: '${pub.availableShelters}',
+                valueColor: AppColors.statusAman,
+              ),
+              BlastStatItem(
+                label: 'Sisa Kapasitas',
+                value: '${pub.remainingShelterCapacity}',
+                valueColor: AppColors.textPrimaryOf(context),
+              ),
+            ],
+          ),
+          Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Column(
               children: [
-                Row(
-                  children: [
-                    _KpiMiniCard(
-                      label: 'Total',
-                      value: '${pub.totalShelters}',
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    _KpiMiniCard(
-                      label: 'Tersedia',
-                      value: '${pub.availableShelters}',
-                      color: AppColors.statusAman,
-                    ),
-                    const SizedBox(width: 8),
-                    _KpiMiniCard(
-                      label: 'Sisa Kapasitas',
-                      value: '${pub.remainingShelterCapacity}',
-                      color: AppColors.infoText,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
                 BlastSearchField(
                   controller: _searchCtrl,
                   hint: 'Cari nama atau alamat shelter...',
@@ -121,7 +118,7 @@ class _ShelterListScreenState extends State<ShelterListScreen> {
               ],
             ),
           ),
-          const Divider(height: 1),
+          const BlastHairlineDivider(),
           Expanded(
             child: pub.isLoading && pub.shelters.isEmpty
                 ? const BlastLoadingSkeleton()
@@ -133,16 +130,23 @@ class _ShelterListScreenState extends State<ShelterListScreen> {
                             'Belum ada shelter yang sesuai dengan filter atau pencarian Anda.',
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.only(bottom: 24),
                         itemCount: items.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        separatorBuilder: (_, __) =>
+                            const BlastHairlineDivider(indent: 16),
                         itemBuilder: (ctx, i) {
                           final s = items[i];
-                          return _ShelterCard(
+                          return _ShelterRow(
                             shelter: s,
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => ShelterDetailScreen(shelter: s),
+                              ),
+                            ),
+                            onDirections: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    EvacuationRouteScreen(shelter: s),
                               ),
                             ),
                           );
@@ -155,116 +159,142 @@ class _ShelterListScreenState extends State<ShelterListScreen> {
   }
 }
 
-class _KpiMiniCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  const _KpiMiniCard({
-    required this.label,
-    required this.value,
-    required this.color,
+class _ShelterRow extends StatelessWidget {
+  final Shelter shelter;
+  final VoidCallback onTap;
+  final VoidCallback onDirections;
+
+  const _ShelterRow({
+    required this.shelter,
+    required this.onTap,
+    required this.onDirections,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.outline),
-        ),
-        child: Column(
+    final remaining = (shelter.capacity - shelter.currentOccupancy).clamp(0, 99999);
+    final ratio = shelter.capacity > 0
+        ? (shelter.currentOccupancy / shelter.capacity).clamp(0.0, 1.0)
+        : 0.0;
+    final (bg, fg, barColor) = shelter.statusLabel == 'Penuh'
+        ? (AppColors.bahayaSoft, AppColors.bahayaText, AppColors.statusBahaya)
+        : shelter.statusLabel == 'Hampir Penuh'
+            ? (
+                AppColors.waspadaSoft,
+                AppColors.waspadaText,
+                AppColors.statusWaspada,
+              )
+            : (AppColors.amanSoft, AppColors.amanText, AppColors.statusAman);
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              value,
-              style: AppTypography.titleL.copyWith(color: color),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 72,
+                height: 72,
+                child: (shelter.imageUrl != null &&
+                        shelter.imageUrl!.startsWith('http'))
+                    ? CachedNetworkImage(
+                        imageUrl: shelter.imageUrl!,
+                        fit: BoxFit.cover,
+                        errorWidget: (_, __, ___) => const _ShelterPlaceholder(),
+                      )
+                    : const _ShelterPlaceholder(),
+              ),
             ),
-            Text(label, style: AppTypography.bodyS),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          shelter.name,
+                          style: AppTypography.titleS.copyWith(
+                            color: AppColors.textPrimaryOf(context),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (shelter.distance > 0) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          '${shelter.distance.toStringAsFixed(1)} km',
+                          style: AppTypography.labelS.copyWith(
+                            color: AppColors.primaryOf(context),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    shelter.address,
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: ratio,
+                      minHeight: 5,
+                      backgroundColor: AppColors.hairlineOf(context),
+                      valueColor: AlwaysStoppedAnimation<Color>(barColor),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      BlastBadge(
+                        label: shelter.statusLabel,
+                        backgroundColor: bg,
+                        foregroundColor: fg,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Sisa $remaining / ${shelter.capacity} jiwa',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.bodyS.copyWith(
+                            color: AppColors.textSecondaryOf(context),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          Icons.directions_outlined,
+                          color: AppColors.primaryOf(context),
+                          size: 20,
+                        ),
+                        tooltip: 'Petunjuk Arah',
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
+                        padding: EdgeInsets.zero,
+                        onPressed: onDirections,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ShelterCard extends StatelessWidget {
-  final Shelter shelter;
-  final VoidCallback onTap;
-
-  const _ShelterCard({required this.shelter, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final remaining = (shelter.capacity - shelter.currentOccupancy).clamp(0, 99999);
-    final (bg, fg) = shelter.statusLabel == 'Penuh'
-        ? (AppColors.bahayaSoft, AppColors.bahayaText)
-        : shelter.statusLabel == 'Hampir Penuh'
-            ? (AppColors.waspadaSoft, AppColors.waspadaText)
-            : (AppColors.amanSoft, AppColors.amanText);
-
-    return BlastCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: SizedBox(
-              width: 58,
-              height: 58,
-              child: (shelter.imageUrl != null &&
-                      shelter.imageUrl!.startsWith('http'))
-                  ? CachedNetworkImage(
-                      imageUrl: shelter.imageUrl!,
-                      fit: BoxFit.cover,
-                      errorWidget: (_, __, ___) => const _ShelterPlaceholder(),
-                    )
-                  : const _ShelterPlaceholder(),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  shelter.name,
-                  style: AppTypography.titleS,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  shelter.address,
-                  style: AppTypography.bodyS,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    BlastBadge(
-                      label: shelter.statusLabel,
-                      backgroundColor: bg,
-                      foregroundColor: fg,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Sisa $remaining / ${shelter.capacity} jiwa',
-                      style: AppTypography.bodyS,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const Icon(
-            Icons.chevron_right_rounded,
-            color: AppColors.onSurfaceMuted,
-          ),
-        ],
       ),
     );
   }
@@ -315,100 +345,117 @@ class ShelterDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final remaining = (shelter.capacity - shelter.currentOccupancy).clamp(0, 99999);
 
+    final ratio = shelter.capacity > 0
+        ? (shelter.currentOccupancy / shelter.capacity).clamp(0.0, 1.0)
+        : 0.0;
+
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: BlastAppBar(
         title: shelter.name,
         subtitle: shelter.type,
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(BlastSafeTheme.radiusXl),
-            child: SizedBox(
-              height: 190,
-              width: double.infinity,
-              child: (shelter.imageUrl != null &&
-                      shelter.imageUrl!.startsWith('http'))
-                  ? CachedNetworkImage(
-                      imageUrl: shelter.imageUrl!,
-                      fit: BoxFit.cover,
-                      errorWidget: (_, __, ___) => const _ShelterPlaceholder(),
-                    )
-                  : const _ShelterPlaceholder(),
-            ),
+          SizedBox(
+            height: 220,
+            width: double.infinity,
+            child: (shelter.imageUrl != null &&
+                    shelter.imageUrl!.startsWith('http'))
+                ? CachedNetworkImage(
+                    imageUrl: shelter.imageUrl!,
+                    fit: BoxFit.cover,
+                    errorWidget: (_, __, ___) => const _ShelterPlaceholder(),
+                  )
+                : const _ShelterPlaceholder(),
           ),
-          const SizedBox(height: 16),
-          BlastCard(
-            padding: const EdgeInsets.all(16),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(shelter.name, style: AppTypography.headlineM),
+                Text(
+                  shelter.name,
+                  style: AppTypography.headlineM.copyWith(
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
                 const SizedBox(height: 6),
                 SourceLabel(
                   sourceText: shelter.address,
                   icon: Icons.location_on_outlined,
                 ),
-                const SizedBox(height: 14),
-                const Divider(height: 1),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    _KpiMiniCard(
-                      label: 'Kapasitas',
-                      value: '${shelter.capacity}',
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    _KpiMiniCard(
-                      label: 'Terisi',
-                      value: '${shelter.currentOccupancy}',
-                      color: AppColors.statusWaspada,
-                    ),
-                    const SizedBox(width: 8),
-                    _KpiMiniCard(
-                      label: 'Sisa',
-                      value: '$remaining',
-                      color: AppColors.statusAman,
-                    ),
-                  ],
-                ),
                 if (shelter.distance > 0) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
                   SourceLabel(
                     sourceText:
                         'Perkiraan jarak garis lurus: ${shelter.distance.toStringAsFixed(1)} km',
                     icon: Icons.straighten_rounded,
                   ),
                 ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: BlastPrimaryButton(
-                  label: 'Petunjuk Arah',
-                  icon: Icons.directions_outlined,
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => EvacuationRouteScreen(shelter: shelter),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: ratio,
+                    minHeight: 7,
+                    backgroundColor: AppColors.hairlineOf(context),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      shelter.statusLabel == 'Penuh'
+                          ? AppColors.statusBahaya
+                          : shelter.statusLabel == 'Hampir Penuh'
+                              ? AppColors.statusWaspada
+                              : AppColors.statusAman,
                     ),
                   ),
                 ),
+              ],
+            ),
+          ),
+          BlastStatStrip(
+            items: [
+              BlastStatItem(
+                label: 'Kapasitas',
+                value: '${shelter.capacity}',
+                valueColor: AppColors.primaryOf(context),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: BlastSecondaryButton(
-                  label: 'Hubungi',
-                  icon: Icons.phone_outlined,
-                  onPressed: () => _confirmAndCall(context),
-                ),
+              BlastStatItem(
+                label: 'Terisi',
+                value: '${shelter.currentOccupancy}',
+                valueColor: AppColors.statusWaspada,
+              ),
+              BlastStatItem(
+                label: 'Sisa',
+                value: '$remaining',
+                valueColor: AppColors.statusAman,
               ),
             ],
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: BlastPrimaryButton(
+                    label: 'Petunjuk Arah',
+                    icon: Icons.directions_outlined,
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => EvacuationRouteScreen(shelter: shelter),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: BlastSecondaryButton(
+                    label: 'Hubungi',
+                    icon: Icons.phone_outlined,
+                    onPressed: () => _confirmAndCall(context),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -814,9 +861,11 @@ class _EvacuationRouteScreenState extends State<EvacuationRouteScreen> {
             top: false,
             child: Container(
               padding: const EdgeInsets.all(16),
-              decoration: const BoxDecoration(
-                color: AppColors.surfaceCard,
-                border: Border(top: BorderSide(color: AppColors.outline)),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceElevatedOf(context),
+                border: Border(
+                  top: BorderSide(color: AppColors.hairlineOf(context)),
+                ),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -873,14 +922,16 @@ class _EvacuationRouteScreenState extends State<EvacuationRouteScreen> {
                                   Expanded(
                                     child: Text(
                                       st.instruction,
-                                      style: AppTypography.bodyS,
+                                      style: AppTypography.bodyS.copyWith(
+                                        color: AppColors.textPrimaryOf(context),
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
                                     _formatDistance(st.distanceMeters),
                                     style: AppTypography.labelS.copyWith(
-                                      color: AppColors.onSurfaceMuted,
+                                      color: AppColors.textSecondaryOf(context),
                                     ),
                                   ),
                                 ],
