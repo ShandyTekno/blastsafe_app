@@ -2,7 +2,6 @@
 // Implementasi Forum Warga 2.0 (warga_forum_warga & forum_pencarian_filter).
 // Feed editorial bersih tanpa form di atas feed; tombol Buat Laporan menuju halaman terpisah.
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -10,13 +9,13 @@ import 'package:share_plus/share_plus.dart';
 import '../../app/router/app_router.dart';
 import '../../app/router/auth_guard.dart';
 import '../../app/theme/app_colors.dart';
-import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/models/blast_models.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
+import '../../core/widgets/blast_design_widgets.dart';
+import '../../core/widgets/blast_feed_post.dart';
 import '../../core/widgets/state_views.dart';
-import '../../core/widgets/status_badges.dart';
 import '../auth/auth_controller.dart';
 import '../profile/profile_sub_screens.dart';
 import '../public_data/public_data_controller.dart';
@@ -141,26 +140,41 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
     final posts = forum.filteredPosts;
 
     return Scaffold(
-      backgroundColor: AppColors.surfaceCard,
+      backgroundColor: AppColors.canvasOf(context),
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'forum_create_report',
+        onPressed: () => _openCreateReport(context),
+        backgroundColor: AppColors.primaryOf(context),
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add_a_photo_outlined, size: 20),
+        label: const Text('Buat Laporan'),
+      ),
       body: SafeArea(
         child: Column(
           children: [
             // ── HEADER FORUM ──────────────────────────────────────────────
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Forum Warga', style: AppTypography.headlineM),
                             Text(
-                              'Laporan langsung & kondisi lapangan Bandar Lampung',
-                              style: AppTypography.bodyS,
+                              'Forum Warga',
+                              style: AppTypography.headlineM.copyWith(
+                                color: AppColors.textPrimaryOf(context),
+                              ),
+                            ),
+                            Text(
+                              'Diskusi & laporan lapangan Bandar Lampung',
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.textSecondaryOf(context),
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -169,7 +183,14 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                       ),
                       IconButton(
                         icon: Icon(
-                          _showSearch ? Icons.close_rounded : Icons.search_rounded,
+                          _showSearch
+                              ? Icons.close_rounded
+                              : Icons.search_rounded,
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
                         ),
                         tooltip: 'Cari Laporan',
                         onPressed: () {
@@ -182,23 +203,17 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                           });
                         },
                       ),
-                      const SizedBox(width: 4),
-                      ElevatedButton.icon(
-                        onPressed: () => _openCreateReport(context),
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('Buat Laporan'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(48, 40),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(999),
-                          ),
+                      IconButton(
+                        icon: Icon(
+                          Icons.add_circle_outline_rounded,
+                          color: AppColors.primaryOf(context),
                         ),
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        tooltip: 'Buat Laporan',
+                        onPressed: () => _openCreateReport(context),
                       ),
                     ],
                   ),
@@ -239,7 +254,7 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                 ],
               ),
             ),
-            const Divider(height: 1),
+            const BlastHairlineDivider(),
 
             // ── FEED LIST ─────────────────────────────────────────────────
             Expanded(
@@ -262,15 +277,32 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                                 description:
                                     'Belum ada laporan yang sesuai dengan filter saat ini.',
                               )
-                            : ListView.separated(
+                            : ListView.builder(
+                                padding: const EdgeInsets.only(bottom: 88),
                                 itemCount: posts.length,
-                                separatorBuilder: (_, __) =>
-                                    const Divider(height: 1),
                                 itemBuilder: (ctx, i) {
                                   final post = posts[i];
-                                  return _ForumPostItem(
-                                    post: post,
-                                    onTapDetail: () => Navigator.of(context).push(
+                                  return BlastFeedPost(
+                                    authorName: post.authorName,
+                                    authorUsername: post.authorUsername,
+                                    authorAvatarUrl: post.authorAvatarUrl,
+                                    relativeTime: _relativeTime(post.createdAt),
+                                    description: post.description,
+                                    locationLabel: post.location,
+                                    category: post.category,
+                                    publicationState: post.publicationState,
+                                    publicationSource: post.publicationSource,
+                                    officialVerification:
+                                        post.officialVerification,
+                                    mediaUrl: post.mediaUrl,
+                                    isVideo: post.isVideo,
+                                    likeCount: post.likeCount,
+                                    commentCount: post.commentCount,
+                                    isLikedByMe: post.isLikedByMe,
+                                    isBookmarkedByMe: post.isBookmarkedByMe,
+                                    hasMapCoordinates:
+                                        post.lat != null && post.lng != null,
+                                    onTapPost: () => Navigator.of(context).push(
                                       MaterialPageRoute<void>(
                                         builder: (_) =>
                                             ReportDetailScreen(post: post),
@@ -293,17 +325,9 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                                         ),
                                       );
                                     },
-                                    onTapLocation: () {
+                                    onTapMap: () {
                                       if (post.lat == null ||
                                           post.lng == null) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Lokasi peta tidak tersedia untuk laporan ini.',
-                                            ),
-                                          ),
-                                        );
                                         return;
                                       }
                                       context
@@ -317,6 +341,8 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                                               reporterName: post.authorName,
                                               reporterUsername:
                                                   post.authorUsername,
+                                              reporterAvatarUrl:
+                                                  post.authorAvatarUrl,
                                               createdAt: post.createdAt,
                                               publicationState:
                                                   post.publicationState,
@@ -325,13 +351,14 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                                               lat: post.lat,
                                               lng: post.lng,
                                               mediaUrl: post.mediaUrl,
+                                              isVideo: post.isVideo,
                                               publicationSource:
                                                   post.publicationSource,
                                             ),
                                           );
                                       widget.onSwitchTab?.call(1);
                                     },
-                                    onLike: () async {
+                                    onTapLike: () async {
                                       final ok =
                                           await _ensureAuthenticatedCitizen(
                                         context,
@@ -343,15 +370,14 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                                         auth.session,
                                       );
                                     },
-                                    onComment: () async {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) =>
-                                              ReportDetailScreen(post: post),
-                                        ),
-                                      );
-                                    },
-                                    onShare: () async {
+                                    onTapComment: () =>
+                                        Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            ReportDetailScreen(post: post),
+                                      ),
+                                    ),
+                                    onTapShare: () async {
                                       final ok =
                                           await _ensureAuthenticatedCitizen(
                                         context,
@@ -362,7 +388,7 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                                         'Laporan ${post.category.label} di ${post.location} via BlastSafe:\n${post.description}',
                                       );
                                     },
-                                    onBookmark: () async {
+                                    onTapBookmark: () async {
                                       final ok =
                                           await _ensureAuthenticatedCitizen(
                                         context,
@@ -374,7 +400,7 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                                         auth.session,
                                       );
                                     },
-                                    onReportAbuse: () async {
+                                    onTapMore: () async {
                                       final ok =
                                           await _ensureAuthenticatedCitizen(
                                         context,
@@ -397,30 +423,6 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
       ),
     );
   }
-}
-
-class _ForumPostItem extends StatelessWidget {
-  final ForumPost post;
-  final VoidCallback onTapDetail;
-  final VoidCallback onTapAuthor;
-  final VoidCallback onTapLocation;
-  final VoidCallback onLike;
-  final VoidCallback onComment;
-  final VoidCallback onShare;
-  final VoidCallback onBookmark;
-  final VoidCallback onReportAbuse;
-
-  const _ForumPostItem({
-    required this.post,
-    required this.onTapDetail,
-    required this.onTapAuthor,
-    required this.onTapLocation,
-    required this.onLike,
-    required this.onComment,
-    required this.onShare,
-    required this.onBookmark,
-    required this.onReportAbuse,
-  });
 
   String _relativeTime(DateTime t) {
     final diff = DateTime.now().difference(t);
@@ -428,231 +430,5 @@ class _ForumPostItem extends StatelessWidget {
     if (diff.inMinutes < 60) return '${diff.inMinutes} mnt';
     if (diff.inHours < 24) return '${diff.inHours} jam';
     return DateFormat('dd MMM', 'id_ID').format(t);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTapDetail,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                GestureDetector(
-                  onTap: onTapAuthor,
-                  child: CircleAvatar(
-                    radius: 20,
-                    backgroundColor: AppColors.primaryContainer,
-                    child: Text(
-                      post.authorName.isNotEmpty
-                          ? post.authorName[0].toUpperCase()
-                          : 'W',
-                      style: AppTypography.titleS.copyWith(
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      GestureDetector(
-                        onTap: onTapAuthor,
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                post.authorName,
-                                style: AppTypography.titleS,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (post.authorEmailVerified) ...[
-                              const SizedBox(width: 4),
-                              const Icon(
-                                Icons.verified_outlined,
-                                size: 15,
-                                color: AppColors.primary,
-                              ),
-                            ],
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                '@${post.authorUsername} · ${_relativeTime(post.createdAt)}',
-                                style: AppTypography.bodyS,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          BlastBadge(
-                            label: post.category.label,
-                            backgroundColor: AppColors.siagaSoft,
-                            foregroundColor: AppColors.siagaText,
-                          ),
-                          PublicationBadge(
-                            state: post.publicationState,
-                            source: post.publicationSource,
-                            verification: post.officialVerification,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(
-                    Icons.more_horiz_rounded,
-                    color: AppColors.onSurfaceSecondary,
-                  ),
-                  tooltip: 'Opsi lainnya',
-                  onPressed: onReportAbuse,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(post.description, style: AppTypography.bodyM),
-            const SizedBox(height: 8),
-            InkWell(
-              onTap: onTapLocation,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.location_on_outlined,
-                    size: 15,
-                    color: AppColors.primary,
-                  ),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      post.location,
-                      style: AppTypography.labelM.copyWith(
-                        color: AppColors.primary,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (post.mediaUrl != null &&
-                post.mediaUrl!.startsWith('http') &&
-                !post.isVideo) ...[
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: CachedNetworkImage(
-                    imageUrl: post.mediaUrl!,
-                    fit: BoxFit.cover,
-                    errorWidget: (_, __, ___) => Container(
-                      color: AppColors.surface,
-                      child: const Center(
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                          color: AppColors.onSurfaceMuted,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                _ActionCounterButton(
-                  icon: post.isLikedByMe
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  color: post.isLikedByMe
-                      ? AppColors.statusBahaya
-                      : AppColors.onSurfaceSecondary,
-                  countText: '${post.likeCount}',
-                  onTap: onLike,
-                ),
-                const SizedBox(width: 18),
-                _ActionCounterButton(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  color: AppColors.onSurfaceSecondary,
-                  countText: '${post.commentCount}',
-                  onTap: onComment,
-                ),
-                const SizedBox(width: 18),
-                _ActionCounterButton(
-                  icon: Icons.share_outlined,
-                  color: AppColors.onSurfaceSecondary,
-                  onTap: onShare,
-                ),
-                const Spacer(),
-                IconButton(
-                  icon: Icon(
-                    post.isBookmarkedByMe
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded,
-                    color: post.isBookmarkedByMe
-                        ? AppColors.primary
-                        : AppColors.onSurfaceSecondary,
-                    size: 20,
-                  ),
-                  tooltip: 'Simpan',
-                  onPressed: onBookmark,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionCounterButton extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String? countText;
-  final VoidCallback onTap;
-
-  const _ActionCounterButton({
-    required this.icon,
-    required this.color,
-    this.countText,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 19, color: color),
-            if (countText != null) ...[
-              const SizedBox(width: 5),
-              Text(countText!, style: AppTypography.bodyS.copyWith(color: color)),
-            ],
-          ],
-        ),
-      ),
-    );
   }
 }

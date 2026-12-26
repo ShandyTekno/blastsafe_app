@@ -16,6 +16,7 @@ import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
+import '../../core/widgets/blast_design_widgets.dart';
 import '../../core/widgets/status_badges.dart';
 import '../../services/reverse_geocoding_service.dart';
 import '../auth/auth_controller.dart';
@@ -309,7 +310,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     final auth = context.watch<AuthController>();
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: BlastAppBar(
         title: 'Buat Laporan',
         actions: [
@@ -332,59 +333,77 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           SafeArea(
             child: Form(
               key: _formKey,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  // ── KATEGORI KEJADIAN ───────────────────────────────────
-                  BlastCard(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                  // ── COMPOSER HEADER (AVATAR + KATEGORI PILLS) ───────────
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                    child: Row(
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Kategori Kejadian',
-                              style: AppTypography.titleS,
-                            ),
-                            GestureDetector(
-                              onTap: _openCategorySheet,
-                              child: Text(
-                                'Ubah Kategori',
-                                style: AppTypography.labelM.copyWith(
-                                  color: AppColors.primary,
+                        BlastAvatar(
+                          name: auth.session.displayName ?? 'Warga',
+                          imageUrl: auth.session.avatarUrl,
+                          radius: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                auth.session.displayName ?? 'Warga',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.titleS.copyWith(
+                                  color: AppColors.textPrimaryOf(context),
                                 ),
                               ),
-                            ),
-                          ],
+                              Text(
+                                '@${auth.session.username ?? 'warga'} · Laporan Publik',
+                                style: AppTypography.bodyS.copyWith(
+                                  color: AppColors.textMutedOf(context),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 10),
-                        ListTile(
-                          onTap: _openCategorySheet,
-                          tileColor: AppColors.surface,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          leading: const Icon(
-                            Icons.water_drop_outlined,
-                            color: AppColors.statusSiaga,
-                          ),
-                          title: Text(_category.label, style: AppTypography.titleS),
-                          trailing: const Icon(Icons.chevron_right_rounded),
+                        TextButton.icon(
+                          onPressed: _openCategorySheet,
+                          icon: const Icon(Icons.category_outlined, size: 16),
+                          label: Text(_category.label),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 38,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      children: ReportCategory.values.map((c) {
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: BlastFilterChip(
+                            label: c.label,
+                            selected: _category == c,
+                            onTap: () => setState(() => _category = c),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
 
-                  // ── DESKRIPSI ───────────────────────────────────────────
-                  BlastCard(
-                    padding: const EdgeInsets.all(16),
+                  // ── DESKRIPSI COMPOSER ──────────────────────────────────
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: BlastTextField(
-                      label: 'Deskripsi Kondisi Lapangan',
+                      label: 'Kondisi Lapangan',
                       hint:
-                          'Jelaskan kondisi genangan, arus air, akses jalan, atau hujan di sekitar Anda...',
+                          'Ceritakan ketinggian genangan, arus air, akses jalan, atau cuaca di sekitar Anda...',
                       controller: _descCtrl,
                       maxLines: 4,
                       requiredField: true,
@@ -397,19 +416,22 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  const BlastHairlineDivider(),
 
                   // ── DOKUMENTASI KAMERA LANGSUNG (TANPA GALERI) ──────────
-                  BlastCard(
-                    padding: const EdgeInsets.all(16),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            const Expanded(
+                            Expanded(
                               child: Text(
-                                'Dokumentasi Kamera Langsung *',
-                                style: AppTypography.titleS,
+                                'Dokumentasi Kamera Langsung',
+                                style: AppTypography.titleS.copyWith(
+                                  color: AppColors.textPrimaryOf(context),
+                                ),
                               ),
                             ),
                             const BlastBadge(
@@ -420,16 +442,18 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                           ],
                         ),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           'Unggahan dari galeri dinonaktifkan untuk membantu menjaga keaslian laporan.',
-                          style: AppTypography.bodyS,
+                          style: AppTypography.bodyS.copyWith(
+                            color: AppColors.textSecondaryOf(context),
+                          ),
                         ),
                         const SizedBox(height: 12),
                         if (_capturedMedia != null) ...[
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(14),
                             child: SizedBox(
-                              height: 170,
+                              height: 190,
                               width: double.infinity,
                               child: _capturedMedia!.isVideo
                                   ? Container(
@@ -438,7 +462,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                                         child: Icon(
                                           Icons.videocam_rounded,
                                           color: Colors.white,
-                                          size: 40,
+                                          size: 42,
                                         ),
                                       ),
                                     )
@@ -451,7 +475,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                           const SizedBox(height: 8),
                           Text(
                             'Diambil langsung: ${DateFormat('HH:mm', 'id_ID').format(_capturedMedia!.capturedAt)} WIB',
-                            style: AppTypography.bodyS,
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.textSecondaryOf(context),
+                            ),
                           ),
                           const SizedBox(height: 10),
                         ],
@@ -479,27 +505,32 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const BlastHairlineDivider(),
 
                   // ── LOKASI GPS & WAKTU ──────────────────────────────────
-                  BlastCard(
-                    padding: const EdgeInsets.all(16),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
+                            Text(
                               'Lokasi GPS & Waktu',
-                              style: AppTypography.titleS,
+                              style: AppTypography.titleS.copyWith(
+                                color: AppColors.textPrimaryOf(context),
+                              ),
                             ),
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
                                   tooltip: 'Gunakan Lokasi Saya',
-                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 48,
+                                    minHeight: 48,
+                                  ),
                                   onPressed: _loadingGps
                                       ? null
                                       : () => _fetchGps(
@@ -513,20 +544,27 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                                             strokeWidth: 2,
                                           ),
                                         )
-                                      : const Icon(
+                                      : Icon(
                                           Icons.my_location_rounded,
                                           size: 20,
-                                          color: AppColors.primary,
+                                          color: AppColors.primaryOf(context),
                                         ),
                                 ),
-                                GestureDetector(
+                                InkWell(
                                   onTap: _openPinConfirmation,
-                                  child: Text(
-                                    _incidentLat == null
-                                        ? 'Ambil GPS'
-                                        : 'Sesuaikan Pin',
-                                    style: AppTypography.labelM.copyWith(
-                                      color: AppColors.primary,
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 8,
+                                    ),
+                                    child: Text(
+                                      _incidentLat == null
+                                          ? 'Ambil GPS'
+                                          : 'Sesuaikan Pin',
+                                      style: AppTypography.labelM.copyWith(
+                                        color: AppColors.primaryOf(context),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -534,7 +572,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 6),
                         BlastTextField(
                           label: 'Nama Lokasi / Jalan',
                           hint: 'Contoh: Jl. Yos Sudarso, Teluk Betung Selatan',
@@ -552,13 +590,14 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                               const SizedBox(
                                 width: 14,
                                 height: 14,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
                               ),
                               const SizedBox(width: 8),
                               Text(
                                 'Mencari alamat dari koordinat GPS...',
                                 style: AppTypography.bodyS.copyWith(
-                                  color: AppColors.onSurfaceSecondary,
+                                  color: AppColors.textSecondaryOf(context),
                                 ),
                               ),
                             ],
@@ -589,9 +628,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                         ],
                         const SizedBox(height: 10),
                         if (_loadingGps)
-                          const Text(
+                          Text(
                             'Mengambil koordinat GPS...',
-                            style: AppTypography.bodyS,
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.textSecondaryOf(context),
+                            ),
                           )
                         else if (_gpsError != null)
                           Text(
@@ -606,7 +647,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                                 'Koordinat: ${_incidentLat!.toStringAsFixed(5)}, ${_incidentLng!.toStringAsFixed(5)} · Akurasi ±${_captureAccuracy.toInt()} m',
                             icon: Icons.my_location_rounded,
                           ),
-                          if (_captureAccuracy > 30 || _isApproximateAddress) ...[
+                          if (_captureAccuracy > 30 ||
+                              _isApproximateAddress) ...[
                             const SizedBox(height: 6),
                             Container(
                               width: double.infinity,
@@ -627,62 +669,71 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
 
                   // ── PERINGATAN KESELAMATAN ──────────────────────────────
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.waspadaSoft,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.shield_outlined,
-                          size: 18,
-                          color: AppColors.waspadaText,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Utamakan keselamatan: Ambil dokumentasi dari jarak aman dan jangan memasuki area genangan berarus deras atau berbahaya.',
-                            style: AppTypography.bodyS.copyWith(
-                              color: AppColors.waspadaText,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.waspadaSoft,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.shield_outlined,
+                            size: 18,
+                            color: AppColors.waspadaText,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Utamakan keselamatan: Ambil dokumentasi dari jarak aman dan jangan memasuki area genangan berarus deras atau berbahaya.',
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.waspadaText,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
 
                   if (_submitError != null) ...[
                     const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.bahayaSoft,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        _submitError!,
-                        style: AppTypography.bodyS.copyWith(
-                          color: AppColors.bahayaText,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.bahayaSoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          _submitError!,
+                          style: AppTypography.bodyS.copyWith(
+                            color: AppColors.bahayaText,
+                          ),
                         ),
                       ),
                     ),
                   ],
 
                   const SizedBox(height: 18),
-                  BlastPrimaryButton(
-                    label: 'Kirim Laporan',
-                    icon: Icons.send_rounded,
-                    isLoading: _isUploading,
-                    onPressed: _submit,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: BlastPrimaryButton(
+                      label: 'Kirim Laporan',
+                      icon: Icons.send_rounded,
+                      isLoading: _isUploading,
+                      onPressed: _submit,
+                    ),
                   ),
                   const SizedBox(height: 24),
                 ],
+                ),
               ),
             ),
           ),

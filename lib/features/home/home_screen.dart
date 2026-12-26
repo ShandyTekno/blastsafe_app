@@ -1,23 +1,28 @@
 // lib/features/home/home_screen.dart
-// Implementasi Beranda 2.0 (warga_beranda) + DistrictSelectorSheet (b1_pemilihan_lokasi_kecamatan).
+// Implementasi Beranda 2.0 (Fase 10B.2): flat social feed terintegrasi,
+// status kecamatan resmi Admin, prakiraan BMKG resmi, akses cepat, pengumuman resmi,
+// dan tombol Buat Laporan (Light & Dark Mode).
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../app/router/app_router.dart';
+import '../../app/router/auth_guard.dart';
 import '../../app/theme/app_colors.dart';
-import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/models/blast_models.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
+import '../../core/widgets/blast_design_widgets.dart';
+import '../../core/widgets/blast_feed_post.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
 import '../../models/app_models.dart';
 import '../auth/auth_controller.dart';
 import '../district_status/district_status_detail_screen.dart';
+import '../forum/forum_controller.dart';
 import '../forum/forum_models.dart';
 import '../forum/report_detail_screen.dart';
 import '../notifications/notification_controller.dart';
@@ -44,6 +49,11 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
       if (pub.districts.isEmpty && !pub.isLoading) {
         pub.initialize();
       }
+      final forum = Provider.of<ForumController?>(context, listen: false);
+      final auth = context.read<AuthController>();
+      if (forum != null && forum.allPublicPosts.isEmpty && !forum.isLoading) {
+        forum.loadFeed(currentUserId: auth.session.userId);
+      }
     });
   }
 
@@ -61,224 +71,252 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
     );
   }
 
+  Future<bool> _guardCitizen(BuildContext context, String actionDesc) {
+    final auth = context.read<AuthController>();
+    return AuthGuard.guardCitizenAction(
+      context: context,
+      session: auth.session,
+      actionDescription: actionDesc,
+      onRequestLogin: () {
+        auth.setPendingContext(
+          returnRoute: AppRoutes.wargaRoot,
+          actionLabel: actionDesc,
+        );
+        Navigator.of(context).pushNamed(AppRoutes.authEmailLogin);
+      },
+      onRequestRegister: () {
+        auth.setPendingContext(
+          returnRoute: AppRoutes.wargaRoot,
+          actionLabel: actionDesc,
+        );
+        Navigator.of(context).pushNamed(AppRoutes.authRegister);
+      },
+      onRequestVerifyEmail: () =>
+          Navigator.of(context).pushNamed(AppRoutes.authVerifyEmail),
+    );
+  }
+
+  Future<void> _openCreateReport(BuildContext context) async {
+    final ok = await _guardCitizen(context, 'membuat laporan kondisi lapangan');
+    if (!ok || !context.mounted) return;
+    Navigator.of(context).pushNamed(AppRoutes.createReport);
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
     final pub = context.watch<PublicDataController>();
+    final forum = Provider.of<ForumController?>(context);
     final notifCtrl = Provider.of<NotificationController?>(context);
     final district = pub.selectedDistrict;
     final unreadCount = notifCtrl != null
         ? notifCtrl.unreadCount(auth.session)
         : pub.unreadAnnouncementCount;
 
+    // Gabungkan observasi warga & laporan terkini secara terintegrasi dari sumber kanonik.
+    final feedItems = pub.publicReports.take(6).toList();
+
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'home_create_report',
+        onPressed: () => _openCreateReport(context),
+        backgroundColor: AppColors.primaryOf(context),
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add_a_photo_outlined, size: 20),
+        label: const Text('Lapor'),
+      ),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: pub.refreshAll,
+          onRefresh: () async {
+            await pub.refreshAll();
+            if (mounted && forum != null) {
+              await forum.loadFeed(currentUserId: auth.session.userId);
+            }
+          },
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+            padding: const EdgeInsets.only(bottom: 88),
             children: [
-              // ── TOP BAR ──────────────────────────────────────────────────
-              Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(10),
+              // ── HEADER MODERN & RINGKAS ──────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryOf(context),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.shield_rounded,
+                        color: Colors.white,
+                        size: 19,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.shield_rounded,
-                      color: Colors.white,
-                      size: 20,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'BlastSafe',
+                            style: AppTypography.titleL.copyWith(
+                              color: AppColors.textPrimaryOf(context),
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () => _openDistrictSelector(context, pub),
+                            borderRadius: BorderRadius.circular(6),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.location_on_outlined,
+                                  size: 13,
+                                  color: AppColors.primaryOf(context),
+                                ),
+                                const SizedBox(width: 3),
+                                Flexible(
+                                  child: Text(
+                                    'Kec. ${district.name}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.bodyS.copyWith(
+                                      color: AppColors.textSecondaryOf(context),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 16,
+                                  color: AppColors.textMutedOf(context),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    IconButton(
+                      icon: Icon(
+                        Icons.my_location_rounded,
+                        size: 21,
+                        color: AppColors.textPrimaryOf(context),
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      tooltip: 'Perbarui Lokasi GPS',
+                      onPressed: pub.refreshGpsAndWeather,
+                    ),
+                    Stack(
                       children: [
-                        Row(
-                          children: [
-                            const Text('BlastSafe', style: AppTypography.titleM),
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
+                        IconButton(
+                          icon: Icon(
+                            Icons.notifications_outlined,
+                            size: 23,
+                            color: AppColors.textPrimaryOf(context),
+                          ),
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                          ),
+                          tooltip: 'Pusat Notifikasi',
+                          onPressed: () => Navigator.of(context)
+                              .pushNamed(AppRoutes.notifications),
+                        ),
+                        if (unreadCount > 0)
+                          Positioned(
+                            right: 8,
+                            top: 8,
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              constraints: const BoxConstraints(
+                                minWidth: 16,
+                                minHeight: 16,
                               ),
-                              decoration: BoxDecoration(
-                                color: AppColors.primaryContainer,
-                                borderRadius: BorderRadius.circular(6),
+                              decoration: const BoxDecoration(
+                                color: AppColors.statusBahaya,
+                                shape: BoxShape.circle,
                               ),
                               child: Text(
-                                '2.0',
-                                style: AppTypography.labelS.copyWith(
-                                  fontSize: 10,
+                                unreadCount > 9 ? '9+' : '$unreadCount',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.primary,
                                 ),
                               ),
                             ),
-                          ],
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              if (pub.gpsPermissionDenied || pub.gpsServiceDisabled)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceSubtleOf(context),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.location_off_outlined,
+                          size: 16,
+                          color: AppColors.textSecondaryOf(context),
                         ),
-                        InkWell(
-                          onTap: () => _openDistrictSelector(context, pub),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.location_on_outlined,
-                                size: 13,
-                                color: AppColors.primary,
-                              ),
-                              const SizedBox(width: 3),
-                              Flexible(
-                                child: Text(
-                                  'Kec. ${district.name}',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTypography.bodyS.copyWith(
-                                    color: AppColors.onSurface,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              const Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                size: 16,
-                                color: AppColors.onSurfaceSecondary,
-                              ),
-                            ],
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'GPS tidak aktif. Pilih kecamatan pantauan secara manual di atas.',
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.textSecondaryOf(context),
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.my_location_rounded, size: 20),
-                    tooltip: 'Perbarui Lokasi GPS',
-                    onPressed: pub.refreshGpsAndWeather,
-                  ),
-                  Stack(
-                    children: [
-                      IconButton(
-                        icon: const Icon(
-                          Icons.notifications_outlined,
-                          size: 22,
-                        ),
-                        tooltip: 'Pusat Notifikasi',
-                        onPressed: () => Navigator.of(context)
-                            .pushNamed(AppRoutes.notifications),
-                      ),
-                      if (unreadCount > 0)
-                        Positioned(
-                          right: 6,
-                          top: 6,
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            constraints: const BoxConstraints(
-                              minWidth: 16,
-                              minHeight: 16,
-                            ),
-                            decoration: const BoxDecoration(
-                              color: AppColors.statusBahaya,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              unreadCount > 9 ? '9+' : '$unreadCount',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-
-              // ── GREETING & SUBTITLE ──────────────────────────────────────
-              if (!auth.session.isGuest) ...[
-                Text(
-                  'Halo, ${auth.session.displayName ?? 'Warga'}',
-                  style: AppTypography.bodyS.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
                 ),
-                const SizedBox(height: 2),
-              ],
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Pantauan Terkini',
-                      style: AppTypography.headlineM,
-                    ),
-                  ),
-                  if (pub.lastSyncedAt != null)
-                    SourceLabel(
-                      sourceText: DateFormat('HH:mm').format(pub.lastSyncedAt!),
-                      icon: Icons.schedule_rounded,
-                    ),
-                ],
-              ),
 
-              if (pub.gpsPermissionDenied || pub.gpsServiceDisabled) ...[
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.outdatedSoft,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.outline),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.location_off_outlined,
-                        size: 18,
-                        color: AppColors.outdatedText,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'GPS tidak aktif/ditolak. Anda tetap bisa memilih kecamatan secara manual di atas.',
-                          style: AppTypography.bodyS.copyWith(
-                            color: AppColors.outdatedText,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+              if (pub.loadError != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+                  child: BlastOfflineBanner(onRetry: pub.refreshAll),
                 ),
-              ],
 
-              if (pub.loadError != null) ...[
-                const SizedBox(height: 12),
-                BlastOfflineBanner(
-                  onRetry: pub.refreshAll,
-                ),
-              ],
-
-              const SizedBox(height: 14),
-
-              // ── KARTU STATUS BANJIR RESMI KECAMATAN ──────────────────────
+              // ── HERO CUACA BMKG & STATUS RESMI KECAMATAN ──────────────────
               if (pub.isLoading && pub.districts.isEmpty)
-                const BlastLoadingSkeleton(itemCount: 2, itemHeight: 120)
+                const BlastLoadingSkeleton(itemCount: 2, itemHeight: 110)
               else ...[
-                _DistrictStatusCard(
-                  district: district,
-                  onDetail: () {
+                BlastHeroWeatherBanner(
+                  districtName: district.name,
+                  floodLevel: district.floodLevel,
+                  temperatureText: pub.weather != null
+                      ? '${pub.weather!.temperature.round()}°'
+                      : '--°',
+                  weatherDescription: pub.weatherUnavailable
+                      ? (pub.weatherError ?? 'Data BMKG belum tersedia')
+                      : (pub.weather?.description ?? 'Memuat cuaca BMKG...'),
+                  updatedAtText: pub.weather != null
+                      ? '${pub.weather!.humidity}% RH'
+                      : null,
+                  weatherUnavailable: pub.weatherUnavailable,
+                  onTapDistrict: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) =>
@@ -286,14 +324,7 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                       ),
                     );
                   },
-                ),
-                const SizedBox(height: 14),
-
-                // ── KARTU CUACA BMKG ───────────────────────────────────────
-                _BmkgWeatherCard(
-                  districtName: district.name,
-                  pub: pub,
-                  onDetail: () {
+                  onTapWeather: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const WeatherDetailScreen(),
@@ -301,175 +332,266 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                     );
                   },
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Status banjir ditentukan Admin · Cuaca dari BMKG Resmi',
+                          style: AppTypography.bodyS.copyWith(
+                            fontSize: 11,
+                            color: AppColors.textMutedOf(context),
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => _openDistrictSelector(context, pub),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 4,
+                            horizontal: 4,
+                          ),
+                          child: Text(
+                            'Ganti Kec.',
+                            style: AppTypography.labelS.copyWith(
+                              color: AppColors.primaryOf(context),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
 
-              const SizedBox(height: 22),
-
-              // ── AKSES CEPAT ──────────────────────────────────────────────
-              const BlastSectionHeader(
-                title: 'Akses Cepat',
-                subtitle: 'Layanan & mitigasi darurat',
-              ),
-              const SizedBox(height: 12),
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 2.1,
-                children: [
-                  BlastQuickActionTile(
-                    icon: Icons.home_work_outlined,
-                    title: 'Shelter',
-                    subtitle: '${pub.availableShelters} tersedia',
-                    iconColor: AppColors.statusAman,
-                    iconBgColor: AppColors.amanSoft,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const ShelterListScreen(),
+              // ── AKSES CEPAT (IKON KONSISTEN & >=48DP) ─────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                child: Row(
+                  children: [
+                    _QuickShortcutCircle(
+                      icon: Icons.home_work_outlined,
+                      label: 'Shelter',
+                      badge: '${pub.availableShelters}',
+                      color: AppColors.statusAman,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ShelterListScreen(),
+                        ),
                       ),
                     ),
-                  ),
-                  BlastQuickActionTile(
-                    icon: Icons.videocam_outlined,
-                    title: 'CCTV Publik',
-                    subtitle: pub.activeCctvCount > 0
-                        ? '${pub.activeCctvCount} kamera'
-                        : 'Pantau peta CCTV',
-                    iconColor: AppColors.cctv,
-                    iconBgColor: AppColors.purpleSoft,
-                    onTap: () {
-                      pub.setMapLayer(MapLayerFilter.cctv);
-                      if (widget.onSwitchTab != null) {
-                        widget.onSwitchTab!(1);
-                      } else {
-                        Navigator.of(context).pushNamed(AppRoutes.wargaPeta);
-                      }
-                    },
-                  ),
-                  BlastQuickActionTile(
-                    icon: Icons.menu_book_outlined,
-                    title: 'Panduan Banjir',
-                    subtitle: 'Pra, saat & pasca',
-                    iconColor: AppColors.primary,
-                    iconBgColor: AppColors.infoSoft,
-                    onTap: () =>
-                        Navigator.of(context).pushNamed(AppRoutes.guides),
-                  ),
-                  BlastQuickActionTile(
-                    icon: Icons.emergency_outlined,
-                    title: 'Kontak Darurat',
-                    subtitle: 'BPBD, SAR & 112',
-                    iconColor: AppColors.statusBahaya,
-                    iconBgColor: AppColors.bahayaSoft,
-                    onTap: () {
-                      if (widget.onSwitchTab != null) {
-                        widget.onSwitchTab!(3);
-                      } else {
-                        Navigator.of(context).pushNamed(AppRoutes.wargaDarurat);
-                      }
-                    },
-                  ),
-                ],
+                    _QuickShortcutCircle(
+                      icon: Icons.videocam_outlined,
+                      label: 'CCTV',
+                      badge: pub.activeCctvCount > 0
+                          ? '${pub.activeCctvCount}'
+                          : null,
+                      color: AppColors.cctv,
+                      onTap: () {
+                        pub.setMapLayer(MapLayerFilter.cctv);
+                        if (widget.onSwitchTab != null) {
+                          widget.onSwitchTab!(1);
+                        } else {
+                          Navigator.of(context).pushNamed(AppRoutes.wargaPeta);
+                        }
+                      },
+                    ),
+                    _QuickShortcutCircle(
+                      icon: Icons.menu_book_outlined,
+                      label: 'Panduan',
+                      color: AppColors.primaryOf(context),
+                      onTap: () =>
+                          Navigator.of(context).pushNamed(AppRoutes.guides),
+                    ),
+                    _QuickShortcutCircle(
+                      icon: Icons.emergency_outlined,
+                      label: 'Darurat',
+                      color: AppColors.statusBahaya,
+                      onTap: () {
+                        if (widget.onSwitchTab != null) {
+                          widget.onSwitchTab!(3);
+                        } else {
+                          Navigator.of(context)
+                              .pushNamed(AppRoutes.wargaDarurat);
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ),
 
-              // ── PENGUMUMAN RESMI ─────────────────────────────────────────
+              // ── PENGUMUMAN RESMI (SELALU TERLIHAT, TANPA CARD BESAR) ──────
               if (pub.announcements.isNotEmpty) ...[
-                const SizedBox(height: 22),
-                BlastSectionHeader(
-                  title: 'Pengumuman Resmi',
-                  actionLabel: 'Semua',
-                  onAction: () =>
-                      Navigator.of(context).pushNamed(AppRoutes.notifications),
-                ),
-                const SizedBox(height: 10),
-                _AnnouncementBannerCard(
-                  announcement: pub.announcements.first,
+                const BlastHairlineDivider(),
+                InkWell(
                   onTap: () =>
                       Navigator.of(context).pushNamed(AppRoutes.notifications),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    color: AppColors.isDark(context)
+                        ? AppColors.primaryDarkMode.withOpacity(0.12)
+                        : AppColors.infoSoft.withOpacity(0.45),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.campaign_outlined,
+                          size: 20,
+                          color: AppColors.primaryOf(context),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                pub.announcements.first.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.titleS.copyWith(
+                                  color: AppColors.textPrimaryOf(context),
+                                ),
+                              ),
+                              Text(
+                                pub.announcements.first.message,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.bodyS.copyWith(
+                                  color: AppColors.textSecondaryOf(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.textMutedOf(context),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
 
-              // ── OBSERVASI WARGA TERDEKAT (TERPISAH DARI BMKG) ────────────
-              const SizedBox(height: 22),
-              const BlastSectionHeader(
-                title: 'Observasi Warga Terdekat',
-                subtitle: 'Laporan komunitas, bukan sensor resmi BMKG',
-              ),
-              const SizedBox(height: 10),
-              if (pub.nearbyCommunityObservations.isEmpty)
-                const BlastCard(
-                  child: Text(
-                    'Belum ada observasi warga terbaru di sekitar wilayah Anda.',
-                    style: AppTypography.bodyS,
-                  ),
-                )
-              else
-                SizedBox(
-                  height: 274,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: pub.nearbyCommunityObservations.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 12),
-                    itemBuilder: (ctx, i) {
-                      final obs = pub.nearbyCommunityObservations[i];
-                      return SizedBox(
-                        width: 280,
-                        child: _ObservationCard(
-                          report: obs,
-                          relativeTime: _formatRelative(obs.createdAt),
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => ReportDetailScreen(
-                                post: ForumPost.fromPublicReport(obs),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
+              const BlastHairlineDivider(),
 
-              // ── LAPORAN TERKINI ──────────────────────────────────────────
-              const SizedBox(height: 22),
-              BlastSectionHeader(
-                title: 'Laporan Terkini',
-                actionLabel: 'Lihat Semua',
-                onAction: () {
-                  if (widget.onSwitchTab != null) {
-                    widget.onSwitchTab!(2);
-                  } else {
-                    Navigator.of(context).pushNamed(AppRoutes.wargaForum);
-                  }
-                },
-              ),
-              const SizedBox(height: 10),
-              if (pub.publicReports.isEmpty)
-                const BlastEmptyState(
-                  icon: Icons.article_outlined,
-                  title: 'Belum Ada Laporan Publik',
-                  description:
-                      'Laporan kondisi lapangan yang telah lolos pemeriksaan akan muncul di sini.',
-                )
-              else
-                ...pub.publicReports.take(3).map(
-                      (r) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _CompactReportCard(
-                          report: r,
-                          relativeTime: _formatRelative(r.createdAt),
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => ReportDetailScreen(
-                                post: ForumPost.fromPublicReport(r),
-                              ),
+              // ── HEADER FEED OBSERVASI & LAPORAN WARGA ────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Observasi & Laporan Warga',
+                            style: AppTypography.titleM.copyWith(
+                              color: AppColors.textPrimaryOf(context),
                             ),
                           ),
-                        ),
+                          Text(
+                            'Laporan komunitas, terpisah dari sensor BMKG',
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.textSecondaryOf(context),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                    TextButton(
+                      onPressed: () {
+                        if (widget.onSwitchTab != null) {
+                          widget.onSwitchTab!(2);
+                        } else {
+                          Navigator.of(context)
+                              .pushNamed(AppRoutes.wargaForum);
+                        }
+                      },
+                      child: const Text('Lihat Semua'),
+                    ),
+                  ],
+                ),
+              ),
+
+              if (feedItems.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: BlastEmptyState(
+                    icon: Icons.article_outlined,
+                    title: 'Belum Ada Laporan Publik',
+                    description:
+                        'Laporan kondisi lapangan yang telah lolos pemeriksaan akan muncul di sini.',
+                  ),
+                )
+              else
+                ...feedItems.map((r) {
+                  // Sinkronkan counter like/comment dari ForumController jika tersedia.
+                  final matchingForumPost = forum?.allPublicPosts
+                      .where((p) => p.id == r.id)
+                      .cast<ForumPost?>()
+                      .firstOrElse(() => null);
+                  final post =
+                      matchingForumPost ?? ForumPost.fromPublicReport(r);
+
+                  return BlastFeedPost(
+                    authorName: post.authorName,
+                    authorUsername: post.authorUsername,
+                    authorAvatarUrl: post.authorAvatarUrl,
+                    relativeTime: _formatRelative(post.createdAt),
+                    description: post.description,
+                    locationLabel: post.location,
+                    category: post.category,
+                    publicationState: post.publicationState,
+                    publicationSource: post.publicationSource,
+                    officialVerification: post.officialVerification,
+                    mediaUrl: post.mediaUrl,
+                    isVideo: post.isVideo,
+                    likeCount: post.likeCount,
+                    commentCount: post.commentCount,
+                    isLikedByMe: post.isLikedByMe,
+                    isBookmarkedByMe: post.isBookmarkedByMe,
+                    hasMapCoordinates: post.lat != null && post.lng != null,
+                    onTapPost: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ReportDetailScreen(post: post),
+                      ),
+                    ),
+                    onTapLike: () async {
+                      final ok =
+                          await _guardCitizen(context, 'menyukai laporan');
+                      if (!ok || !context.mounted || forum == null) return;
+                      await forum.toggleLike(post, auth.session);
+                    },
+                    onTapComment: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ReportDetailScreen(post: post),
+                      ),
+                    ),
+                    onTapBookmark: () async {
+                      final ok =
+                          await _guardCitizen(context, 'menyimpan laporan');
+                      if (!ok || !context.mounted || forum == null) return;
+                      await forum.toggleBookmark(post, auth.session);
+                    },
+                    onTapMap: () {
+                      if (post.lat == null || post.lng == null) return;
+                      pub.focusReportOnMap(r);
+                      widget.onSwitchTab?.call(1);
+                    },
+                    onTapShare: () async {
+                      final ok =
+                          await _guardCitizen(context, 'membagikan laporan');
+                      if (!ok) return;
+                      await Share.share(
+                        'Laporan ${post.category.label} di ${post.location} via BlastSafe:\n${post.description}',
+                      );
+                    },
+                  );
+                }),
             ],
           ),
         ),
@@ -480,689 +602,99 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
   String _formatRelative(DateTime t) {
     final diff = DateTime.now().difference(t);
     if (diff.inMinutes < 1) return 'Baru saja';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} mnt lalu';
-    if (diff.inHours < 24) return '${diff.inHours} jam lalu';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} mnt';
+    if (diff.inHours < 24) return '${diff.inHours} jam';
     return DateFormat('dd MMM', 'id_ID').format(t);
   }
 }
 
-class _DistrictStatusCard extends StatelessWidget {
-  final DistrictInfo district;
-  final VoidCallback onDetail;
-
-  const _DistrictStatusCard({
-    required this.district,
-    required this.onDetail,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final borderAccent = switch (district.floodLevel) {
-      DistrictFloodLevel.aman => AppColors.statusAman,
-      DistrictFloodLevel.waspada => AppColors.statusWaspada,
-      DistrictFloodLevel.siaga => AppColors.statusSiaga,
-      DistrictFloodLevel.bahaya => AppColors.statusBahaya,
-      DistrictFloodLevel.unknown => AppColors.outdated,
-    };
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
-        borderRadius: BorderRadius.circular(BlastSafeTheme.radiusXl),
-        border: Border.all(color: borderAccent.withOpacity(0.45), width: 1.4),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    FloodStatusBadge(
-                      level: district.floodLevel,
-                      showPrefix: true,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Kec. ${district.name}',
-                      style: AppTypography.titleL,
-                    ),
-                  ],
-                ),
-              ),
-              OutlinedButton(
-                onPressed: onDetail,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 38),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-                child: const Text('Detail'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            (district.statusNote != null && district.statusNote!.isNotEmpty)
-                ? district.statusNote!
-                : (district.floodLevel == DistrictFloodLevel.unknown
-                    ? 'Status resmi kecamatan ini belum diperbarui oleh admin. Tetap pantau informasi cuaca dan laporan sekitar.'
-                    : 'Pantau terus pembaruan resmi dari admin daerah dan ikuti panduan keselamatan.'),
-            style: AppTypography.bodyM.copyWith(
-              color: AppColors.onSurfaceSecondary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Divider(height: 1),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const SourceLabel(
-                sourceText: 'Status Resmi Admin',
-                icon: Icons.verified_user_outlined,
-              ),
-              const Spacer(),
-              if (district.updatedAt != null)
-                Text(
-                  DateFormat('dd MMM, HH:mm', 'id_ID')
-                      .format(district.updatedAt!),
-                  style: AppTypography.bodyS,
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BmkgWeatherCard extends StatelessWidget {
-  final String districtName;
-  final PublicDataController pub;
-  final VoidCallback onDetail;
-
-  const _BmkgWeatherCard({
-    required this.districtName,
-    required this.pub,
-    required this.onDetail,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final w = pub.weather;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.primaryDark, Color(0xFF132F63)],
-        ),
-        borderRadius: BorderRadius.circular(BlastSafeTheme.radiusXl),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.cloud_outlined,
-                      size: 14,
-                      color: AppColors.accentCyan,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      pub.weatherFromCache
-                          ? 'BMKG · Data Cache Offline'
-                          : 'Sumber Resmi BMKG',
-                      style: AppTypography.labelS.copyWith(
-                        color: Colors.white,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
-              TextButton(
-                onPressed: onDetail,
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(48, 36),
-                ),
-                child: const Text('Detail Cuaca →'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (w == null || pub.weatherUnavailable)
-            Row(
-              children: [
-                const Icon(
-                  Icons.cloud_off_rounded,
-                  color: Colors.white70,
-                  size: 32,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    pub.weatherError ??
-                        'Data prakiraan cuaca BMKG untuk $districtName belum tersedia saat ini.',
-                    style: AppTypography.bodyM.copyWith(color: Colors.white70),
-                  ),
-                ),
-              ],
-            )
-          else ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Text(
-                  '${w.temperature.toInt()}°',
-                  style: AppTypography.displayMobile.copyWith(
-                    color: Colors.white,
-                    fontSize: 40,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        w.description,
-                        style: AppTypography.titleM.copyWith(
-                          color: Colors.white,
-                        ),
-                      ),
-                      Text(
-                        '$districtName · Prakiraan wilayah grid BMKG',
-                        style: AppTypography.bodyS.copyWith(
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _WeatherMiniStat(
-                    label: 'Kelembapan',
-                    value: '${w.humidity.toInt()}%',
-                  ),
-                  _WeatherMiniStat(
-                    label: 'Angin',
-                    value: '${w.windSpeed.toInt()} km/jam',
-                  ),
-                  _WeatherMiniStat(
-                    label: 'Arah',
-                    value: w.windDirection,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _WeatherMiniStat extends StatelessWidget {
+class _QuickShortcutCircle extends StatelessWidget {
+  final IconData icon;
   final String label;
-  final String value;
-  const _WeatherMiniStat({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: AppTypography.bodyS.copyWith(color: Colors.white60),
-        ),
-        Text(
-          value,
-          style: AppTypography.titleS.copyWith(color: Colors.white),
-        ),
-      ],
-    );
-  }
-}
-
-class _AnnouncementBannerCard extends StatelessWidget {
-  final AdminNotification announcement;
+  final String? badge;
+  final Color color;
   final VoidCallback onTap;
 
-  const _AnnouncementBannerCard({
-    required this.announcement,
+  const _QuickShortcutCircle({
+    required this.icon,
+    required this.label,
+    this.badge,
+    required this.color,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return BlastCard(
-      color: AppColors.infoSoft.withOpacity(0.55),
-      border: Border.all(color: AppColors.primary.withOpacity(0.25)),
-      onTap: onTap,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: AppColors.primary,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(
-              Icons.campaign_outlined,
-              color: Colors.white,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(announcement.title, style: AppTypography.titleS),
-                const SizedBox(height: 4),
-                Text(
-                  announcement.message,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.bodyS.copyWith(
-                    color: AppColors.onSurface,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ObservationCard extends StatelessWidget {
-  final PublicReportItem report;
-  final String relativeTime;
-  final VoidCallback onTap;
-
-  const _ObservationCard({
-    required this.report,
-    required this.relativeTime,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final hasMedia =
-        report.mediaUrl != null && report.mediaUrl!.startsWith('http');
-    final hasAvatar = report.reporterAvatarUrl != null &&
-        report.reporterAvatarUrl!.startsWith('http');
-
-    return BlastCard(
-      onTap: onTap,
-      padding: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── MEDIA THUMBNAIL ───────────────────────────────────────
-          ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-            child: SizedBox(
-              height: 112,
-              width: double.infinity,
-              child: Stack(
-                fit: StackFit.expand,
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 68),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  if (hasMedia && !report.isVideo)
-                    CachedNetworkImage(
-                      imageUrl: report.mediaUrl!,
-                      fit: BoxFit.cover,
-                      placeholder: (_, __) => Container(
-                        color: AppColors.outlineSubtle,
-                        child: const Center(
-                          child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        ),
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(
+                        AppColors.isDark(context) ? 0.18 : 0.12,
                       ),
-                      errorWidget: (_, __, ___) => _mediaFallback(),
-                    )
-                  else if (hasMedia && report.isVideo)
-                    Container(
-                      color: AppColors.primaryDark,
-                      child: const Center(
-                        child: Icon(
-                          Icons.play_circle_fill_rounded,
-                          color: Colors.white,
-                          size: 40,
-                        ),
-                      ),
-                    )
-                  else
-                    _mediaFallback(),
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: BlastBadge(
-                      label: report.category.label,
-                      backgroundColor: AppColors.infoSoft.withOpacity(0.95),
-                      foregroundColor: AppColors.infoText,
+                      shape: BoxShape.circle,
                     ),
+                    child: Icon(icon, color: color, size: 22),
                   ),
-                ],
-              ),
-            ),
-          ),
-          // ── CONTENT ───────────────────────────────────────────────
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 13,
-                        backgroundColor: AppColors.primaryContainer,
-                        backgroundImage: hasAvatar
-                            ? CachedNetworkImageProvider(
-                                report.reporterAvatarUrl!,
-                              )
-                            : null,
-                        child: !hasAvatar
-                            ? Text(
-                                report.reporterName.trim().isNotEmpty
-                                    ? report.reporterName
-                                        .trim()[0]
-                                        .toUpperCase()
-                                    : 'W',
-                                style: AppTypography.labelS.copyWith(
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              )
-                            : null,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              report.reporterName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.labelM.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              '${report.reporterUsername != null ? '@${report.reporterUsername} · ' : ''}$relativeTime',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.bodyS.copyWith(
-                                fontSize: 11,
-                                color: AppColors.onSurfaceMuted,
-                              ),
-                            ),
-                          ],
+                  if (badge != null)
+                    Positioned(
+                      right: -4,
+                      top: -2,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    report.description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.bodyS.copyWith(
-                      color: AppColors.onSurface,
-                    ),
-                  ),
-                  const Spacer(),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.location_on_outlined,
-                        size: 13,
-                        color: AppColors.onSurfaceMuted,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                         child: Text(
-                          report.location,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.bodyS.copyWith(fontSize: 11),
+                          badge!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  PublicationBadge(
-                    state: report.publicationState,
-                    source: report.publicationSource,
-                    verification: report.officialVerification,
-                  ),
+                    ),
                 ],
               ),
-            ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.labelS.copyWith(
+                  color: AppColors.textPrimaryOf(context),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _mediaFallback() {
-    return Container(
-      color: AppColors.outlineSubtle,
-      child: const Center(
-        child: Icon(
-          Icons.image_outlined,
-          color: AppColors.onSurfaceMuted,
-          size: 28,
         ),
       ),
     );
   }
 }
 
-class _CompactReportCard extends StatelessWidget {
-  final PublicReportItem report;
-  final String relativeTime;
-  final VoidCallback onTap;
-
-  const _CompactReportCard({
-    required this.report,
-    required this.relativeTime,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final hasMedia =
-        report.mediaUrl != null && report.mediaUrl!.startsWith('http');
-    final hasAvatar = report.reporterAvatarUrl != null &&
-        report.reporterAvatarUrl!.startsWith('http');
-
-    return BlastCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 17,
-                backgroundColor: AppColors.primaryContainer,
-                backgroundImage: hasAvatar
-                    ? CachedNetworkImageProvider(report.reporterAvatarUrl!)
-                    : null,
-                child: !hasAvatar
-                    ? Text(
-                        report.reporterName.trim().isNotEmpty
-                            ? report.reporterName.trim()[0].toUpperCase()
-                            : 'W',
-                        style: AppTypography.labelM.copyWith(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      report.reporterName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.titleS,
-                    ),
-                    Text(
-                      '${report.reporterUsername != null ? '@${report.reporterUsername} · ' : ''}$relativeTime',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.bodyS.copyWith(
-                        color: AppColors.onSurfaceMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              BlastBadge(
-                label: report.category.label,
-                backgroundColor: AppColors.siagaSoft,
-                foregroundColor: AppColors.siagaText,
-              ),
-            ],
-          ),
-          if (hasMedia) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: AspectRatio(
-                aspectRatio: 16 / 9,
-                child: report.isVideo
-                    ? Container(
-                        color: AppColors.primaryDark,
-                        child: const Center(
-                          child: Icon(
-                            Icons.play_circle_fill_rounded,
-                            color: Colors.white,
-                            size: 44,
-                          ),
-                        ),
-                      )
-                    : CachedNetworkImage(
-                        imageUrl: report.mediaUrl!,
-                        fit: BoxFit.cover,
-                        placeholder: (_, __) => Container(
-                          color: AppColors.outlineSubtle,
-                          child: const Center(
-                            child: SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
-                        ),
-                        errorWidget: (_, __, ___) => Container(
-                          color: AppColors.outlineSubtle,
-                          child: const Center(
-                            child: Icon(
-                              Icons.broken_image_outlined,
-                              color: AppColors.onSurfaceMuted,
-                            ),
-                          ),
-                        ),
-                      ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Text(
-            report.description,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.bodyM,
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Icon(
-                Icons.location_on_outlined,
-                size: 14,
-                color: AppColors.onSurfaceMuted,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  report.location,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.bodyS,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: PublicationBadge(
-                  state: report.publicationState,
-                  source: report.publicationSource,
-                  verification: report.officialVerification,
-                ),
-              ),
-              Text(
-                'Detail →',
-                style: AppTypography.labelM.copyWith(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+extension _FirstOrElseExt<E> on Iterable<E> {
+  E firstOrElse(E Function() orElse) {
+    final it = iterator;
+    if (it.moveNext()) return it.current;
+    return orElse();
   }
 }
 

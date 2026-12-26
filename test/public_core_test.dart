@@ -234,6 +234,7 @@ void main() {
         ..simulateWeatherUnavailable = true;
       final pub = PublicDataController(repository: repo);
       await pub.refreshAll();
+      await pub.refreshGpsAndWeather();
 
       expect(pub.gpsPermissionDenied, isTrue);
       expect(pub.weatherUnavailable, isTrue);
@@ -269,15 +270,15 @@ void main() {
         ),
       );
 
-      expect(find.text('Status Belum Ada Informasi'), findsOneWidget);
-      expect(find.text('Sumber Resmi BMKG'), findsOneWidget);
-      expect(find.text('Akses Cepat'), findsOneWidget);
+      expect(find.text('Belum Ada Informasi'), findsOneWidget);
+      expect(find.textContaining('Prakiraan BMKG Resmi'), findsOneWidget);
+      expect(find.text('Shelter'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Observasi Warga Terdekat'),
+        find.text('Observasi & Laporan Warga'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Observasi Warga Terdekat'), findsOneWidget);
+      expect(find.text('Observasi & Laporan Warga'), findsOneWidget);
     });
 
     testWidgets('CctvDetailScreen shows browser fallback for external stream',

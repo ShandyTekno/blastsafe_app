@@ -437,6 +437,11 @@ void main() {
         find.byType(TextFormField).at(1),
         'Jl. Kartini, Bandar Lampung',
       );
+      await tester.drag(
+        find.byType(SingleChildScrollView).first,
+        const Offset(0, -400),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Kirim Laporan'));
       await tester.pumpAndSettle();
 

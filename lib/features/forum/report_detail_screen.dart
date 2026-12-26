@@ -16,6 +16,7 @@ import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
+import '../../core/widgets/blast_design_widgets.dart';
 import '../../core/widgets/status_badges.dart';
 import '../../widgets/video_player_widget.dart';
 import '../auth/auth_controller.dart';
@@ -100,12 +101,13 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
         comments.where((c) => c.parentId == null).toList();
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: BlastAppBar(
         title: 'Detail Laporan',
         actions: [
           IconButton(
             icon: const Icon(Icons.flag_outlined),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             tooltip: 'Laporkan Konten',
             onPressed: () async {
               final ok = await _guardCitizen('melaporkan konten ini');
@@ -123,39 +125,37 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
         children: [
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.only(bottom: 16),
               children: [
-                BlastCard(
-                  padding: const EdgeInsets.all(16),
+                // ── POSTINGAN UTAMA (FLAT LAYOUT) ─────────────────────────
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          CircleAvatar(
-                            radius: 20,
-                            backgroundColor: AppColors.primaryContainer,
-                            child: Text(
-                              currentPost.authorName.isNotEmpty
-                                  ? currentPost.authorName[0].toUpperCase()
-                                  : 'W',
-                              style: AppTypography.titleS.copyWith(
-                                color: AppColors.primary,
-                              ),
-                            ),
+                          BlastAvatar(
+                            name: currentPost.authorName,
+                            imageUrl: currentPost.authorAvatarUrl,
+                            radius: 21,
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   currentPost.authorName,
-                                  style: AppTypography.titleS,
+                                  style: AppTypography.titleS.copyWith(
+                                    color: AppColors.textPrimaryOf(context),
+                                  ),
                                 ),
                                 Text(
-                                  '${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(currentPost.createdAt.toUtc().add(const Duration(hours: 7)))} WIB',
-                                  style: AppTypography.bodyS,
+                                  '@${currentPost.authorUsername} · ${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(currentPost.createdAt.toUtc().add(const Duration(hours: 7)))} WIB',
+                                  style: AppTypography.bodyS.copyWith(
+                                    color: AppColors.textSecondaryOf(context),
+                                  ),
                                 ),
                               ],
                             ),
@@ -174,7 +174,13 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                         verification: currentPost.officialVerification,
                       ),
                       const SizedBox(height: 12),
-                      Text(currentPost.description, style: AppTypography.bodyL),
+                      Text(
+                        currentPost.description,
+                        style: AppTypography.bodyL.copyWith(
+                          height: 1.48,
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                      ),
                       if (currentPost.mediaUrl != null &&
                           currentPost.mediaUrl!.startsWith('http')) ...[
                         const SizedBox(height: 12),
@@ -188,9 +194,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                             ),
                           ),
                           child: ClipRRect(
-                            borderRadius: BorderRadius.circular(
-                              BlastSafeTheme.radiusLg,
-                            ),
+                            borderRadius: BorderRadius.circular(14),
                             child: Stack(
                               alignment: Alignment.bottomRight,
                               children: [
@@ -238,28 +242,40 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                         ),
                       ],
                       const SizedBox(height: 12),
-                      BlastCard(
-                        color: AppColors.surface,
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SourceLabel(
-                              sourceText: currentPost.location,
-                              icon: Icons.location_on_outlined,
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 15,
+                            color: AppColors.textSecondaryOf(context),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              currentPost.location,
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.textSecondaryOf(context),
+                              ),
                             ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Catatan: Lolos Pemeriksaan AI berarti konten layak tampil (belum tentu terkonfirmasi fakta). Terverifikasi Admin menandakan konfirmasi resmi administrator.',
-                              style: AppTypography.bodyS,
-                            ),
-                          ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Lolos Pemeriksaan AI berarti konten layak tampil. Terverifikasi Admin menandakan konfirmasi resmi administrator.',
+                        style: AppTypography.bodyS.copyWith(
+                          fontSize: 11.5,
+                          color: AppColors.textMutedOf(context),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Row(
                         children: [
                           IconButton(
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
                             onPressed: () async {
                               if (!await _guardCitizen('menyukai laporan')) {
                                 return;
@@ -272,20 +288,34 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                   : Icons.favorite_border_rounded,
                               color: currentPost.isLikedByMe
                                   ? AppColors.statusBahaya
-                                  : AppColors.onSurfaceSecondary,
+                                  : AppColors.textSecondaryOf(context),
                             ),
                           ),
-                          Text('${currentPost.likeCount}'),
-                          const SizedBox(width: 16),
-                          const Icon(
+                          Text(
+                            '${currentPost.likeCount}',
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.textSecondaryOf(context),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Icon(
                             Icons.chat_bubble_outline_rounded,
                             size: 20,
-                            color: AppColors.onSurfaceSecondary,
+                            color: AppColors.textSecondaryOf(context),
                           ),
                           const SizedBox(width: 6),
-                          Text('${comments.length} Komentar'),
+                          Text(
+                            '${comments.length} Komentar',
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.textSecondaryOf(context),
+                            ),
+                          ),
                           const Spacer(),
                           IconButton(
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
                             onPressed: () async {
                               if (!await _guardCitizen('membagikan laporan')) {
                                 return;
@@ -294,9 +324,16 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                 'Laporan ${currentPost.category.label} di ${currentPost.location} via BlastSafe:\n${currentPost.description}',
                               );
                             },
-                            icon: const Icon(Icons.share_outlined),
+                            icon: Icon(
+                              Icons.share_outlined,
+                              color: AppColors.textSecondaryOf(context),
+                            ),
                           ),
                           IconButton(
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
                             onPressed: () async {
                               if (!await _guardCitizen('menyimpan laporan')) {
                                 return;
@@ -311,8 +348,8 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                   ? Icons.bookmark_rounded
                                   : Icons.bookmark_border_rounded,
                               color: currentPost.isBookmarkedByMe
-                                  ? AppColors.primary
-                                  : AppColors.onSurfaceSecondary,
+                                  ? AppColors.primaryOf(context)
+                                  : AppColors.textSecondaryOf(context),
                             ),
                           ),
                         ],
@@ -320,18 +357,28 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
-                const Text('Komentar & Balasan', style: AppTypography.titleM),
-                const SizedBox(height: 10),
+                const BlastHairlineDivider(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                  child: Text(
+                    'Komentar & Balasan',
+                    style: AppTypography.titleM.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                ),
                 if (topLevelComments.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 20,
+                    ),
                     child: Center(
                       child: Text(
                         'Belum ada komentar. Jadilah yang pertama memberikan tanggapan yang membantu.',
                         textAlign: TextAlign.center,
                         style: AppTypography.bodyS.copyWith(
-                          color: AppColors.onSurfaceMuted,
+                          color: AppColors.textMutedOf(context),
                         ),
                       ),
                     ),
@@ -340,38 +387,22 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                   ...topLevelComments.map((c) {
                     final replies =
                         comments.where((r) => r.parentId == c.id).toList();
-                    final hasAvatar = c.authorAvatarUrl != null &&
-                        c.authorAvatarUrl!.startsWith('http');
 
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              CircleAvatar(
+                              BlastAvatar(
+                                name: c.authorName,
+                                imageUrl: c.authorAvatarUrl,
                                 radius: 18,
-                                backgroundColor: AppColors.primaryContainer,
-                                backgroundImage: hasAvatar
-                                    ? CachedNetworkImageProvider(
-                                        c.authorAvatarUrl!,
-                                      )
-                                    : null,
-                                child: !hasAvatar
-                                    ? Text(
-                                        c.authorName.trim().isNotEmpty
-                                            ? c.authorName
-                                                .trim()[0]
-                                                .toUpperCase()
-                                            : 'W',
-                                        style: AppTypography.labelM.copyWith(
-                                          color: AppColors.primary,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      )
-                                    : null,
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -385,45 +416,67 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                             c.authorName,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: AppTypography.titleS,
+                                            style: AppTypography.titleS.copyWith(
+                                              color: AppColors.textPrimaryOf(
+                                                context,
+                                              ),
+                                            ),
                                           ),
                                         ),
                                         const SizedBox(width: 8),
                                         Text(
                                           _formatRelativeTime(c.createdAt),
                                           style: AppTypography.bodyS.copyWith(
-                                            color: AppColors.onSurfaceMuted,
+                                            color: AppColors.textMutedOf(
+                                              context,
+                                            ),
                                           ),
                                         ),
                                       ],
                                     ),
                                     const SizedBox(height: 4),
-                                    Text(c.body, style: AppTypography.bodyM),
-                                    const SizedBox(height: 6),
-                                    GestureDetector(
+                                    Text(
+                                      c.body,
+                                      style: AppTypography.bodyM.copyWith(
+                                        color:
+                                            AppColors.textPrimaryOf(context),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    InkWell(
                                       onTap: () =>
                                           setState(() => _replyingTo = c),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 2,
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 36,
                                         ),
-                                        child: Text(
-                                          'Balas',
-                                          style: AppTypography.labelM.copyWith(
-                                            color: AppColors.onSurfaceSecondary,
-                                            fontWeight: FontWeight.w600,
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          widthFactor: 1,
+                                          child: Text(
+                                            'Balas',
+                                            style:
+                                                AppTypography.labelM.copyWith(
+                                              color: AppColors.textSecondaryOf(
+                                                context,
+                                              ),
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                     if (replies.isNotEmpty)
                                       Container(
-                                        margin: const EdgeInsets.only(top: 10),
-                                        padding: const EdgeInsets.only(left: 12),
-                                        decoration: const BoxDecoration(
+                                        margin: const EdgeInsets.only(top: 8),
+                                        padding:
+                                            const EdgeInsets.only(left: 12),
+                                        decoration: BoxDecoration(
                                           border: Border(
                                             left: BorderSide(
-                                              color: AppColors.outline,
+                                              color:
+                                                  AppColors.hairlineOf(context),
                                               width: 1.5,
                                             ),
                                           ),
@@ -432,10 +485,6 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: replies.map((rep) {
-                                            final repHasAvatar =
-                                                rep.authorAvatarUrl != null &&
-                                                    rep.authorAvatarUrl!
-                                                        .startsWith('http');
                                             return Padding(
                                               padding: const EdgeInsets.only(
                                                 bottom: 10,
@@ -444,35 +493,11 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                                 crossAxisAlignment:
                                                     CrossAxisAlignment.start,
                                                 children: [
-                                                  CircleAvatar(
+                                                  BlastAvatar(
+                                                    name: rep.authorName,
+                                                    imageUrl:
+                                                        rep.authorAvatarUrl,
                                                     radius: 13,
-                                                    backgroundColor: AppColors
-                                                        .primaryContainer,
-                                                    backgroundImage: repHasAvatar
-                                                        ? CachedNetworkImageProvider(
-                                                            rep.authorAvatarUrl!,
-                                                          )
-                                                        : null,
-                                                    child: !repHasAvatar
-                                                        ? Text(
-                                                            rep.authorName
-                                                                    .trim()
-                                                                    .isNotEmpty
-                                                                ? rep.authorName
-                                                                    .trim()[0]
-                                                                    .toUpperCase()
-                                                                : 'W',
-                                                            style: AppTypography
-                                                                .bodyS
-                                                                .copyWith(
-                                                              color: AppColors
-                                                                  .primary,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w700,
-                                                            ),
-                                                          )
-                                                        : null,
                                                   ),
                                                   const SizedBox(width: 8),
                                                   Expanded(
@@ -493,6 +518,10 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                                                 style: AppTypography
                                                                     .labelM
                                                                     .copyWith(
+                                                                  color: AppColors
+                                                                      .textPrimaryOf(
+                                                                    context,
+                                                                  ),
                                                                   fontWeight:
                                                                       FontWeight
                                                                           .w600,
@@ -510,17 +539,26 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                                                   .bodyS
                                                                   .copyWith(
                                                                 color: AppColors
-                                                                    .onSurfaceMuted,
+                                                                    .textMutedOf(
+                                                                  context,
+                                                                ),
                                                               ),
                                                             ),
                                                           ],
                                                         ),
-                                                        const SizedBox(height: 2),
+                                                        const SizedBox(
+                                                          height: 2,
+                                                        ),
                                                         Text(
                                                           rep.body,
-                                                          style:
-                                                              AppTypography
-                                                                  .bodyM,
+                                                          style: AppTypography
+                                                              .bodyM
+                                                              .copyWith(
+                                                            color: AppColors
+                                                                .textPrimaryOf(
+                                                              context,
+                                                            ),
+                                                          ),
                                                         ),
                                                       ],
                                                     ),
@@ -537,7 +575,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                             ],
                           ),
                         ),
-                        const Divider(height: 1, color: AppColors.outline),
+                        const BlastHairlineDivider(),
                       ],
                     );
                   }),
@@ -550,9 +588,11 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
             top: false,
             child: Container(
               padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-              decoration: const BoxDecoration(
-                color: AppColors.surfaceCard,
-                border: Border(top: BorderSide(color: AppColors.outline)),
+              decoration: BoxDecoration(
+                color: AppColors.canvasOf(context),
+                border: Border(
+                  top: BorderSide(color: AppColors.hairlineOf(context)),
+                ),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
