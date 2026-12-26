@@ -69,6 +69,25 @@
 
 ---
 
+## Unduh & Instal Aplikasi (Signed Release APK `v2.0.0-rc.1`)
+
+Untuk langsung memasang BlastSafe 2.0 di perangkat Android (64-bit `arm64-v8a`):
+
+- **Unduh APK:** [`blastsafe-v2.0.0-rc.1-arm64-v8a.apk`](releases/v2.0.0-rc.1/blastsafe-v2.0.0-rc.1-arm64-v8a.apk) (`30.2 MB`)
+- **Versi:** `2.0.0` (`versionCode: 2002`)
+- **SHA-256 Checksum:** `e4035634f913ca739e56d1610fc5b390761f350ed0949b0416484b3887dc78fd`
+- **Sertifikat Signing:** `CN=BlastSafe, OU=Development, O=BlastSafe, L=Bandar Lampung, ST=Lampung, C=ID`
+
+### Cara Instal di HP Android
+1. Unduh file `blastsafe-v2.0.0-rc.1-arm64-v8a.apk` dari tautan di atas.
+2. Buka file APK di perangkat Android, lalu izinkan **Instal dari sumber ini** jika diminta.
+3. Atau pasang melalui ADB dari komputer:
+   ```powershell
+   adb install -r releases/v2.0.0-rc.1/blastsafe-v2.0.0-rc.1-arm64-v8a.apk
+   ```
+
+---
+
 ## Dokumentasi Lengkap
 - [Catatan Rilis (`RELEASE_NOTES_2.0.md`)](RELEASE_NOTES_2.0.md)
 - [Panduan Pengguna (`USER_GUIDE.md`)](USER_GUIDE.md)
