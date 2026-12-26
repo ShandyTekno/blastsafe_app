@@ -58,4 +58,44 @@ class AppColors {
 
   static const Color infoSoft = Color(0xFFDBEAFE);
   static const Color infoText = Color(0xFF1E3A8A);
+
+  // ── Dark Mode Tokens (BlastSafe 2.0 Fase 10) ─────────────────────────────
+  static const Color primaryDarkMode = Color(0xFF3B82F6);
+  static const Color canvasLight = Color(0xFFFFFFFF);
+  static const Color canvasDark = Color(0xFF0A0E14);
+  static const Color surfaceSubtleLight = Color(0xFFF8FAFC);
+  static const Color surfaceSubtleDark = Color(0xFF121822);
+  static const Color surfaceElevatedDark = Color(0xFF18202C);
+  static const Color hairlineLight = Color(0xFFE2E8F0);
+  static const Color hairlineDark = Color(0xFF1E293B);
+  static const Color textPrimaryDark = Color(0xFFF8FAFC);
+  static const Color textSecondaryDark = Color(0xFF94A3B8);
+  static const Color textMutedDark = Color(0xFF64748B);
+
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  static Color canvasOf(BuildContext context) =>
+      isDark(context) ? canvasDark : canvasLight;
+
+  static Color surfaceSubtleOf(BuildContext context) =>
+      isDark(context) ? surfaceSubtleDark : surfaceSubtleLight;
+
+  static Color surfaceElevatedOf(BuildContext context) =>
+      isDark(context) ? surfaceElevatedDark : surfaceCard;
+
+  static Color hairlineOf(BuildContext context) =>
+      isDark(context) ? hairlineDark : hairlineLight.withOpacity(0.8);
+
+  static Color textPrimaryOf(BuildContext context) =>
+      isDark(context) ? textPrimaryDark : onSurface;
+
+  static Color textSecondaryOf(BuildContext context) =>
+      isDark(context) ? textSecondaryDark : onSurfaceSecondary;
+
+  static Color textMutedOf(BuildContext context) =>
+      isDark(context) ? textMutedDark : onSurfaceMuted;
+
+  static Color primaryOf(BuildContext context) =>
+      isDark(context) ? primaryDarkMode : primary;
 }

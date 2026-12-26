@@ -19,6 +19,7 @@ import '../features/public_data/public_data_controller.dart';
 import '../features/public_data/public_data_repository.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
+import 'theme/theme_controller.dart';
 
 class BlastSafeApp extends StatelessWidget {
   final AuthRepository? authRepository;
@@ -69,14 +70,19 @@ class BlastSafeApp extends StatelessWidget {
         ChangeNotifierProvider<AppProvider>(
           create: (_) => AppProvider(),
         ),
+        ChangeNotifierProvider<ThemeController>(
+          create: (_) => ThemeController()..initialize(),
+        ),
       ],
-      child: Consumer<AuthController>(
-        builder: (context, auth, _) {
+      child: Consumer2<AuthController, ThemeController>(
+        builder: (context, auth, themeCtrl, _) {
           return MaterialApp(
             navigatorKey: AppRouter.navigatorKey,
             title: 'BlastSafe',
             debugShowCheckedModeBanner: false,
             theme: BlastSafeTheme.lightTheme,
+            darkTheme: BlastSafeTheme.darkTheme,
+            themeMode: themeCtrl.themeMode,
             localizationsDelegates: const [
               GlobalMaterialLocalizations.delegate,
               GlobalWidgetsLocalizations.delegate,

@@ -20,9 +20,11 @@ class BlastLoadingSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
     return Shimmer.fromColors(
-      baseColor: AppColors.outline,
-      highlightColor: AppColors.outlineSubtle,
+      baseColor: isDark ? AppColors.hairlineDark : AppColors.outline,
+      highlightColor:
+          isDark ? AppColors.surfaceElevatedDark : AppColors.outlineSubtle,
       child: ListView.separated(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
@@ -32,7 +34,7 @@ class BlastLoadingSkeleton extends StatelessWidget {
         itemBuilder: (_, __) => Container(
           height: itemHeight,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: isDark ? AppColors.surfaceSubtleDark : Colors.white,
             borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
           ),
         ),
@@ -78,14 +80,16 @@ class BlastEmptyState extends StatelessWidget {
             Text(
               title,
               textAlign: TextAlign.center,
-              style: AppTypography.titleM,
+              style: AppTypography.titleM.copyWith(
+                color: AppColors.textPrimaryOf(context),
+              ),
             ),
             const SizedBox(height: 6),
             Text(
               description,
               textAlign: TextAlign.center,
               style: AppTypography.bodyM.copyWith(
-                color: AppColors.onSurfaceSecondary,
+                color: AppColors.textSecondaryOf(context),
               ),
             ),
             if (actionLabel != null && onAction != null) ...[
@@ -142,14 +146,16 @@ class BlastErrorState extends StatelessWidget {
             Text(
               title,
               textAlign: TextAlign.center,
-              style: AppTypography.titleM,
+              style: AppTypography.titleM.copyWith(
+                color: AppColors.textPrimaryOf(context),
+              ),
             ),
             const SizedBox(height: 6),
             Text(
               message,
               textAlign: TextAlign.center,
               style: AppTypography.bodyM.copyWith(
-                color: AppColors.onSurfaceSecondary,
+                color: AppColors.textSecondaryOf(context),
               ),
             ),
             if (onRetry != null) ...[
