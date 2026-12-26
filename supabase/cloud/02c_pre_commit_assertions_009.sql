@@ -28,17 +28,31 @@ BEGIN
   END IF;
 
   -- 2. Pastikan fungsi SECURITY DEFINER menggunakan SET search_path = ''
-  SELECT proconfig INTO v_guard_sp
-  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-  WHERE n.nspname = 'public' AND p.proname = 'guard_profile_internal_fields';
+  -- PostgreSQL menyimpan SET search_path = '' pada pg_proc.proconfig sebagai 'search_path=""' (atau 'search_path=').
+  SELECT p.proconfig INTO v_guard_sp
+  FROM pg_catalog.pg_proc p
+  JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND p.proname = 'guard_profile_internal_fields'
+    AND p.prosecdef = TRUE;
 
-  SELECT proconfig INTO v_comments_sp
-  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-  WHERE n.nspname = 'public' AND p.proname = 'get_public_comments';
+  SELECT p.proconfig INTO v_comments_sp
+  FROM pg_catalog.pg_proc p
+  JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND p.proname = 'get_public_comments'
+    AND p.prosecdef = TRUE;
 
-  IF NOT ('search_path=' = ANY(COALESCE(v_guard_sp, ARRAY[]::text[])))
-     OR NOT ('search_path=' = ANY(COALESCE(v_comments_sp, ARRAY[]::text[]))) THEN
-    RAISE EXCEPTION 'ASSERTION FAILED: SECURITY DEFINER functions must enforce SET search_path = ''''';
+  IF NOT (
+       'search_path=""' = ANY(COALESCE(v_guard_sp, ARRAY[]::text[]))
+       OR 'search_path=' = ANY(COALESCE(v_guard_sp, ARRAY[]::text[]))
+     )
+     OR NOT (
+       'search_path=""' = ANY(COALESCE(v_comments_sp, ARRAY[]::text[]))
+       OR 'search_path=' = ANY(COALESCE(v_comments_sp, ARRAY[]::text[]))
+     ) THEN
+    RAISE EXCEPTION 'ASSERTION FAILED: SECURITY DEFINER functions must enforce SET search_path = '''' (guard=%, comments=%)',
+      v_guard_sp, v_comments_sp;
   END IF;
 
   IF has_function_privilege('anon', 'public.guard_profile_internal_fields()', 'EXECUTE')
