@@ -274,11 +274,11 @@ void main() {
       expect(find.textContaining('Prakiraan BMKG Resmi'), findsOneWidget);
       expect(find.text('Shelter'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Observasi & Laporan Warga'),
+        find.text('Update Warga Terbaru'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Observasi & Laporan Warga'), findsOneWidget);
+      expect(find.text('Update Warga Terbaru'), findsOneWidget);
     });
 
     testWidgets('CctvDetailScreen shows browser fallback for external stream',

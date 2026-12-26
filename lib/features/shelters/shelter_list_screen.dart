@@ -228,7 +228,9 @@ class _ShelterRow extends StatelessWidget {
                       if (shelter.distance > 0) ...[
                         const SizedBox(width: 6),
                         Text(
-                          '${shelter.distance.toStringAsFixed(1)} km',
+                          shelter.distance <= 0.05
+                              ? '< 50 m'
+                              : '${shelter.distance.toStringAsFixed(1)} km',
                           style: AppTypography.labelS.copyWith(
                             color: AppColors.primaryOf(context),
                           ),
@@ -344,10 +346,18 @@ class ShelterDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final remaining = (shelter.capacity - shelter.currentOccupancy).clamp(0, 99999);
-
+    final overage = (shelter.currentOccupancy - shelter.capacity).clamp(0, 99999);
+    final pct = shelter.capacity > 0
+        ? ((shelter.currentOccupancy / shelter.capacity) * 100).round()
+        : 0;
     final ratio = shelter.capacity > 0
         ? (shelter.currentOccupancy / shelter.capacity).clamp(0.0, 1.0)
         : 0.0;
+    final pub = context.watch<PublicDataController>();
+    final alternatives = pub.shelters
+        .where((s) => s.id != shelter.id && s.isAvailable)
+        .toList()
+      ..sort((a, b) => a.distance.compareTo(b.distance));
 
     return Scaffold(
       backgroundColor: AppColors.canvasOf(context),
@@ -385,15 +395,44 @@ class ShelterDetailScreen extends StatelessWidget {
                   sourceText: shelter.address,
                   icon: Icons.location_on_outlined,
                 ),
-                if (shelter.distance > 0) ...[
+                const SizedBox(height: 6),
+                SourceLabel(
+                  sourceText: pub.gpsPosition == null
+                      ? 'Jarak menunggu lokasi GPS aktif'
+                      : shelter.distance <= 0.05
+                          ? 'Jarak garis lurus < 50 m (±${pub.gpsPosition!.accuracy.toInt()} m)'
+                          : 'Perkiraan jarak garis lurus: ${shelter.distance.toStringAsFixed(1)} km (±${pub.gpsPosition!.accuracy.toInt()} m)',
+                  icon: Icons.straighten_rounded,
+                ),
+                if (shelter.phone.trim().isNotEmpty && shelter.phone != '-') ...[
                   const SizedBox(height: 6),
                   SourceLabel(
-                    sourceText:
-                        'Perkiraan jarak garis lurus: ${shelter.distance.toStringAsFixed(1)} km',
-                    icon: Icons.straighten_rounded,
+                    sourceText: 'Kontak posko: ${shelter.phone}',
+                    icon: Icons.phone_outlined,
                   ),
                 ],
                 const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Text(
+                      'Keterisian: $pct%',
+                      style: AppTypography.labelM.copyWith(
+                        color: overage > 0
+                            ? AppColors.statusBahaya
+                            : AppColors.textPrimaryOf(context),
+                      ),
+                    ),
+                    if (overage > 0) ...[
+                      const SizedBox(width: 8),
+                      BlastBadge(
+                        label: 'Kelebihan $overage jiwa',
+                        backgroundColor: AppColors.bahayaSoft,
+                        foregroundColor: AppColors.bahayaText,
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(999),
                   child: LinearProgressIndicator(
@@ -457,6 +496,89 @@ class ShelterDetailScreen extends StatelessWidget {
               ],
             ),
           ),
+          if (shelter.lat != 0 && shelter.lng != 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  height: 148,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: AppColors.hairlineOf(context)),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: FlutterMap(
+                    options: MapOptions(
+                      initialCenter: LatLng(shelter.lat, shelter.lng),
+                      initialZoom: 15.0,
+                      interactionOptions: const InteractionOptions(
+                        flags: InteractiveFlag.none,
+                      ),
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate:
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'com.group.blastsafe',
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: LatLng(shelter.lat, shelter.lng),
+                            width: 36,
+                            height: 36,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: shelter.isAvailable
+                                    ? AppColors.statusAman
+                                    : AppColors.statusBahaya,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2.5,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.home_work_outlined,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (alternatives.isNotEmpty) ...[
+            const BlastHairlineDivider(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+              child: Text(
+                'Rekomendasi Shelter Alternatif Tersedia',
+                style: AppTypography.titleS.copyWith(
+                  color: AppColors.textPrimaryOf(context),
+                ),
+              ),
+            ),
+            ...alternatives.take(2).map(
+                  (alt) => _ShelterRow(
+                    shelter: alt,
+                    onTap: () => Navigator.of(context).pushReplacement(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ShelterDetailScreen(shelter: alt),
+                      ),
+                    ),
+                    onDirections: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => EvacuationRouteScreen(shelter: alt),
+                      ),
+                    ),
+                  ),
+                ),
+          ],
         ],
       ),
     );

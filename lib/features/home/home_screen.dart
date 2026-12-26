@@ -3,10 +3,13 @@
 // status kecamatan resmi Admin, prakiraan BMKG resmi, akses cepat, pengumuman resmi,
 // dan tombol Buat Laporan (Light & Dark Mode).
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../app/router/app_router.dart';
 import '../../app/router/auth_guard.dart';
 import '../../app/theme/app_colors.dart';
@@ -16,15 +19,16 @@ import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
 import '../../core/widgets/blast_design_widgets.dart';
-import '../../core/widgets/blast_feed_post.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
 import '../../models/app_models.dart';
 import '../auth/auth_controller.dart';
+import '../cctv/cctv_screens.dart';
 import '../district_status/district_status_detail_screen.dart';
 import '../forum/forum_controller.dart';
 import '../forum/forum_models.dart';
 import '../forum/report_detail_screen.dart';
+import '../guides/guides_screen.dart';
 import '../notifications/notification_controller.dart';
 import '../public_data/public_data_controller.dart';
 import '../public_data/public_data_repository.dart';
@@ -113,8 +117,12 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
         ? notifCtrl.unreadCount(auth.session)
         : pub.unreadAnnouncementCount;
 
-    // Gabungkan observasi warga & laporan terkini secara terintegrasi dari sumber kanonik.
-    final feedItems = pub.publicReports.take(6).toList();
+    // Maksimal 3 update warga ringkas di Beranda (Forum tetap menjadi pusat feed lengkap).
+    final compactUpdates = pub.publicReports.take(3).toList();
+    final availableSheltersList = pub.shelters.where((s) => s.isAvailable).toList()
+      ..sort((a, b) => a.distance.compareTo(b.distance));
+    final nearestShelter =
+        availableSheltersList.isNotEmpty ? availableSheltersList.first : null;
 
     return Scaffold(
       backgroundColor: AppColors.canvasOf(context),
@@ -313,7 +321,7 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                       ? (pub.weatherError ?? 'Data BMKG belum tersedia')
                       : (pub.weather?.description ?? 'Memuat cuaca BMKG...'),
                   updatedAtText: pub.weather != null
-                      ? '${pub.weather!.humidity}% RH'
+                      ? '${pub.weather!.humidity.toInt()}% RH · ${DateFormat('HH:mm').format(pub.weather!.lastUpdated.toUtc().add(const Duration(hours: 7)))} WIB'
                       : null,
                   weatherUnavailable: pub.weatherUnavailable,
                   onTapDistrict: () {
@@ -388,14 +396,11 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                           ? '${pub.activeCctvCount}'
                           : null,
                       color: AppColors.cctv,
-                      onTap: () {
-                        pub.setMapLayer(MapLayerFilter.cctv);
-                        if (widget.onSwitchTab != null) {
-                          widget.onSwitchTab!(1);
-                        } else {
-                          Navigator.of(context).pushNamed(AppRoutes.wargaPeta);
-                        }
-                      },
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const CctvListScreen(),
+                        ),
+                      ),
                     ),
                     _QuickShortcutCircle(
                       icon: Icons.menu_book_outlined,
@@ -421,7 +426,7 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                 ),
               ),
 
-              // ── PENGUMUMAN RESMI (SELALU TERLIHAT, TANPA CARD BESAR) ──────
+              // ── PENGUMUMAN RESMI & PERINGATAN ────────────────────────────
               if (pub.announcements.isNotEmpty) ...[
                 const BlastHairlineDivider(),
                 InkWell(
@@ -476,11 +481,130 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                 ),
               ],
 
+              // ── RINGKASAN SITUASI WILAYAH ────────────────────────────────
               const BlastHairlineDivider(),
-
-              // ── HEADER FEED OBSERVASI & LAPORAN WARGA ────────────────────
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                child: Text(
+                  'Ringkasan Situasi Wilayah',
+                  style: AppTypography.titleM.copyWith(
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+              ),
+              BlastStatStrip(
+                items: [
+                  BlastStatItem(
+                    label: 'Laporan Aktif',
+                    value: '${pub.activeMapReports.length}',
+                    valueColor: AppColors.statusSiaga,
+                  ),
+                  BlastStatItem(
+                    label: 'Shelter Siap',
+                    value: '${pub.availableShelters}',
+                    valueColor: AppColors.statusAman,
+                  ),
+                  BlastStatItem(
+                    label: 'Sisa Kursi',
+                    value: '${pub.remainingShelterCapacity}',
+                    valueColor: AppColors.primaryOf(context),
+                  ),
+                  BlastStatItem(
+                    label: 'CCTV Aktif',
+                    value: '${pub.activeCctvCount}/${pub.cctvCameras.length}',
+                    valueColor: AppColors.cctv,
+                  ),
+                ],
+              ),
+
+              // ── MINI MAP INTERAKTIF ──────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Peta Situasi Sekitar',
+                        style: AppTypography.titleM.copyWith(
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () {
+                        if (widget.onSwitchTab != null) {
+                          widget.onSwitchTab!(1);
+                        } else {
+                          Navigator.of(context).pushNamed(AppRoutes.wargaPeta);
+                        }
+                      },
+                      icon: const Icon(Icons.map_outlined, size: 16),
+                      label: const Text('Buka Peta'),
+                    ),
+                  ],
+                ),
+              ),
+              _HomeMiniMapPreview(
+                pub: pub,
+                onOpenMap: () {
+                  if (widget.onSwitchTab != null) {
+                    widget.onSwitchTab!(1);
+                  } else {
+                    Navigator.of(context).pushNamed(AppRoutes.wargaPeta);
+                  }
+                },
+              ),
+
+              // ── SHELTER TERDEKAT YANG TERSEDIA ───────────────────────────
+              if (nearestShelter != null) ...[
+                const SizedBox(height: 16),
+                const BlastHairlineDivider(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Shelter Tersedia Terdekat',
+                          style: AppTypography.titleM.copyWith(
+                            color: AppColors.textPrimaryOf(context),
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ShelterListScreen(),
+                          ),
+                        ),
+                        child: const Text('Semua Shelter'),
+                      ),
+                    ],
+                  ),
+                ),
+                _HomeNearestShelterTile(
+                  shelter: nearestShelter,
+                  hasGps: pub.gpsPosition != null,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          ShelterDetailScreen(shelter: nearestShelter),
+                    ),
+                  ),
+                  onDirections: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          EvacuationRouteScreen(shelter: nearestShelter),
+                    ),
+                  ),
+                ),
+              ],
+
+              // ── UPDATE WARGA TERBARU (COMPACT PREVIEW MAKS 3) ────────────
+              const SizedBox(height: 8),
+              const BlastHairlineDivider(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Row(
                   children: [
                     Expanded(
@@ -488,13 +612,13 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Observasi & Laporan Warga',
+                            'Update Warga Terbaru',
                             style: AppTypography.titleM.copyWith(
                               color: AppColors.textPrimaryOf(context),
                             ),
                           ),
                           Text(
-                            'Laporan komunitas, terpisah dari sensor BMKG',
+                            'Ringkasan laporan komunitas, terpisah dari BMKG',
                             style: AppTypography.bodyS.copyWith(
                               color: AppColors.textSecondaryOf(context),
                             ),
@@ -517,81 +641,52 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                 ),
               ),
 
-              if (feedItems.isEmpty)
+              if (compactUpdates.isEmpty)
                 const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
+                  padding: EdgeInsets.symmetric(vertical: 20),
                   child: BlastEmptyState(
                     icon: Icons.article_outlined,
                     title: 'Belum Ada Laporan Publik',
                     description:
-                        'Laporan kondisi lapangan yang telah lolos pemeriksaan akan muncul di sini.',
+                        'Laporan kondisi lapangan yang telah dipublikasikan akan tampil di sini.',
                   ),
                 )
               else
-                ...feedItems.map((r) {
-                  // Sinkronkan counter like/comment dari ForumController jika tersedia.
+                ...compactUpdates.map((r) {
                   final matchingForumPost = forum?.allPublicPosts
                       .where((p) => p.id == r.id)
                       .cast<ForumPost?>()
                       .firstOrElse(() => null);
                   final post =
                       matchingForumPost ?? ForumPost.fromPublicReport(r);
-
-                  return BlastFeedPost(
-                    authorName: post.authorName,
-                    authorUsername: post.authorUsername,
-                    authorAvatarUrl: post.authorAvatarUrl,
+                  return _CompactCitizenUpdateRow(
+                    post: post,
                     relativeTime: _formatRelative(post.createdAt),
-                    description: post.description,
-                    locationLabel: post.location,
-                    category: post.category,
-                    publicationState: post.publicationState,
-                    publicationSource: post.publicationSource,
-                    officialVerification: post.officialVerification,
-                    mediaUrl: post.mediaUrl,
-                    isVideo: post.isVideo,
-                    likeCount: post.likeCount,
-                    commentCount: post.commentCount,
-                    isLikedByMe: post.isLikedByMe,
-                    isBookmarkedByMe: post.isBookmarkedByMe,
-                    hasMapCoordinates: post.lat != null && post.lng != null,
-                    onTapPost: () => Navigator.of(context).push(
+                    onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => ReportDetailScreen(post: post),
                       ),
                     ),
-                    onTapLike: () async {
-                      final ok =
-                          await _guardCitizen(context, 'menyukai laporan');
-                      if (!ok || !context.mounted || forum == null) return;
-                      await forum.toggleLike(post, auth.session);
-                    },
-                    onTapComment: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ReportDetailScreen(post: post),
-                      ),
-                    ),
-                    onTapBookmark: () async {
-                      final ok =
-                          await _guardCitizen(context, 'menyimpan laporan');
-                      if (!ok || !context.mounted || forum == null) return;
-                      await forum.toggleBookmark(post, auth.session);
-                    },
-                    onTapMap: () {
-                      if (post.lat == null || post.lng == null) return;
-                      pub.focusReportOnMap(r);
-                      widget.onSwitchTab?.call(1);
-                    },
-                    onTapShare: () async {
-                      final ok =
-                          await _guardCitizen(context, 'membagikan laporan');
-                      if (!ok) return;
-                      await Share.share(
-                        'Laporan ${post.category.label} di ${post.location} via BlastSafe:\n${post.description}',
-                      );
-                    },
                   );
                 }),
+
+              // ── PANDUAN KESIAPSIAGAAN RELEVAN ────────────────────────────
+              const SizedBox(height: 8),
+              _RelevantPreparednessTile(
+                floodLevel: district.floodLevel,
+                onTap: () {
+                  final initialTab =
+                      (district.floodLevel == DistrictFloodLevel.siaga ||
+                              district.floodLevel == DistrictFloodLevel.bahaya)
+                          ? 1
+                          : 0;
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => GuidesScreenV2(initialTab: initialTab),
+                    ),
+                  );
+                },
+              ),
             ],
           ),
         ),
@@ -778,6 +873,452 @@ class _DistrictSelectorSheetState extends State<_DistrictSelectorSheet> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HomeMiniMapPreview extends StatelessWidget {
+  final PublicDataController pub;
+  final VoidCallback onOpenMap;
+
+  const _HomeMiniMapPreview({
+    required this.pub,
+    required this.onOpenMap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final center = pub.gpsPosition != null
+        ? LatLng(pub.gpsPosition!.latitude, pub.gpsPosition!.longitude)
+        : const LatLng(-5.4292, 105.2610);
+
+    final markers = <Marker>[
+      ...pub.shelters.where((s) => s.lat != 0 && s.lng != 0).take(8).map(
+            (s) => Marker(
+              point: LatLng(s.lat, s.lng),
+              width: 24,
+              height: 24,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: s.isAvailable
+                      ? AppColors.statusAman
+                      : AppColors.statusBahaya,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                child: const Icon(
+                  Icons.home_work_outlined,
+                  color: Colors.white,
+                  size: 13,
+                ),
+              ),
+            ),
+          ),
+      ...pub.activeMapReports
+          .where((r) => r.lat != null && r.lng != null && !r.isExpiredForActiveMap())
+          .take(8)
+          .map(
+            (r) => Marker(
+              point: LatLng(r.lat!, r.lng!),
+              width: 22,
+              height: 22,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: r.category == ReportCategory.banjir
+                      ? AppColors.statusSiaga
+                      : AppColors.primary,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                child: const Icon(
+                  Icons.water_drop_outlined,
+                  color: Colors.white,
+                  size: 12,
+                ),
+              ),
+            ),
+          ),
+      if (pub.gpsPosition != null)
+        Marker(
+          point: center,
+          width: 18,
+          height: 18,
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2.5),
+            ),
+          ),
+        ),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          height: 164,
+          decoration: BoxDecoration(
+            border: Border.all(color: AppColors.hairlineOf(context)),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Stack(
+            children: [
+              FlutterMap(
+                options: MapOptions(
+                  initialCenter: center,
+                  initialZoom: 12.6,
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.none,
+                  ),
+                ),
+                children: [
+                  TileLayer(
+                    urlTemplate:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.group.blastsafe',
+                  ),
+                  MarkerLayer(markers: markers),
+                ],
+              ),
+              Positioned.fill(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(onTap: onOpenMap),
+                ),
+              ),
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceElevatedOf(context).withOpacity(0.9),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '© OpenStreetMap',
+                    style: AppTypography.labelS.copyWith(
+                      fontSize: 10,
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryOf(context),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Ketuk untuk Peta Penuh',
+                    style: AppTypography.labelS.copyWith(color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeNearestShelterTile extends StatelessWidget {
+  final Shelter shelter;
+  final bool hasGps;
+  final VoidCallback onTap;
+  final VoidCallback onDirections;
+
+  const _HomeNearestShelterTile({
+    required this.shelter,
+    required this.hasGps,
+    required this.onTap,
+    required this.onDirections,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final remaining = (shelter.capacity - shelter.currentOccupancy).clamp(0, 99999);
+    final distanceLabel = !hasGps
+        ? 'Lokasi belum aktif'
+        : shelter.distance <= 0.05
+            ? '< 50 m'
+            : '${shelter.distance.toStringAsFixed(1)} km';
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 64,
+                height: 64,
+                child: (shelter.imageUrl != null &&
+                        shelter.imageUrl!.startsWith('http'))
+                    ? CachedNetworkImage(
+                        imageUrl: shelter.imageUrl!,
+                        fit: BoxFit.cover,
+                        errorWidget: (_, __, ___) => Container(
+                          color: AppColors.surfaceSubtleOf(context),
+                          child: Icon(
+                            Icons.home_work_outlined,
+                            color: AppColors.primaryOf(context),
+                          ),
+                        ),
+                      )
+                    : Container(
+                        color: AppColors.surfaceSubtleOf(context),
+                        child: Icon(
+                          Icons.home_work_outlined,
+                          color: AppColors.primaryOf(context),
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    shelter.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.titleS.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$distanceLabel · Sisa $remaining / ${shelter.capacity} jiwa',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: Icon(
+                Icons.directions_outlined,
+                color: AppColors.primaryOf(context),
+              ),
+              tooltip: 'Petunjuk Arah',
+              onPressed: onDirections,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactCitizenUpdateRow extends StatelessWidget {
+  final ForumPost post;
+  final String relativeTime;
+  final VoidCallback onTap;
+
+  const _CompactCitizenUpdateRow({
+    required this.post,
+    required this.relativeTime,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasMedia = post.mediaUrl != null && post.mediaUrl!.startsWith('http');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                if (hasMedia) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: post.isVideo
+                          ? Container(
+                              color: Colors.black87,
+                              child: const Icon(
+                                Icons.play_arrow_rounded,
+                                color: Colors.white,
+                              ),
+                            )
+                          : CachedNetworkImage(
+                              imageUrl: post.mediaUrl!,
+                              fit: BoxFit.cover,
+                              errorWidget: (_, __, ___) => Container(
+                                color: AppColors.surfaceSubtleOf(context),
+                                child: Icon(
+                                  Icons.image_outlined,
+                                  color: AppColors.textMutedOf(context),
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          BlastBadge(
+                            label: post.category.label,
+                            backgroundColor: AppColors.siagaSoft,
+                            foregroundColor: AppColors.siagaText,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              relativeTime,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.textMutedOf(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        post.description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodyM.copyWith(
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        post.location,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.textSecondaryOf(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.textMutedOf(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const BlastHairlineDivider(indent: 16),
+      ],
+    );
+  }
+}
+
+class _RelevantPreparednessTile extends StatelessWidget {
+  final DistrictFloodLevel floodLevel;
+  final VoidCallback onTap;
+
+  const _RelevantPreparednessTile({
+    required this.floodLevel,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isUrgent = floodLevel == DistrictFloodLevel.siaga ||
+        floodLevel == DistrictFloodLevel.bahaya;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceSubtleOf(context),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.hairlineOf(context)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: (isUrgent
+                        ? AppColors.statusSiaga
+                        : AppColors.primaryOf(context))
+                    .withOpacity(0.14),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isUrgent
+                    ? Icons.warning_amber_rounded
+                    : Icons.menu_book_outlined,
+                color: isUrgent
+                    ? AppColors.statusSiaga
+                    : AppColors.primaryOf(context),
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isUrgent
+                        ? 'Panduan Keselamatan Saat Banjir'
+                        : 'Panduan Kesiapsiagaan Banjir',
+                    style: AppTypography.titleS.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                  Text(
+                    isUrgent
+                        ? 'Matikan listrik, amankan keluarga, dan cek jalur evakuasi.'
+                        : 'Siapkan tas siaga darurat dan kenali shelter terdekat.',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.textMutedOf(context),
+            ),
+          ],
+        ),
       ),
     );
   }

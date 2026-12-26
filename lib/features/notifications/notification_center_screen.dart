@@ -172,7 +172,7 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
         icon: Icons.notifications_none_rounded,
         title: 'Belum Ada Notifikasi',
         description:
-            'Peringatan resmi, kejadian sekitar dalam radius 5 km, dan aktivitas laporan Anda akan muncul di sini.',
+            'Peringatan resmi dan aktivitas laporan Anda akan muncul di inbox ini.',
       );
     }
 

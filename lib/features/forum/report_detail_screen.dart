@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../app/configuration/app_config.dart';
 import '../../app/router/app_router.dart';
 import '../../app/router/auth_guard.dart';
 import '../../app/theme/app_colors.dart';
@@ -33,20 +34,43 @@ class ReportDetailScreen extends StatefulWidget {
 
 class _ReportDetailScreenState extends State<ReportDetailScreen> {
   final _commentCtrl = TextEditingController();
+  final _commentsKey = GlobalKey();
   ForumComment? _replyingTo;
+  bool _isSendingComment = false;
+  bool _hasCommentText = false;
 
   @override
   void initState() {
     super.initState();
+    _commentCtrl.addListener(_onCommentChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ForumController>().loadComments(widget.post.id);
     });
   }
 
+  void _onCommentChanged() {
+    final hasText = _commentCtrl.text.trim().isNotEmpty;
+    if (hasText != _hasCommentText) {
+      setState(() => _hasCommentText = hasText);
+    }
+  }
+
   @override
   void dispose() {
+    _commentCtrl.removeListener(_onCommentChanged);
     _commentCtrl.dispose();
     super.dispose();
+  }
+
+  void _scrollToComments() {
+    final ctx = _commentsKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   Future<bool> _guardCitizen(String actionDescription) {
@@ -65,26 +89,36 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   }
 
   Future<void> _sendComment() async {
-    final ok = await _guardCitizen('menulis komentar atau balasan');
-    if (!ok || !mounted) return;
+    if (_isSendingComment) return;
     final text = _commentCtrl.text.trim();
     if (text.isEmpty) return;
 
-    final auth = context.read<AuthController>();
-    final sent = await context.read<ForumController>().addComment(
-          reportId: widget.post.id,
-          session: auth.session,
-          body: text,
-          parentId: _replyingTo?.id,
+    final ok = await _guardCitizen('menulis komentar atau balasan');
+    if (!ok || !mounted) return;
+
+    setState(() => _isSendingComment = true);
+    try {
+      final auth = context.read<AuthController>();
+      final sent = await context.read<ForumController>().addComment(
+            reportId: widget.post.id,
+            session: auth.session,
+            body: text,
+            parentId: _replyingTo?.id,
+          );
+      if (!mounted) return;
+      if (sent) {
+        _commentCtrl.clear();
+        setState(() {
+          _replyingTo = null;
+          _hasCommentText = false;
+        });
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal mengirim komentar.')),
         );
-    if (!mounted) return;
-    if (sent) {
-      _commentCtrl.clear();
-      setState(() => _replyingTo = null);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal mengirim komentar.')),
-      );
+      }
+    } finally {
+      if (mounted) setState(() => _isSendingComment = false);
     }
   }
 
@@ -262,7 +296,9 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Lolos Pemeriksaan AI berarti konten layak tampil. Terverifikasi Admin menandakan konfirmasi resmi administrator.',
+                        AppConfig.aiModerationEnabled
+                            ? 'Lolos Pemeriksaan AI berarti konten layak tampil. Terverifikasi Admin menandakan konfirmasi resmi administrator.'
+                            : 'Laporan ini telah dipublikasikan. Terverifikasi Admin menandakan konfirmasi resmi administrator.',
                         style: AppTypography.bodyS.copyWith(
                           fontSize: 11.5,
                           color: AppColors.textMutedOf(context),
@@ -297,17 +333,35 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                               color: AppColors.textSecondaryOf(context),
                             ),
                           ),
-                          const SizedBox(width: 14),
-                          Icon(
-                            Icons.chat_bubble_outline_rounded,
-                            size: 20,
-                            color: AppColors.textSecondaryOf(context),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${comments.length} Komentar',
-                            style: AppTypography.bodyS.copyWith(
-                              color: AppColors.textSecondaryOf(context),
+                          const SizedBox(width: 8),
+                          InkWell(
+                            onTap: _scrollToComments,
+                            borderRadius: BorderRadius.circular(10),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.chat_bubble_outline_rounded,
+                                      size: 20,
+                                      color: AppColors.textSecondaryOf(context),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '${comments.length} Komentar',
+                                      style: AppTypography.bodyS.copyWith(
+                                        color:
+                                            AppColors.textSecondaryOf(context),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                           const Spacer(),
@@ -359,6 +413,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                 ),
                 const BlastHairlineDivider(),
                 Padding(
+                  key: _commentsKey,
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
                   child: Text(
                     'Komentar & Balasan',
@@ -632,8 +687,19 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                       ),
                       const SizedBox(width: 8),
                       IconButton.filled(
-                        onPressed: _sendComment,
-                        icon: const Icon(Icons.send_rounded),
+                        onPressed: (_isSendingComment || !_hasCommentText)
+                            ? null
+                            : _sendComment,
+                        icon: _isSendingComment
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.send_rounded),
                       ),
                     ],
                   ),

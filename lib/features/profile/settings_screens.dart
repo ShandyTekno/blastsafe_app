@@ -315,7 +315,9 @@ class _NotificationSettingsScreenState
               ),
             ),
             subtitle: Text(
-              'Laporan publik dalam radius tetap ${AppConfig.nearbyNotificationRadiusKm.toInt()} km dari lokasi GPS Anda',
+              AppConfig.pushFcmEnabled
+                  ? 'Laporan publik dalam radius tetap ${AppConfig.nearbyNotificationRadiusKm.toInt()} km dari lokasi GPS Anda'
+                  : 'Radius tetap ${AppConfig.nearbyNotificationRadiusKm.toInt()} km (notifikasi push latar belakang belum aktif)',
               style: AppTypography.bodyS.copyWith(
                 color: AppColors.textSecondaryOf(context),
               ),
