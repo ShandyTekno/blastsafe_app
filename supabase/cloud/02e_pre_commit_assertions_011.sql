@@ -22,6 +22,8 @@ DECLARE
   v_uname_fresh TEXT := 'assert011_ok_' || substr(replace(v_uid_a::text, '-', ''), 1, 10);
   v_res BOOLEAN;
   v_leaked_rows INTEGER;
+  v_chk_a TEXT;
+  v_chk_b TEXT;
 BEGIN
   -- 1. Validasi SECURITY DEFINER + SET search_path = ''
   SELECT p.proconfig INTO v_proconfig
@@ -49,6 +51,8 @@ BEGIN
   END IF;
 
   -- 3. Siapkan fixture unik dengan gen_random_uuid() (tidak menimpa akun existing)
+  --    Catatan: trigger handle_new_auth_user() otomatis membuat baris profiles,
+  --    sehingga gunakan UPSERT berdasarkan UUID fixture yang baru dibuat.
   INSERT INTO auth.users (id, email, email_confirmed_at)
   VALUES
     (v_uid_a, v_uname_a || '@blastsafe.test', pg_catalog.now()),
@@ -61,10 +65,20 @@ BEGIN
   INSERT INTO public.profiles (id, display_name, username, account_status)
   VALUES
     (v_uid_a, 'User A 011', v_uname_a, 'active'),
-    (v_uid_b, 'User B 011', v_uname_b, 'active');
+    (v_uid_b, 'User B 011', v_uname_b, 'active')
+  ON CONFLICT (id) DO UPDATE
+  SET display_name = EXCLUDED.display_name,
+      username = EXCLUDED.username,
+      account_status = EXCLUDED.account_status;
 
   DELETE FROM private.rpc_context
   WHERE tx_id = pg_catalog.txid_current() AND scope = 'admin_profile_mutation';
+
+  SELECT username INTO v_chk_a FROM public.profiles WHERE id = v_uid_a;
+  SELECT username INTO v_chk_b FROM public.profiles WHERE id = v_uid_b;
+  IF v_chk_a IS DISTINCT FROM v_uname_a OR v_chk_b IS DISTINCT FROM v_uname_b THEN
+    RAISE EXCEPTION 'ASSERTION SETUP FAILED: Fixture profiles not initialized properly (a=%, b=%)', v_chk_a, v_chk_b;
+  END IF;
 
   -- 4. Uji sebagai `anon`: RPC ketersediaan & penolakan SELECT langsung ke profiles
   SET LOCAL ROLE anon;
