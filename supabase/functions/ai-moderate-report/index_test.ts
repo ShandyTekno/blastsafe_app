@@ -76,6 +76,7 @@ function createHarness(scenario: MockScenario) {
     SUPABASE_URL: "https://mock.supabase.co",
     SUPABASE_ANON_KEY: "mock-anon",
     SUPABASE_SERVICE_ROLE_KEY: "mock-service-role",
+    AI_OUTBOX_WORKER_SECRET: "mock-worker-secret",
     GEMINI_API_KEY: scenario.geminiKey ?? "mock-gemini-key",
   };
 
@@ -521,7 +522,7 @@ Deno.test("AI_AUTO_PUBLISH_ENABLED=true sets p_auto_publish_eligible=true only f
   assertEquals(hDisabled.getLastRecordedArgs()?.p_auto_publish_eligible, false);
 });
 
-Deno.test("process_outbox requires service_role Bearer and executes pluggable AiProviderAdapter", async () => {
+Deno.test("process_outbox requires valid timestamped worker HMAC and executes pluggable AiProviderAdapter", async () => {
   let outboxCompleted = false;
   const h = createHarness({ aiAutoPublish: "true" });
   const baseServiceClient = h.deps.createServiceClient;
@@ -562,7 +563,7 @@ Deno.test("process_outbox requires service_role Bearer and executes pluggable Ai
     },
   };
 
-  // Non-service-role rejected
+  // Non-worker caller rejected
   const nonSvc = createHarness({ isActiveAdmin: false });
   const r403 = await handleModerationRequest(
     nonSvc.makeReq({ action: "process_outbox" }, "Bearer user-jwt"),
@@ -570,13 +571,119 @@ Deno.test("process_outbox requires service_role Bearer and executes pluggable Ai
   );
   assertEquals(r403.status, 403);
 
-  // Service-role executes batch
-  const rOk = await handleModerationRequest(
+  // Even service_role Bearer without valid worker HMAC cannot bypass into process_outbox
+  const rNoHmac = await handleModerationRequest(
     h.makeReq({ action: "process_outbox" }, "Bearer mock-service-role"),
+    depsWithOutbox,
+  );
+  assertEquals(rNoHmac.status >= 400, true);
+  assertEquals(outboxCompleted, false);
+
+  // Expired or invalid HMAC rejected with 401
+  const rawBody = JSON.stringify({ action: "process_outbox" });
+  const rBadHmac = await handleModerationRequest(
+    new Request("https://mock.supabase.co/functions/v1/ai-moderate-report", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer mock-anon",
+        "x-worker-timestamp": String(Math.floor(Date.now() / 1000) - 600),
+        "x-worker-signature": "deadbeef",
+      },
+      body: rawBody,
+    }),
+    depsWithOutbox,
+  );
+  assertEquals(rBadHmac.status, 401);
+
+  // Valid timestamped HMAC executes batch using anon JWT for gateway
+  const ts = String(Math.floor(Date.now() / 1000));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode("mock-worker-secret"),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sigBuf = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(`${ts}.${rawBody}`),
+  );
+  const sigHex = Array.from(new Uint8Array(sigBuf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  const rOk = await handleModerationRequest(
+    new Request("https://mock.supabase.co/functions/v1/ai-moderate-report", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer mock-anon",
+        "x-worker-timestamp": ts,
+        "x-worker-signature": sigHex,
+      },
+      body: rawBody,
+    }),
     depsWithOutbox,
   );
   const bOk = await rOk.json();
   assertEquals(rOk.status, 200);
   assertEquals(bOk.claimed, 1);
   assertEquals(outboxCompleted, true);
+});
+
+Deno.test("Worker HMAC is verified even when AI_MODERATION_ENABLED=false", async () => {
+  const hDisabled = createHarness({ aiEnabled: "false" });
+  const rawBody = JSON.stringify({ action: "process_outbox" });
+
+  const rBad = await handleModerationRequest(
+    new Request("https://mock.supabase.co/functions/v1/ai-moderate-report", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer mock-anon",
+        "x-worker-timestamp": String(Math.floor(Date.now() / 1000)),
+        "x-worker-signature": "0000",
+      },
+      body: rawBody,
+    }),
+    hDisabled.deps,
+  );
+  assertEquals(rBad.status, 401);
+
+  const ts = String(Math.floor(Date.now() / 1000));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode("mock-worker-secret"),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sigBuf = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(`${ts}.${rawBody}`),
+  );
+  const sigHex = Array.from(new Uint8Array(sigBuf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  const rOk = await handleModerationRequest(
+    new Request("https://mock.supabase.co/functions/v1/ai-moderate-report", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer mock-anon",
+        "x-worker-timestamp": ts,
+        "x-worker-signature": sigHex,
+      },
+      body: rawBody,
+    }),
+    hDisabled.deps,
+  );
+  const bOk = await rOk.json();
+  assertEquals(rOk.status, 200);
+  assertEquals(bOk.reason_code, "AI_MODERATION_DISABLED");
+  assertEquals(bOk.worker_hmac_verified, true);
 });

@@ -28,6 +28,49 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+const WORKER_HMAC_MAX_SKEW_SECONDS = 120;
+
+function timingSafeEqualHex(a: string, b: string): boolean {
+  const normA = a.trim().toLowerCase();
+  const normB = b.trim().toLowerCase();
+  if (normA.length === 0 || normA.length !== normB.length) return false;
+  let diff = 0;
+  for (let i = 0; i < normA.length; i++) {
+    diff |= normA.charCodeAt(i) ^ normB.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+export async function verifyWorkerHmac(
+  secret: string,
+  timestampHeader: string,
+  signatureHeader: string,
+  rawBody: string,
+  nowEpochSeconds = Math.floor(Date.now() / 1000),
+): Promise<boolean> {
+  if (!secret || !timestampHeader || !signatureHeader) return false;
+  const trimmedTs = timestampHeader.trim();
+  if (!/^\d{10,13}$/.test(trimmedTs)) return false;
+  const ts = Number.parseInt(trimmedTs, 10);
+  if (!Number.isFinite(ts)) return false;
+  if (Math.abs(nowEpochSeconds - ts) > WORKER_HMAC_MAX_SKEW_SECONDS) {
+    return false;
+  }
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const msgBytes = new TextEncoder().encode(`${ts}.${rawBody}`);
+  const sigBuf = await crypto.subtle.sign("HMAC", key, msgBytes);
+  const expectedHex = Array.from(new Uint8Array(sigBuf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return timingSafeEqualHex(expectedHex, signatureHeader);
+}
+
 export type AiDecision = "RELEVANT" | "NEEDS_REVIEW" | "IRRELEVANT";
 
 export interface GeminiAssessmentResult {
@@ -552,6 +595,29 @@ export async function handleModerationRequest(
 
   const envGet = deps.envGet ?? ((k: string) => Deno.env.get(k));
 
+  const workerTs = req.headers.get("x-worker-timestamp")?.trim() ?? "";
+  const workerSig = req.headers.get("x-worker-signature")?.trim() ?? "";
+  let preReadWorkerBody: string | null = null;
+  let workerHmacVerified = false;
+  if (workerTs || workerSig) {
+    const workerSecret = envGet("AI_OUTBOX_WORKER_SECRET")?.trim() ?? "";
+    try {
+      preReadWorkerBody = await req.text();
+    } catch {
+      return jsonResponse({ ok: false, code: "INVALID_BODY" }, 400);
+    }
+    const validWorker = await verifyWorkerHmac(
+      workerSecret,
+      workerTs,
+      workerSig,
+      preReadWorkerBody,
+    );
+    if (!validWorker) {
+      return jsonResponse({ ok: false, code: "INVALID_WORKER_SIGNATURE" }, 401);
+    }
+    workerHmacVerified = true;
+  }
+
   // 1. Server-side feature flag & fail-closed mode guard (tidak ada request eksternal saat nonaktif/invalid)
   const aiEnabled =
     (envGet("AI_MODERATION_ENABLED")?.trim().toLowerCase() ?? "false") ===
@@ -567,6 +633,7 @@ export async function handleModerationRequest(
       ok: true,
       skipped: true,
       reason_code: "AI_MODERATION_DISABLED",
+      ...(workerHmacVerified ? { worker_hmac_verified: true } : {}),
     }, 200);
   }
 
@@ -590,23 +657,26 @@ export async function handleModerationRequest(
   if (!authHeader.startsWith("Bearer ")) {
     return jsonResponse({ ok: false, code: "UNAUTHORIZED" }, 401);
   }
-  const bearerToken = authHeader.slice(7).trim();
-  const isServiceWorker = bearerToken === supabaseServiceRoleKey;
 
   const serviceClient = deps.createServiceClient
     ? deps.createServiceClient(supabaseUrl, supabaseServiceRoleKey)
     : createClient(supabaseUrl, supabaseServiceRoleKey);
 
-  // 2a. Jalur worker outbox terjadwal (hanya service_role, tidak membuka akses admin/citizen)
-  if (isServiceWorker) {
+  // 2a. Jalur worker outbox terjadwal: wajib HMAC-SHA256 bertimestamp dengan
+  //     AI_OUTBOX_WORKER_SECRET (tidak pernah mengirim service_role_key di pg_net)
+  if (workerHmacVerified && preReadWorkerBody !== null) {
     let workerPayload: Record<string, unknown> = {};
     try {
-      const parsed = await req.json();
+      const parsed = JSON.parse(preReadWorkerBody);
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         workerPayload = parsed as Record<string, unknown>;
       }
     } catch {
       return jsonResponse({ ok: false, code: "INVALID_JSON" }, 400);
+    }
+
+    if (workerPayload.action !== "process_outbox") {
+      return jsonResponse({ ok: false, code: "INVALID_WORKER_ACTION" }, 400);
     }
 
     if (workerPayload.action === "process_outbox") {
