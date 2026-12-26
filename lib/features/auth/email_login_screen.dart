@@ -89,7 +89,7 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
     final isLoading = context.watch<AuthController>().isLoading;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -109,7 +109,7 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         style: TextButton.styleFrom(
-                          foregroundColor: AppColors.onSurface,
+                          foregroundColor: AppColors.textPrimaryOf(context),
                           padding: EdgeInsets.zero,
                         ),
                       ),
@@ -119,7 +119,7 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                       width: 28,
                       height: 28,
                       decoration: BoxDecoration(
-                        color: AppColors.primary,
+                        color: AppColors.primaryOf(context),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Icon(
@@ -132,128 +132,129 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                     Text(
                       'BlastSafe',
                       style: AppTypography.titleS.copyWith(
-                        color: AppColors.primary,
+                        color: AppColors.primaryOf(context),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 28),
-                const Text(
+                const SizedBox(height: 24),
+                Text(
                   'Selamat Datang Kembali',
-                  style: AppTypography.headlineL,
+                  style: AppTypography.headlineL.copyWith(
+                    color: AppColors.textPrimaryOf(context),
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   'Masuk ke akun BlastSafe Anda untuk melanjutkan.',
                   style: AppTypography.bodyM.copyWith(
-                    color: AppColors.onSurfaceSecondary,
+                    color: AppColors.textSecondaryOf(context),
                   ),
                 ),
                 const SizedBox(height: 24),
-                BlastCard(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      BlastTextField(
-                        label: 'Alamat Email',
-                        hint: 'nama@email.com',
-                        controller: _emailCtrl,
-                        keyboardType: TextInputType.emailAddress,
-                        requiredField: true,
-                        prefixIcon: const Icon(Icons.mail_outline_rounded),
-                        validator: (v) {
-                          final val = v?.trim() ?? '';
-                          if (val.isEmpty) return 'Email wajib diisi';
-                          if (!val.contains('@')) return 'Format email tidak valid';
-                          return null;
-                        },
+                BlastTextField(
+                  label: 'Alamat Email',
+                  hint: 'nama@email.com',
+                  controller: _emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  requiredField: true,
+                  prefixIcon: const Icon(Icons.mail_outline_rounded),
+                  validator: (v) {
+                    final val = v?.trim() ?? '';
+                    if (val.isEmpty) return 'Email wajib diisi';
+                    if (!val.contains('@')) return 'Format email tidak valid';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      'Kata Sandi',
+                      style: AppTypography.labelM.copyWith(
+                        color: AppColors.textPrimaryOf(context),
                       ),
-                      const SizedBox(height: 16),
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          const Text('Kata Sandi', style: AppTypography.labelM),
-                          GestureDetector(
-                            onTap: () => Navigator.of(context)
-                                .pushNamed(AppRoutes.authForgotPassword),
-                            child: Text(
-                              'Lupa Kata Sandi?',
-                              style: AppTypography.labelM.copyWith(
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: _passwordCtrl,
-                        obscureText: _obscure,
-                        onFieldSubmitted: (_) => _submit(),
-                        validator: (v) {
-                          if (v == null || v.isEmpty) {
-                            return 'Kata sandi wajib diisi';
-                          }
-                          if (v.length < 6) {
-                            return 'Kata sandi minimal 6 karakter';
-                          }
-                          return null;
-                        },
-                        decoration: InputDecoration(
-                          hintText: 'Masukkan kata sandi',
-                          prefixIcon: const Icon(Icons.lock_outline_rounded),
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              _obscure
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                            ),
-                            onPressed: () =>
-                                setState(() => _obscure = !_obscure),
-                          ),
+                    ),
+                    GestureDetector(
+                      onTap: () => Navigator.of(context)
+                          .pushNamed(AppRoutes.authForgotPassword),
+                      child: Text(
+                        'Lupa Kata Sandi?',
+                        style: AppTypography.labelM.copyWith(
+                          color: AppColors.primaryOf(context),
                         ),
                       ),
-                      if (_errorText != null) ...[
-                        const SizedBox(height: 14),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppColors.bahayaSoft,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.error_outline_rounded,
-                                size: 18,
-                                color: AppColors.statusBahaya,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  _errorText!,
-                                  style: AppTypography.bodyS.copyWith(
-                                    color: AppColors.bahayaText,
-                                  ),
-                                ),
-                              ),
-                            ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _passwordCtrl,
+                  obscureText: _obscure,
+                  onFieldSubmitted: (_) => _submit(),
+                  style: AppTypography.bodyM.copyWith(
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                  validator: (v) {
+                    if (v == null || v.isEmpty) {
+                      return 'Kata sandi wajib diisi';
+                    }
+                    if (v.length < 6) {
+                      return 'Kata sandi minimal 6 karakter';
+                    }
+                    return null;
+                  },
+                  decoration: InputDecoration(
+                    hintText: 'Masukkan kata sandi',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                      onPressed: () => setState(() => _obscure = !_obscure),
+                    ),
+                  ),
+                ),
+                if (_errorText != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.bahayaSoft,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          size: 18,
+                          color: AppColors.statusBahaya,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _errorText!,
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.bahayaText,
+                            ),
                           ),
                         ),
                       ],
-                      const SizedBox(height: 20),
-                      BlastPrimaryButton(
-                        label: 'Masuk',
-                        isLoading: isLoading,
-                        onPressed: _submit,
-                      ),
-                    ],
+                    ),
                   ),
+                ],
+                const SizedBox(height: 20),
+                BlastPrimaryButton(
+                  label: 'Masuk',
+                  isLoading: isLoading,
+                  onPressed: _submit,
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -320,7 +321,7 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                       Text(
                         'Belum punya akun? ',
                         style: AppTypography.bodyM.copyWith(
-                          color: AppColors.onSurfaceSecondary,
+                          color: AppColors.textSecondaryOf(context),
                         ),
                       ),
                       GestureDetector(
@@ -329,7 +330,7 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                         child: Text(
                           'Buat Akun',
                           style: AppTypography.labelL.copyWith(
-                            color: AppColors.primary,
+                            color: AppColors.primaryOf(context),
                           ),
                         ),
                       ),
@@ -347,7 +348,7 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                     child: Text(
                       'Lanjutkan sebagai Tamu',
                       style: AppTypography.labelM.copyWith(
-                        color: AppColors.onSurfaceSecondary,
+                        color: AppColors.textSecondaryOf(context),
                         decoration: TextDecoration.underline,
                       ),
                     ),

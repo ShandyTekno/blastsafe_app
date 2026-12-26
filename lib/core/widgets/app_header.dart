@@ -71,9 +71,13 @@ class BlastAppBar extends StatelessWidget implements PreferredSizeWidget {
       actions: actions,
       bottom: darkSurface
           ? null
-          : const PreferredSize(
-              preferredSize: Size.fromHeight(1),
-              child: Divider(height: 1, color: AppColors.outline),
+          : PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(
+                height: 1,
+                thickness: 0.75,
+                color: AppColors.hairlineOf(context),
+              ),
             ),
     );
   }
@@ -102,10 +106,20 @@ class BlastSectionHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: AppTypography.titleM),
+              Text(
+                title,
+                style: AppTypography.titleM.copyWith(
+                  color: AppColors.textPrimaryOf(context),
+                ),
+              ),
               if (subtitle != null) ...[
                 const SizedBox(height: 2),
-                Text(subtitle!, style: AppTypography.bodyS),
+                Text(
+                  subtitle!,
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.textSecondaryOf(context),
+                  ),
+                ),
               ],
             ],
           ),

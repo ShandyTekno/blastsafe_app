@@ -116,16 +116,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             previewRemoteUrl.startsWith('http'));
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: const BlastAppBar(title: 'Edit Profil'),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
-          child: BlastCard(
-            padding: const EdgeInsets.all(20),
-            child: Form(
-              key: _formKey,
-              child: Column(
+          child: Form(
+            key: _formKey,
+            child: Column(
                 children: [
                   CircleAvatar(
                     radius: 44,
@@ -264,7 +262,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 ],
               ),
             ),
-          ),
         ),
       ),
     );

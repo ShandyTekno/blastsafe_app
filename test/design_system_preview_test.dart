@@ -110,21 +110,26 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  test('ThemeController mendukung Terang, Gelap, dan Mengikuti Sistem + persistensi', () async {
+  test('ThemeController mendukung Mode Terang (default) dan Mode Gelap + persistensi tanpa mengikuti sistem', () async {
     final ctrl = ThemeController();
     await ctrl.initialize();
-    expect(ctrl.preference, BlastThemePreference.system);
-    expect(ctrl.themeMode, ThemeMode.system);
+    expect(ctrl.preference, BlastThemePreference.light);
+    expect(ctrl.themeMode, ThemeMode.light);
 
     await ctrl.setPreference(BlastThemePreference.dark);
     expect(ctrl.themeMode, ThemeMode.dark);
+    expect(ctrl.isDark, isTrue);
 
     final reloaded = ThemeController();
     await reloaded.initialize();
     expect(reloaded.preference, BlastThemePreference.dark);
 
-    await reloaded.setPreference(BlastThemePreference.light);
-    expect(reloaded.themeMode, ThemeMode.light);
+    // Jika preferensi lama tersimpan 'system', fallback ke Mode Terang.
+    SharedPreferences.setMockInitialValues({'blastsafe_theme_preference_v1': 'system'});
+    final legacyFallback = ThemeController();
+    await legacyFallback.initialize();
+    expect(legacyFallback.preference, BlastThemePreference.light);
+    expect(legacyFallback.themeMode, ThemeMode.light);
   });
 
   testWidgets('Render visual komponen Fase 10B.1 (Light & Dark Mode)', (tester) async {

@@ -77,23 +77,24 @@ class AdminShellState extends State<AdminShell> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       body: IndexedStack(
         index: _currentIndex,
         children: widget.pages,
       ),
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.surfaceCard,
+        decoration: BoxDecoration(
+          color: AppColors.canvasOf(context),
           border: Border(
-            top: BorderSide(color: AppColors.outline, width: 1),
+            top: BorderSide(color: AppColors.hairlineOf(context), width: 0.75),
           ),
         ),
         child: SafeArea(
           top: false,
           child: SizedBox(
-            height: 66,
+            height: 64,
             child: Row(
               children: List.generate(AdminShell.items.length, (index) {
                 final item = AdminShell.items[index];
@@ -113,7 +114,9 @@ class AdminShellState extends State<AdminShell> {
                           ),
                           decoration: BoxDecoration(
                             color: isActive
-                                ? AppColors.primaryContainer
+                                ? (isDark
+                                    ? AppColors.primaryDarkMode.withOpacity(0.2)
+                                    : AppColors.primaryContainer)
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(999),
                           ),
@@ -121,8 +124,8 @@ class AdminShellState extends State<AdminShell> {
                             isActive ? item.activeIcon : item.icon,
                             size: 22,
                             color: isActive
-                                ? AppColors.primary
-                                : AppColors.onSurfaceSecondary,
+                                ? AppColors.primaryOf(context)
+                                : AppColors.textSecondaryOf(context),
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -135,8 +138,8 @@ class AdminShellState extends State<AdminShell> {
                             fontWeight:
                                 isActive ? FontWeight.w700 : FontWeight.w500,
                             color: isActive
-                                ? AppColors.primary
-                                : AppColors.onSurfaceSecondary,
+                                ? AppColors.primaryOf(context)
+                                : AppColors.textSecondaryOf(context),
                           ),
                         ),
                       ],

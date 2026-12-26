@@ -2,6 +2,7 @@
 // Root widget BlastSafe 2.0 dengan MultiProvider (Auth, PublicData, Forum, AppProvider).
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import '../data/app_provider.dart';
@@ -76,27 +77,43 @@ class BlastSafeApp extends StatelessWidget {
       ],
       child: Consumer2<AuthController, ThemeController>(
         builder: (context, auth, themeCtrl, _) {
-          return MaterialApp(
-            navigatorKey: AppRouter.navigatorKey,
-            title: 'BlastSafe',
-            debugShowCheckedModeBanner: false,
-            theme: BlastSafeTheme.lightTheme,
-            darkTheme: BlastSafeTheme.darkTheme,
-            themeMode: themeCtrl.themeMode,
-            localizationsDelegates: const [
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            supportedLocales: const [
-              Locale('id', 'ID'),
-              Locale('en', 'US'),
-            ],
-            locale: const Locale('id', 'ID'),
-            initialRoute: AppRoutes.splash,
-            onGenerateRoute: (settings) => AppRouter.onGenerateRoute(
-              settings,
-              session: auth.session,
+          final isDark = themeCtrl.isDark;
+          final overlayStyle = SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness:
+                isDark ? Brightness.light : Brightness.dark,
+            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+            systemNavigationBarColor:
+                isDark ? const Color(0xFF0A0E14) : const Color(0xFFFFFFFF),
+            systemNavigationBarIconBrightness:
+                isDark ? Brightness.light : Brightness.dark,
+          );
+          SystemChrome.setSystemUIOverlayStyle(overlayStyle);
+
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: overlayStyle,
+            child: MaterialApp(
+              navigatorKey: AppRouter.navigatorKey,
+              title: 'BlastSafe',
+              debugShowCheckedModeBanner: false,
+              theme: BlastSafeTheme.lightTheme,
+              darkTheme: BlastSafeTheme.darkTheme,
+              themeMode: themeCtrl.themeMode,
+              localizationsDelegates: const [
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              supportedLocales: const [
+                Locale('id', 'ID'),
+                Locale('en', 'US'),
+              ],
+              locale: const Locale('id', 'ID'),
+              initialRoute: AppRoutes.splash,
+              onGenerateRoute: (settings) => AppRouter.onGenerateRoute(
+                settings,
+                session: auth.session,
+              ),
             ),
           );
         },

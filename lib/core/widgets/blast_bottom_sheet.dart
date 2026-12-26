@@ -18,7 +18,7 @@ Future<T?> showBlastBottomSheet<T>({
     isScrollControlled: isScrollControlled,
     isDismissible: isDismissible,
     useSafeArea: true,
-    backgroundColor: AppColors.surfaceCard,
+    backgroundColor: AppColors.surfaceElevatedOf(context),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
         top: Radius.circular(BlastSafeTheme.radius2xl),
@@ -38,7 +38,7 @@ Future<T?> showBlastBottomSheet<T>({
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: AppColors.outline,
+                color: AppColors.hairlineOf(ctx),
                 borderRadius: BorderRadius.circular(999),
               ),
             ),

@@ -1,22 +1,26 @@
 // lib/features/profile/profile_screen.dart
-// Implementasi layar warga_profil & b4_profil_pengguna_tamu sesuai desain Stitch final.
+// Implementasi Profil Warga 2.0 (Fase 10B.3): header modern terinspirasi Instagram
+// dengan identitas BlastSafe, BlastStatStrip, tab Laporan Saya & Tersimpan,
+// serta akses ke Pengaturan bergaya Meta Settings (Light & Dark Mode).
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
-import '../../app/theme/app_theme.dart';
+import '../../app/theme/theme_controller.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/models/blast_models.dart';
 import '../../core/widgets/app_buttons.dart';
-import '../../core/widgets/app_form_field.dart';
-import '../../core/widgets/blast_bottom_sheet.dart';
+import '../../core/widgets/blast_design_widgets.dart';
+import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
-import '../admin/management/admin_management_controller.dart';
-import '../admin/moderation/admin_moderation_controller.dart';
 import '../auth/auth_controller.dart';
 import '../forum/forum_controller.dart';
-import '../notifications/notification_controller.dart';
+import '../forum/forum_models.dart';
+import '../forum/report_detail_screen.dart';
+import '../public_data/public_data_controller.dart';
+import 'settings_screens.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -36,64 +40,52 @@ class _GuestProfileView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final themeCtrl = context.watch<ThemeController>();
+
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+          padding: const EdgeInsets.only(bottom: 28),
           children: [
-            Row(
-              children: [
-                const Text('Profil Tamu', style: AppTypography.headlineM),
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceCard,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: AppColors.outline),
-                  ),
-                  child: Text(
-                    'Mode Tamu',
-                    style: AppTypography.labelM.copyWith(
-                      color: AppColors.onSurfaceSecondary,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              child: Row(
+                children: [
+                  Text(
+                    'Profil Tamu',
+                    style: AppTypography.headlineM.copyWith(
+                      color: AppColors.textPrimaryOf(context),
                     ),
                   ),
-                ),
-              ],
+                  const Spacer(),
+                  BlastBadge(
+                    label: 'Mode Tamu',
+                    backgroundColor: AppColors.surfaceSubtleOf(context),
+                    foregroundColor: AppColors.textSecondaryOf(context),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
-            BlastCard(
-              padding: const EdgeInsets.all(20),
+            const BlastHairlineDivider(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
               child: Column(
                 children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: const BoxDecoration(
-                      color: AppColors.primaryContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.person_outline_rounded,
-                      size: 32,
-                      color: AppColors.primary,
-                    ),
-                  ),
+                  const BlastAvatar(name: 'Tamu', radius: 36),
                   const SizedBox(height: 14),
-                  const Text(
+                  Text(
                     'Masuk ke Akun BlastSafe',
-                    style: AppTypography.titleL,
+                    style: AppTypography.titleL.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 6),
                   Text(
                     'Anda sedang menjelajah sebagai Tamu. Masuk atau buat akun untuk berkontribusi laporan dan berdiskusi.',
                     style: AppTypography.bodyM.copyWith(
-                      color: AppColors.onSurfaceSecondary,
+                      color: AppColors.textSecondaryOf(context),
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -147,60 +139,39 @@ class _GuestProfileView extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-            BlastCard(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Keuntungan Akun Warga', style: AppTypography.titleS),
-                  const SizedBox(height: 12),
-                  const _BenefitRow(
-                    text:
-                        'Kirim laporan banjir dan cuaca langsung dari kamera dengan koordinat GPS akurat.',
+            const BlastHairlineDivider(),
+            BlastSettingsGroup(
+              title: 'Preferensi & Bantuan',
+              children: [
+                BlastSettingsTile(
+                  icon: themeCtrl.isDark
+                      ? Icons.dark_mode_outlined
+                      : Icons.light_mode_outlined,
+                  title: 'Tampilan',
+                  subtitle: themeCtrl.preference.label,
+                  trailing: Switch(
+                    value: themeCtrl.isDark,
+                    onChanged: (v) => themeCtrl.toggleDarkMode(v),
                   ),
-                  const SizedBox(height: 10),
-                  const _BenefitRow(
-                    text:
-                        'Sukai, komentari, dan simpan informasi penting di Forum Warga.',
-                  ),
-                  const SizedBox(height: 10),
-                  const _BenefitRow(
-                    text:
-                        'Pantau riwayat verifikasi laporan dan terima notifikasi moderasi.',
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            BlastCard(
-              padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  _ProfileMenuTile(
-                    icon: Icons.help_outline_rounded,
-                    iconColor: AppColors.primary,
-                    title: 'Bantuan & Panduan',
-                    onTap: () =>
-                        Navigator.of(context).pushNamed(AppRoutes.guides),
-                  ),
-                  const Divider(height: 1),
-                  const _ProfileMenuTile(
-                    icon: Icons.info_outline_rounded,
-                    iconColor: AppColors.primary,
-                    title: 'Informasi Aplikasi',
-                    trailingText: 'BlastSafe v2.0',
-                  ),
-                  const Divider(height: 1),
-                  _ProfileMenuTile(
-                    icon: Icons.privacy_tip_outlined,
-                    iconColor: AppColors.primary,
-                    title: 'Kebijakan Privasi',
-                    onTap: () => Navigator.of(context)
-                        .pushNamed(AppRoutes.profilePrivacySettings),
-                  ),
-                ],
-              ),
+                  onTap: () => themeCtrl.toggleDarkMode(!themeCtrl.isDark),
+                ),
+                BlastSettingsTile(
+                  icon: Icons.help_outline_rounded,
+                  title: 'Bantuan & Panduan',
+                  onTap: () => Navigator.of(context).pushNamed(AppRoutes.guides),
+                ),
+                BlastSettingsTile(
+                  icon: Icons.privacy_tip_outlined,
+                  title: 'Kebijakan Privasi',
+                  onTap: () => Navigator.of(context)
+                      .pushNamed(AppRoutes.profilePrivacySettings),
+                ),
+                const BlastSettingsTile(
+                  icon: Icons.info_outline_rounded,
+                  title: 'Informasi Aplikasi',
+                  subtitle: 'BlastSafe v2.0',
+                ),
+              ],
             ),
           ],
         ),
@@ -219,34 +190,36 @@ class _AuthenticatedProfileView extends StatefulWidget {
 }
 
 class _AuthenticatedProfileViewState extends State<_AuthenticatedProfileView> {
+  int _activeTab = 0; // 0: Laporan Saya, 1: Tersimpan
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<ForumController>().loadMyReports(widget.session);
+      final forum = context.read<ForumController>();
+      forum.loadMyReports(widget.session);
+      forum.loadSavedReports(widget.session);
     });
   }
 
   Future<void> _refresh() async {
-    await context.read<ForumController>().loadMyReports(widget.session);
+    final forum = context.read<ForumController>();
+    await Future.wait([
+      forum.loadMyReports(widget.session),
+      forum.loadSavedReports(widget.session),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
     final forum = context.watch<ForumController>();
+    final pub = context.watch<PublicDataController>();
     final myReports = forum.myReports;
+    final savedReports = forum.savedReports;
+
     final totalCount = myReports.length;
-    final pendingCount = myReports
-        .where(
-          (r) =>
-              r.publicationState == PublicationState.pendingValidation ||
-              r.publicationState == PublicationState.pendingAdmin ||
-              r.publicationState == PublicationState.reviewingAi ||
-              r.publicationState == PublicationState.uploading,
-        )
-        .length;
     final publishedCount = myReports
         .where((r) => r.publicationState == PublicationState.published)
         .length;
@@ -265,403 +238,422 @@ class _AuthenticatedProfileViewState extends State<_AuthenticatedProfileView> {
         )
         .length;
 
+    String? domicileName;
+    if (session.domicileDistrictId != null) {
+      for (final d in pub.districts) {
+        if (d.id == session.domicileDistrictId) {
+          domicileName = d.name;
+          break;
+        }
+      }
+    }
+
+    final activeList = _activeTab == 0 ? myReports : savedReports;
+
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _refresh,
           child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-          children: [
-            Row(
-              children: [
-                const Text('Profil Saya', style: AppTypography.headlineM),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.settings_outlined),
-                  tooltip: 'Pengaturan Akun',
-                  onPressed: () => Navigator.of(context)
-                      .pushNamed(AppRoutes.profileAccountSettings),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (!session.emailVerified) ...[
-              Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.waspadaSoft,
-                  borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
-                  border: Border.all(
-                    color: AppColors.statusWaspada.withOpacity(0.35),
-                  ),
-                ),
+            padding: const EdgeInsets.only(bottom: 28),
+            children: [
+              // ── TOP BAR (@username + Pengaturan) ─────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
                 child: Row(
                   children: [
-                    const Icon(
-                      Icons.mark_email_unread_outlined,
-                      color: AppColors.waspadaText,
-                    ),
-                    const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        'Email belum diverifikasi. Verifikasi email untuk mengirim laporan dan berinteraksi di forum.',
-                        style: AppTypography.bodyS.copyWith(
-                          color: AppColors.waspadaText,
-                        ),
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '@${session.username ?? 'warga'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.titleL.copyWith(
+                                color: AppColors.textPrimaryOf(context),
+                              ),
+                            ),
+                          ),
+                          if (session.emailVerified) ...[
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.verified_rounded,
+                              size: 18,
+                              color: AppColors.primaryOf(context),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    TextButton(
-                      onPressed: () => Navigator.of(context)
-                          .pushNamed(AppRoutes.authVerifyEmail),
-                      child: const Text('Verifikasi'),
+                    IconButton(
+                      icon: Icon(
+                        Icons.settings_outlined,
+                        color: AppColors.textPrimaryOf(context),
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      tooltip: 'Pengaturan',
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SettingsHubScreen(),
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-            ],
-            BlastCard(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    session.displayName ?? 'Warga BlastSafe',
-                                    style: AppTypography.headlineM,
-                                    overflow: TextOverflow.ellipsis,
+
+              if (!session.emailVerified)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.waspadaSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.mark_email_unread_outlined,
+                          color: AppColors.waspadaText,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Email belum diverifikasi. Verifikasi email untuk mengirim laporan & berkomentar.',
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.waspadaText,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context)
+                              .pushNamed(AppRoutes.authVerifyEmail),
+                          child: const Text('Verifikasi'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+              // ── HEADER PROFIL INSTAGRAM-INSPIRED ─────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        BlastAvatar(
+                          name: session.displayName ?? 'Warga',
+                          imageUrl: session.avatarUrl,
+                          radius: 38,
+                          showRing: session.emailVerified,
+                        ),
+                        const SizedBox(width: 18),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                session.displayName ?? 'Warga BlastSafe',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.headlineM.copyWith(
+                                  color: AppColors.textPrimaryOf(context),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              if (domicileName != null)
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.location_on_outlined,
+                                      size: 14,
+                                      color: AppColors.textSecondaryOf(context),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        'Kec. $domicileName',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.bodyS.copyWith(
+                                          color: AppColors.textSecondaryOf(
+                                            context,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              if (session.email != null) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  session.email!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.bodyS.copyWith(
+                                    color: AppColors.textMutedOf(context),
                                   ),
                                 ),
-                                if (session.emailVerified) ...[
-                                  const SizedBox(width: 6),
-                                  const Icon(
-                                    Icons.verified_outlined,
-                                    size: 18,
-                                    color: AppColors.primary,
-                                  ),
-                                ],
                               ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '@${session.username ?? 'warga'}',
-                              style: AppTypography.bodyS,
-                            ),
-                            const SizedBox(height: 8),
-                            if (session.emailVerified)
-                              const BlastBadge(
-                                label: 'Email Terverifikasi',
-                                backgroundColor: AppColors.infoSoft,
-                                foregroundColor: AppColors.infoText,
-                                icon: Icons.mark_email_read_outlined,
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      CircleAvatar(
-                        radius: 30,
-                        backgroundColor: AppColors.primaryContainer,
-                        child: Text(
-                          (session.displayName?.isNotEmpty ?? false)
-                              ? session.displayName![0].toUpperCase()
-                              : 'W',
-                          style: AppTypography.headlineM.copyWith(
-                            color: AppColors.primary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  const Divider(height: 1),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: AppColors.outline),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                '$totalCount',
-                                style: AppTypography.headlineL,
-                              ),
-                              const SizedBox(height: 2),
-                              const Text(
-                                'Total Laporan',
-                                style: AppTypography.bodyS,
-                              ),
                             ],
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: AppColors.outline),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                '$verifiedCount',
-                                style: AppTypography.headlineL.copyWith(
-                                  color: AppColors.statusAman,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              const Text(
-                                'Terverifikasi Admin',
-                                style: AppTypography.bodyS,
-                              ),
-                            ],
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: BlastSecondaryButton(
+                            label: 'Edit Profil',
+                            icon: Icons.edit_outlined,
+                            onPressed: () => Navigator.of(context)
+                                .pushNamed(AppRoutes.profileEdit),
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: BlastSecondaryButton(
+                            label: 'Pengaturan',
+                            icon: Icons.tune_rounded,
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const SettingsHubScreen(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              // ── STATISTIK FLAT STAT STRIP ────────────────────────────────
+              BlastStatStrip(
+                items: [
+                  BlastStatItem(label: 'Dikirim', value: '$totalCount'),
+                  BlastStatItem(
+                    label: 'Publik',
+                    value: '$publishedCount',
+                    valueColor: AppColors.primaryOf(context),
                   ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      BlastBadge(
-                        label: 'Menunggu Validasi: $pendingCount',
-                        backgroundColor: AppColors.waspadaSoft,
-                        foregroundColor: AppColors.waspadaText,
-                      ),
-                      BlastBadge(
-                        label: 'Terpublikasi: $publishedCount',
-                        backgroundColor: AppColors.primaryContainer,
-                        foregroundColor: AppColors.primary,
-                      ),
-                      BlastBadge(
-                        label: 'Ditolak: $rejectedCount',
-                        backgroundColor: AppColors.bahayaSoft,
-                        foregroundColor: AppColors.bahayaText,
-                      ),
-                    ],
+                  BlastStatItem(
+                    label: 'Verifikasi',
+                    value: '$verifiedCount',
+                    valueColor: AppColors.statusAman,
                   ),
-                  const SizedBox(height: 14),
-                  BlastSecondaryButton(
-                    label: 'Edit Profil',
-                    onPressed: () => Navigator.of(context)
-                        .pushNamed(AppRoutes.profileEdit),
+                  BlastStatItem(
+                    label: 'Ditolak',
+                    value: '$rejectedCount',
+                    valueColor: AppColors.statusBahaya,
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 14),
-            BlastCard(
-              padding: EdgeInsets.zero,
-              child: Column(
+
+              // ── TAB LAPORAN SAYA & TERSIMPAN ─────────────────────────────
+              Row(
                 children: [
-                  _ProfileMenuTile(
+                  _ProfileSegmentTab(
+                    label: 'Laporan Saya ($totalCount)',
                     icon: Icons.assignment_outlined,
-                    iconColor: AppColors.primary,
-                    iconBg: AppColors.infoSoft,
-                    title: 'Laporan Saya',
-                    subtitle: 'Riwayat & status pemeriksaan laporan',
-                    onTap: () => Navigator.of(context)
-                        .pushNamed(AppRoutes.profileMyReports),
+                    selected: _activeTab == 0,
+                    onTap: () => setState(() => _activeTab = 0),
                   ),
-                  const Divider(height: 1),
-                  _ProfileMenuTile(
-                    icon: Icons.bookmark_outline_rounded,
-                    iconColor: AppColors.statusAman,
-                    iconBg: AppColors.amanSoft,
-                    title: 'Tersimpan',
-                    subtitle: 'Laporan & informasi penting tersimpan',
-                    onTap: () => Navigator.of(context)
-                        .pushNamed(AppRoutes.profileSavedReports),
+                  _ProfileSegmentTab(
+                    label: 'Tersimpan (${savedReports.length})',
+                    icon: Icons.bookmark_border_rounded,
+                    selected: _activeTab == 1,
+                    onTap: () => setState(() => _activeTab = 1),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 14),
-            BlastCard(
-              padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  _ProfileMenuTile(
-                    icon: Icons.manage_accounts_outlined,
-                    iconColor: AppColors.primary,
-                    title: 'Pengaturan Akun',
-                    onTap: () => Navigator.of(context)
-                        .pushNamed(AppRoutes.profileAccountSettings),
+              const BlastHairlineDivider(),
+
+              if (activeList.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  child: BlastEmptyState(
+                    icon: _activeTab == 0
+                        ? Icons.assignment_outlined
+                        : Icons.bookmark_border_rounded,
+                    title: _activeTab == 0
+                        ? 'Belum Ada Laporan'
+                        : 'Belum Ada Laporan Tersimpan',
+                    description: _activeTab == 0
+                        ? 'Laporan kondisi lapangan yang Anda kirim akan tampil di sini.'
+                        : 'Simpan laporan penting dari Forum untuk diakses kembali di sini.',
                   ),
-                  const Divider(height: 1),
-                  _ProfileMenuTile(
-                    icon: Icons.notifications_outlined,
-                    iconColor: AppColors.primary,
-                    title: 'Pengaturan Notifikasi',
-                    onTap: () => Navigator.of(context)
-                        .pushNamed(AppRoutes.profileNotificationSettings),
-                  ),
-                  const Divider(height: 1),
-                  _ProfileMenuTile(
-                    icon: Icons.lock_outline_rounded,
-                    iconColor: AppColors.primary,
-                    title: 'Pengaturan Privasi',
-                    onTap: () => Navigator.of(context)
-                        .pushNamed(AppRoutes.profilePrivacySettings),
-                  ),
-                  const Divider(height: 1),
-                  _ProfileMenuTile(
-                    icon: Icons.logout_rounded,
-                    iconColor: AppColors.statusBahaya,
-                    title: 'Keluar',
-                    titleColor: AppColors.statusBahaya,
-                    showChevron: false,
-                    onTap: () async {
-                      final ok = await showBlastConfirmDialog(
-                        context: context,
-                        title: 'Keluar dari Akun?',
-                        message:
-                            'Anda akan kembali ke Mode Tamu. Informasi publik, peta, panduan, dan kontak darurat tetap dapat diakses.',
-                        confirmLabel: 'Keluar',
-                        isDestructive: true,
-                      );
-                      if (!ok || !context.mounted) return;
-                      final auth = context.read<AuthController>();
-                      final session = auth.session;
-                      await context
-                          .read<NotificationController>()
-                          .onLogout(session);
-                      if (!context.mounted) return;
-                      context.read<ForumController>().clearSessionState();
-                      context
-                          .read<AdminModerationController>()
-                          .clearSessionState();
-                      context
-                          .read<AdminManagementController>()
-                          .clearSessionState();
-                      await auth.signOut(deferNotify: true);
-                      AppRouter.navigatorKey.currentState
-                          ?.pushNamedAndRemoveUntil(
-                        AppRoutes.wargaRoot,
-                        (_) => false,
-                      );
-                      auth.notifySessionChanged();
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+                )
+              else
+                ...activeList.map((post) {
+                  return _CompactProfileReportRow(
+                    post: post,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ReportDetailScreen(post: post),
+                      ),
+                    ),
+                  );
+                }),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _BenefitRow extends StatelessWidget {
-  final String text;
-  const _BenefitRow({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Icon(
-          Icons.check_circle_outline_rounded,
-          size: 18,
-          color: AppColors.statusAman,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: AppTypography.bodyS.copyWith(color: AppColors.onSurface),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ProfileMenuTile extends StatelessWidget {
+class _ProfileSegmentTab extends StatelessWidget {
+  final String label;
   final IconData icon;
-  final Color iconColor;
-  final Color? iconBg;
-  final String title;
-  final String? subtitle;
-  final String? trailingText;
-  final Color? titleColor;
-  final bool showChevron;
-  final VoidCallback? onTap;
+  final bool selected;
+  final VoidCallback onTap;
 
-  const _ProfileMenuTile({
+  const _ProfileSegmentTab({
+    required this.label,
     required this.icon,
-    required this.iconColor,
-    this.iconBg,
-    required this.title,
-    this.subtitle,
-    this.trailingText,
-    this.titleColor,
-    this.showChevron = true,
-    this.onTap,
+    required this.selected,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: iconBg != null
-          ? Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: iconBg,
-                borderRadius: BorderRadius.circular(12),
+    final color = selected
+        ? AppColors.primaryOf(context)
+        : AppColors.textSecondaryOf(context);
+
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: selected
+                    ? AppColors.primaryOf(context)
+                    : Colors.transparent,
+                width: 2,
               ),
-              child: Icon(icon, size: 20, color: iconColor),
-            )
-          : Icon(icon, size: 22, color: iconColor),
-      title: Text(
-        title,
-        style: AppTypography.titleS.copyWith(
-          color: titleColor ?? AppColors.onSurface,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 17, color: color),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.labelM.copyWith(
+                    color: color,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      subtitle: subtitle != null
-          ? Text(subtitle!, style: AppTypography.bodyS)
-          : null,
-      trailing: trailingText != null
-          ? Text(
-              trailingText!,
-              style: AppTypography.bodyS.copyWith(
-                color: AppColors.onSurfaceSecondary,
-              ),
-            )
-          : (showChevron
-              ? const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppColors.onSurfaceMuted,
-                )
-              : null),
+    );
+  }
+}
+
+class _CompactProfileReportRow extends StatelessWidget {
+  final ForumPost post;
+  final VoidCallback onTap;
+
+  const _CompactProfileReportRow({
+    required this.post,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    BlastBadge(
+                      label: post.category.label,
+                      backgroundColor: AppColors.siagaSoft,
+                      foregroundColor: AppColors.siagaText,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        DateFormat('dd MMM yyyy, HH:mm', 'id_ID')
+                            .format(post.createdAt.toUtc().add(const Duration(hours: 7))),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.textMutedOf(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  post.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.bodyM.copyWith(
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 14,
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        post.location,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.textSecondaryOf(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                PublicationBadge(
+                  state: post.publicationState,
+                  source: post.publicationSource,
+                  verification: post.officialVerification,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const BlastHairlineDivider(),
+      ],
     );
   }
 }

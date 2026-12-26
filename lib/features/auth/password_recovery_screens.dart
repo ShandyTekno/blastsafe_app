@@ -49,91 +49,92 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     final isLoading = context.watch<AuthController>().isLoading;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: const BlastAppBar(title: 'Lupa Kata Sandi'),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
-          child: BlastCard(
-            padding: const EdgeInsets.all(20),
-            child: _sent
-                ? Column(
+          child: _sent
+              ? Column(
+                  children: [
+                    const Icon(
+                      Icons.mark_email_read_outlined,
+                      size: 48,
+                      color: AppColors.statusAman,
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Permintaan Terkirim',
+                      style: AppTypography.titleL.copyWith(
+                        color: AppColors.textPrimaryOf(context),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Jika alamat email terdaftar di BlastSafe, tautan untuk mengatur ulang kata sandi telah dikirimkan. Periksa kotak masuk atau folder Spam Anda.',
+                      textAlign: TextAlign.center,
+                      style: AppTypography.bodyM.copyWith(
+                        color: AppColors.textSecondaryOf(context),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    BlastPrimaryButton(
+                      label: 'Kembali ke Masuk',
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                )
+              : Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(
-                        Icons.mark_email_read_outlined,
-                        size: 48,
-                        color: AppColors.statusAman,
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Permintaan Terkirim',
-                        style: AppTypography.titleL,
-                      ),
-                      const SizedBox(height: 8),
                       Text(
-                        'Jika alamat email terdaftar di BlastSafe, tautan untuk mengatur ulang kata sandi telah dikirimkan. Periksa kotak masuk atau folder Spam Anda.',
-                        textAlign: TextAlign.center,
+                        'Pulihkan Akses Akun',
+                        style: AppTypography.titleL.copyWith(
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Masukkan email akun BlastSafe Anda untuk menerima tautan pemulihan kata sandi.',
                         style: AppTypography.bodyM.copyWith(
-                          color: AppColors.onSurfaceSecondary,
+                          color: AppColors.textSecondaryOf(context),
                         ),
                       ),
-                      const SizedBox(height: 20),
-                      BlastPrimaryButton(
-                        label: 'Kembali ke Masuk',
-                        onPressed: () => Navigator.of(context).pop(),
+                      const SizedBox(height: 18),
+                      BlastTextField(
+                        label: 'Alamat Email',
+                        hint: 'nama@email.com',
+                        controller: _emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        requiredField: true,
+                        validator: (v) {
+                          final val = v?.trim() ?? '';
+                          if (val.isEmpty || !val.contains('@')) {
+                            return 'Masukkan email yang valid';
+                          }
+                          return null;
+                        },
                       ),
-                    ],
-                  )
-                : Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Pulihkan Akses Akun',
-                          style: AppTypography.titleL,
-                        ),
-                        const SizedBox(height: 6),
+                      if (_errorText != null) ...[
+                        const SizedBox(height: 10),
                         Text(
-                          'Masukkan email akun BlastSafe Anda untuk menerima tautan pemulihan kata sandi.',
-                          style: AppTypography.bodyM.copyWith(
-                            color: AppColors.onSurfaceSecondary,
+                          _errorText!,
+                          style: AppTypography.bodyS.copyWith(
+                            color: AppColors.statusBahaya,
                           ),
-                        ),
-                        const SizedBox(height: 18),
-                        BlastTextField(
-                          label: 'Alamat Email',
-                          hint: 'nama@email.com',
-                          controller: _emailCtrl,
-                          keyboardType: TextInputType.emailAddress,
-                          requiredField: true,
-                          validator: (v) {
-                            final val = v?.trim() ?? '';
-                            if (val.isEmpty || !val.contains('@')) {
-                              return 'Masukkan email yang valid';
-                            }
-                            return null;
-                          },
-                        ),
-                        if (_errorText != null) ...[
-                          const SizedBox(height: 10),
-                          Text(
-                            _errorText!,
-                            style: AppTypography.bodyS.copyWith(
-                              color: AppColors.statusBahaya,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 20),
-                        BlastPrimaryButton(
-                          label: 'Kirim Tautan Reset',
-                          isLoading: isLoading,
-                          onPressed: _submit,
                         ),
                       ],
-                    ),
+                      const SizedBox(height: 20),
+                      BlastPrimaryButton(
+                        label: 'Kirim Tautan Reset',
+                        isLoading: isLoading,
+                        onPressed: _submit,
+                      ),
+                    ],
                   ),
-          ),
+                ),
         ),
       ),
     );
@@ -184,20 +185,23 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     final isLoading = context.watch<AuthController>().isLoading;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: const BlastAppBar(title: 'Atur Kata Sandi Baru'),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
-          child: BlastCard(
-            padding: const EdgeInsets.all(20),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Kata Sandi Baru', style: AppTypography.titleL),
-                  const SizedBox(height: 16),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Kata Sandi Baru',
+                  style: AppTypography.titleL.copyWith(
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+                const SizedBox(height: 16),
                   BlastTextField(
                     label: 'Kata Sandi Baru',
                     hint: 'Minimal 8 karakter',
@@ -237,7 +241,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                 ],
               ),
             ),
-          ),
         ),
       ),
     );

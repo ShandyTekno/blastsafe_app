@@ -8,7 +8,6 @@ import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/widgets/app_buttons.dart';
-import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import 'auth_controller.dart';
 
@@ -112,7 +111,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     final email = auth.pendingEmailForVerification ?? auth.session.email;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: const BlastAppBar(title: 'Verifikasi Email'),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -120,75 +119,74 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
           child: Column(
             children: [
               const SizedBox(height: 16),
-              BlastCard(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
+              Column(
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryOf(context).withOpacity(0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.mark_email_unread_outlined,
+                      color: AppColors.primaryOf(context),
+                      size: 30,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Verifikasi Email Anda',
+                    style: AppTypography.headlineM.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Kami telah mengirim tautan verifikasi ke ${_maskEmail(email)}. Verifikasi email diperlukan untuk mengirim laporan dan berinteraksi di Forum Warga.',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.bodyM.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                  if (_statusMessage != null) ...[
+                    const SizedBox(height: 14),
                     Container(
-                      width: 64,
-                      height: 64,
-                      decoration: const BoxDecoration(
-                        color: AppColors.primaryContainer,
-                        shape: BoxShape.circle,
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _isError
+                            ? AppColors.bahayaSoft
+                            : AppColors.infoSoft,
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(
-                        Icons.mark_email_unread_outlined,
-                        color: AppColors.primary,
-                        size: 30,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    const Text(
-                      'Verifikasi Email Anda',
-                      style: AppTypography.headlineM,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Kami telah mengirim tautan verifikasi ke ${_maskEmail(email)}. Verifikasi email diperlukan untuk mengirim laporan dan berinteraksi di Forum Warga.',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.bodyM.copyWith(
-                        color: AppColors.onSurfaceSecondary,
-                      ),
-                    ),
-                    if (_statusMessage != null) ...[
-                      const SizedBox(height: 14),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
+                      child: Text(
+                        _statusMessage!,
+                        style: AppTypography.bodyS.copyWith(
                           color: _isError
-                              ? AppColors.bahayaSoft
-                              : AppColors.infoSoft,
-                          borderRadius: BorderRadius.circular(10),
+                              ? AppColors.bahayaText
+                              : AppColors.infoText,
                         ),
-                        child: Text(
-                          _statusMessage!,
-                          style: AppTypography.bodyS.copyWith(
-                            color: _isError
-                                ? AppColors.bahayaText
-                                : AppColors.infoText,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
+                        textAlign: TextAlign.center,
                       ),
-                    ],
-                    const SizedBox(height: 20),
-                    BlastPrimaryButton(
-                      label: 'Saya Sudah Verifikasi',
-                      isLoading: auth.isLoading,
-                      onPressed: _checkStatus,
-                    ),
-                    const SizedBox(height: 10),
-                    BlastSecondaryButton(
-                      label: _cooldownSeconds > 0
-                          ? 'Kirim Ulang Tautan (00:${_cooldownSeconds.toString().padLeft(2, '0')})'
-                          : 'Kirim Ulang Tautan',
-                      onPressed:
-                          (_cooldownSeconds > 0 || auth.isLoading) ? null : _resend,
                     ),
                   ],
-                ),
+                  const SizedBox(height: 20),
+                  BlastPrimaryButton(
+                    label: 'Saya Sudah Verifikasi',
+                    isLoading: auth.isLoading,
+                    onPressed: _checkStatus,
+                  ),
+                  const SizedBox(height: 10),
+                  BlastSecondaryButton(
+                    label: _cooldownSeconds > 0
+                        ? 'Kirim Ulang Tautan (00:${_cooldownSeconds.toString().padLeft(2, '0')})'
+                        : 'Kirim Ulang Tautan',
+                    onPressed:
+                        (_cooldownSeconds > 0 || auth.isLoading) ? null : _resend,
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
               Container(

@@ -89,13 +89,14 @@ class BlastSecondaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
     final child = isLoading
-        ? const SizedBox(
+        ? SizedBox(
             width: 20,
             height: 20,
             child: CircularProgressIndicator(
               strokeWidth: 2.2,
-              valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+              valueColor: AlwaysStoppedAnimation<Color>(primary),
             ),
           )
         : Row(
@@ -103,7 +104,7 @@ class BlastSecondaryButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 18, color: AppColors.primary),
+                Icon(icon, size: 18, color: primary),
                 const SizedBox(width: 8),
               ],
               Flexible(
@@ -111,7 +112,7 @@ class BlastSecondaryButton extends StatelessWidget {
                   label,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.labelL.copyWith(
-                    color: AppColors.primary,
+                    color: primary,
                   ),
                 ),
               ),
@@ -121,9 +122,9 @@ class BlastSecondaryButton extends StatelessWidget {
     final button = OutlinedButton(
       onPressed: isLoading ? null : onPressed,
       style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.primary,
-        side: const BorderSide(color: AppColors.outline, width: 1.2),
-        backgroundColor: AppColors.surfaceCard,
+        foregroundColor: primary,
+        side: BorderSide(color: AppColors.hairlineOf(context), width: 1.2),
+        backgroundColor: AppColors.surfaceSubtleOf(context),
         minimumSize: Size(fullWidth ? double.infinity : 48, 48),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),

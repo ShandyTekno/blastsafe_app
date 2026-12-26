@@ -74,7 +74,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final isLoading = context.watch<AuthController>().isLoading;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: const BlastAppBar(title: 'Buat Akun Warga'),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -84,19 +84,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Daftar Akun BlastSafe', style: AppTypography.headlineM),
+                Text(
+                  'Daftar Akun BlastSafe',
+                  style: AppTypography.headlineM.copyWith(
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
                 const SizedBox(height: 6),
                 Text(
                   'Buat akun warga untuk melapor kondisi lapangan dan berinteraksi di Forum Warga.',
                   style: AppTypography.bodyM.copyWith(
-                    color: AppColors.onSurfaceSecondary,
+                    color: AppColors.textSecondaryOf(context),
                   ),
                 ),
                 const SizedBox(height: 20),
-                BlastCard(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    children: [
+                Column(
+                  children: [
                       BlastTextField(
                         label: 'Nama Lengkap',
                         hint: 'Contoh: Andi Pratama',
@@ -186,7 +189,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         title: Text(
                           'Saya menyetujui Syarat & Ketentuan serta Kebijakan Privasi BlastSafe.',
                           style: AppTypography.bodyS.copyWith(
-                            color: AppColors.onSurface,
+                            color: AppColors.textPrimaryOf(context),
                           ),
                         ),
                       ),
@@ -255,7 +258,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                     ],
                   ),
-                ),
                 const SizedBox(height: 16),
                 Center(
                   child: TextButton(

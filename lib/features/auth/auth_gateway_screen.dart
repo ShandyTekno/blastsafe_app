@@ -8,7 +8,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/widgets/app_buttons.dart';
-import '../../core/widgets/app_form_field.dart';
+import '../../core/widgets/blast_design_widgets.dart';
 import 'auth_controller.dart';
 
 class AuthGatewayScreen extends StatelessWidget {
@@ -49,7 +49,7 @@ class AuthGatewayScreen extends StatelessWidget {
     final isLoading = context.watch<AuthController>().isLoading;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
@@ -59,11 +59,11 @@ class AuthGatewayScreen extends StatelessWidget {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
+                  color: AppColors.primaryOf(context),
                   borderRadius: BorderRadius.circular(18),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.primary.withOpacity(0.24),
+                      color: AppColors.primaryOf(context).withOpacity(0.24),
                       blurRadius: 16,
                       offset: const Offset(0, 6),
                     ),
@@ -79,22 +79,24 @@ class AuthGatewayScreen extends StatelessWidget {
               Text(
                 'BLASTSAFE 2.0',
                 style: AppTypography.labelM.copyWith(
-                  color: AppColors.primary,
+                  color: AppColors.primaryOf(context),
                   letterSpacing: 1.0,
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Selamat Datang di BlastSafe',
                 textAlign: TextAlign.center,
-                style: AppTypography.headlineL,
+                style: AppTypography.headlineL.copyWith(
+                  color: AppColors.textPrimaryOf(context),
+                ),
               ),
               const SizedBox(height: 6),
               Text(
                 'Informasi lebih cepat, langkah lebih aman.',
                 textAlign: TextAlign.center,
                 style: AppTypography.bodyM.copyWith(
-                  color: AppColors.onSurfaceSecondary,
+                  color: AppColors.textSecondaryOf(context),
                 ),
               ),
               const SizedBox(height: 32),
@@ -151,47 +153,47 @@ class AuthGatewayScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 28),
-              BlastCard(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    BlastSecondaryButton(
-                      label: 'Lanjutkan sebagai Tamu',
-                      icon: Icons.explore_outlined,
-                      onPressed: () => Navigator.of(context)
-                          .pushReplacementNamed(AppRoutes.wargaRoot),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Anda tetap dapat mengakses informasi banjir, cuaca, shelter, CCTV, panduan, dan layanan darurat tanpa membuat akun.',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.bodyS,
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton.icon(
-                      onPressed: () => Navigator.of(context)
-                          .pushReplacementNamed(AppRoutes.wargaDarurat),
-                      icon: const Icon(
-                        Icons.emergency_outlined,
-                        size: 16,
-                        color: AppColors.statusBahaya,
-                      ),
-                      label: Text(
-                        'Akses Cepat Pusat Darurat',
-                        style: AppTypography.labelM.copyWith(
-                          color: AppColors.statusBahaya,
-                        ),
-                      ),
-                    ),
-                  ],
+              const SizedBox(height: 24),
+              const BlastHairlineDivider(),
+              const SizedBox(height: 20),
+              BlastSecondaryButton(
+                label: 'Lanjutkan sebagai Tamu',
+                icon: Icons.explore_outlined,
+                onPressed: () => Navigator.of(context)
+                    .pushReplacementNamed(AppRoutes.wargaRoot),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Anda tetap dapat mengakses informasi banjir, cuaca, shelter, CCTV, panduan, dan layanan darurat tanpa membuat akun.',
+                textAlign: TextAlign.center,
+                style: AppTypography.bodyS.copyWith(
+                  color: AppColors.textSecondaryOf(context),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: () => Navigator.of(context)
+                    .pushReplacementNamed(AppRoutes.wargaDarurat),
+                icon: const Icon(
+                  Icons.emergency_outlined,
+                  size: 16,
+                  color: AppColors.statusBahaya,
+                ),
+                label: Text(
+                  'Akses Cepat Pusat Darurat',
+                  style: AppTypography.labelM.copyWith(
+                    color: AppColors.statusBahaya,
+                  ),
                 ),
               ),
               const SizedBox(height: 18),
               Text(
                 'Dengan melanjutkan, Anda menyetujui Syarat dan Ketentuan serta Kebijakan Privasi BlastSafe.',
                 textAlign: TextAlign.center,
-                style: AppTypography.bodyS.copyWith(fontSize: 11.5),
+                style: AppTypography.bodyS.copyWith(
+                  fontSize: 11.5,
+                  color: AppColors.textMutedOf(context),
+                ),
               ),
             ],
           ),

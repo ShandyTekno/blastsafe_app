@@ -82,7 +82,7 @@ class WargaShellState extends State<WargaShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       body: Column(
         children: [
           if (widget.isAdminPreview)
@@ -155,27 +155,33 @@ class _WargaBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surfaceCard,
+      decoration: BoxDecoration(
+        color: AppColors.canvasOf(context),
         border: Border(
-          top: BorderSide(color: AppColors.outline, width: 1),
+          top: BorderSide(color: AppColors.hairlineOf(context), width: 0.75),
         ),
       ),
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 66,
+          height: 64,
           child: Row(
             children: List.generate(WargaShell.items.length, (index) {
               final item = WargaShell.items[index];
               final isActive = index == currentIndex;
               final isEmergency = index == 3;
-              final activeColor =
-                  isEmergency ? AppColors.statusBahaya : AppColors.primary;
+              final activeColor = isEmergency
+                  ? AppColors.statusBahaya
+                  : AppColors.primaryOf(context);
               final activeBg = isEmergency
-                  ? AppColors.bahayaSoft
-                  : AppColors.primaryContainer;
+                  ? (isDark
+                      ? AppColors.statusBahaya.withOpacity(0.2)
+                      : AppColors.bahayaSoft)
+                  : (isDark
+                      ? AppColors.primaryDarkMode.withOpacity(0.2)
+                      : AppColors.primaryContainer);
 
               return Expanded(
                 child: InkWell(
@@ -199,7 +205,7 @@ class _WargaBottomNavBar extends StatelessWidget {
                           size: 22,
                           color: isActive
                               ? activeColor
-                              : AppColors.onSurfaceSecondary,
+                              : AppColors.textSecondaryOf(context),
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -213,7 +219,7 @@ class _WargaBottomNavBar extends StatelessWidget {
                               isActive ? FontWeight.w700 : FontWeight.w500,
                           color: isActive
                               ? activeColor
-                              : AppColors.onSurfaceSecondary,
+                              : AppColors.textSecondaryOf(context),
                         ),
                       ),
                     ],
