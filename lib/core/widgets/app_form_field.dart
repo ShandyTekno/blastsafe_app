@@ -45,7 +45,12 @@ class BlastTextField extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Flexible(
-              child: Text(label, style: AppTypography.labelM),
+              child: Text(
+                label,
+                style: AppTypography.labelM.copyWith(
+                  color: AppColors.textPrimaryOf(context),
+                ),
+              ),
             ),
             if (requiredField)
               Text(
@@ -64,7 +69,9 @@ class BlastTextField extends StatelessWidget {
           obscureText: obscureText,
           maxLines: maxLines,
           onChanged: onChanged,
-          style: AppTypography.bodyM,
+          style: AppTypography.bodyM.copyWith(
+            color: AppColors.textPrimaryOf(context),
+          ),
           decoration: InputDecoration(
             hintText: hint,
             helperText: helperText,
@@ -96,20 +103,22 @@ class BlastSearchField extends StatelessWidget {
     return TextField(
       controller: controller,
       onChanged: onChanged,
-      style: AppTypography.bodyM,
+      style: AppTypography.bodyM.copyWith(
+        color: AppColors.textPrimaryOf(context),
+      ),
       decoration: InputDecoration(
         hintText: hint,
-        prefixIcon: const Icon(
+        prefixIcon: Icon(
           Icons.search_rounded,
-          color: AppColors.onSurfaceSecondary,
+          color: AppColors.textSecondaryOf(context),
           size: 20,
         ),
         suffixIcon: controller.text.isNotEmpty
             ? IconButton(
-                icon: const Icon(
+                icon: Icon(
                   Icons.close_rounded,
                   size: 18,
-                  color: AppColors.onSurfaceSecondary,
+                  color: AppColors.textSecondaryOf(context),
                 ),
                 tooltip: 'Hapus pencarian',
                 onPressed: () {
@@ -145,9 +154,9 @@ class BlastFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeBg = selectedColor ?? AppColors.primary;
+    final activeBg = selectedColor ?? AppColors.primaryOf(context);
     return Material(
-      color: selected ? activeBg : AppColors.surfaceCard,
+      color: selected ? activeBg : AppColors.surfaceSubtleOf(context),
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         onTap: onTap,
@@ -158,7 +167,7 @@ class BlastFilterChip extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
-              color: selected ? activeBg : AppColors.outline,
+              color: selected ? activeBg : AppColors.hairlineOf(context),
             ),
           ),
           child: Row(
@@ -170,14 +179,16 @@ class BlastFilterChip extends StatelessWidget {
                   size: 15,
                   color: selected
                       ? Colors.white
-                      : AppColors.onSurfaceSecondary,
+                      : AppColors.textSecondaryOf(context),
                 ),
                 const SizedBox(width: 6),
               ],
               Text(
                 label,
                 style: AppTypography.labelM.copyWith(
-                  color: selected ? Colors.white : AppColors.onSurface,
+                  color: selected
+                      ? Colors.white
+                      : AppColors.textPrimaryOf(context),
                 ),
               ),
             ],

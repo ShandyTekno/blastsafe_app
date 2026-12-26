@@ -29,10 +29,15 @@ class BlastAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = darkSurface ? AppColors.primaryDark : AppColors.surfaceCard;
-    final fg = darkSurface ? AppColors.onPrimaryDark : AppColors.onSurface;
-    final subFg =
-        darkSurface ? Colors.white70 : AppColors.onSurfaceSecondary;
+    final bg = darkSurface
+        ? AppColors.primaryDark
+        : AppColors.canvasOf(context);
+    final fg = darkSurface
+        ? AppColors.onPrimaryDark
+        : AppColors.textPrimaryOf(context);
+    final subFg = darkSurface
+        ? Colors.white70
+        : AppColors.textSecondaryOf(context);
 
     return AppBar(
       backgroundColor: bg,
