@@ -415,14 +415,22 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                             : 'Periksa Ulang dengan AI'),
                     icon: Icons.refresh_rounded,
                     onPressed: () async {
-                      final updated = await context
-                          .read<AdminModerationController>()
-                          .evaluateWithAi(current);
+                      final modCtrl =
+                          context.read<AdminModerationController>();
+                      final updated = await modCtrl.evaluateWithAi(current);
                       if (!context.mounted) return;
+                      if (modCtrl.errorMessage != null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(modCtrl.errorMessage!),
+                          ),
+                        );
+                        return;
+                      }
                       final reason =
                           updated.aiAssessment?.reasonCodes.firstOrNull ??
                               updated.aiAssessment?.decision ??
-                              'Selesai';
+                              'Belum tersedia';
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(

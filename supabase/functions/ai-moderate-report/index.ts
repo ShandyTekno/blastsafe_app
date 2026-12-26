@@ -515,6 +515,9 @@ export async function handleModerationRequest(
   const aiEnabled =
     (envGet("AI_MODERATION_ENABLED")?.trim().toLowerCase() ?? "false") ===
     "true";
+  const aiAutoPublishEnabled =
+    (envGet("AI_AUTO_PUBLISH_ENABLED")?.trim().toLowerCase() ?? "false") ===
+    "true";
   const aiMode =
     envGet("AI_MODERATION_MODE")?.trim().toLowerCase() ?? "fixture_only";
 
@@ -660,6 +663,7 @@ export async function handleModerationRequest(
     status: "completed" | "fallback_manual" | "error" | "timeout";
     tokenUsage?: Record<string, unknown>;
     claimToken?: string | null;
+    autoPublishEligible?: boolean;
   }) {
     const { data: saveResult, error: rpcErr } = await serviceClient.rpc(
       "ai_record_recommendation",
@@ -677,6 +681,7 @@ export async function handleModerationRequest(
         p_token_usage: params.tokenUsage ?? {},
         p_content_hash: params.contentHash,
         p_claim_token: params.claimToken ?? null,
+        p_auto_publish_eligible: params.autoPublishEligible ?? false,
       },
     );
 
@@ -726,7 +731,8 @@ export async function handleModerationRequest(
 
     return jsonResponse({
       ok: true,
-      mode: "recommendation_only",
+      mode: resObj.auto_published === true ? "auto_publish" : "recommendation_only",
+      auto_published: resObj.auto_published === true,
       fallback_manual: params.status !== "completed",
       reason_code: params.reasonCodes[0] ?? params.decision,
       report_id: reportId,
@@ -1019,7 +1025,13 @@ export async function handleModerationRequest(
     });
   }
 
-  // 10. Simpan rekomendasi AI secara atomik (selalu pending_admin di mode recommendation-only)
+  // 10. Simpan hasil AI secara atomik (auto-publish hanya jika flag aktif & memenuhi seluruh syarat)
+  const autoPublishEligible =
+    aiAutoPublishEnabled &&
+    result.parsed.decision === "RELEVANT" &&
+    result.parsed.confidence >= 0.85 &&
+    result.parsed.detected_category === categoryStr;
+
   return await recordRecommendationStrict({
     idempotencyKey: serverJobKey,
     contentHash,
@@ -1031,6 +1043,7 @@ export async function handleModerationRequest(
     status: "completed",
     tokenUsage: result.tokenUsage,
     claimToken,
+    autoPublishEligible,
   });
 }
 

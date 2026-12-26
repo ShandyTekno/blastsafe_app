@@ -49,6 +49,7 @@ function makeValidMp4Bytes(durationMs: number): Uint8Array {
 
 interface MockScenario {
   aiEnabled?: string;
+  aiAutoPublish?: string;
   aiMode?: string;
   geminiKey?: string;
   authUser?: { id: string } | null;
@@ -70,6 +71,7 @@ function createHarness(scenario: MockScenario) {
 
   const envMap: Record<string, string | undefined> = {
     AI_MODERATION_ENABLED: scenario.aiEnabled ?? "true",
+    AI_AUTO_PUBLISH_ENABLED: scenario.aiAutoPublish ?? "false",
     AI_MODERATION_MODE: scenario.aiMode ?? "fixture_only",
     SUPABASE_URL: "https://mock.supabase.co",
     SUPABASE_ANON_KEY: "mock-anon",
@@ -489,4 +491,32 @@ Deno.test("Corrupt MP4 or mismatched image magic bytes fall back without calling
   assertEquals(r2.status, 200);
   assertEquals(b2.fallback_manual, true);
   assertEquals(over15sMp4.getGeminiCalls(), 0);
+});
+
+Deno.test("AI_AUTO_PUBLISH_ENABLED=true sets p_auto_publish_eligible=true only for RELEVANT >= 0.85 matching category", async () => {
+  const hEnabled = createHarness({
+    aiAutoPublish: "true",
+    fixtureAllow: true,
+    recordResult: {
+      save_status: "saved",
+      auto_published: true,
+      publication_state: "published",
+      assessment: { decision: "RELEVANT", confidence: 0.92, status: "completed" },
+    },
+  });
+  const rOk = await handleModerationRequest(hEnabled.makeReq(), hEnabled.deps);
+  const bOk = await rOk.json();
+  assertEquals(rOk.status, 200);
+  assertEquals(bOk.auto_published, true);
+  assertEquals(hEnabled.getLastRecordedArgs()?.p_auto_publish_eligible, true);
+
+  const hDisabled = createHarness({
+    aiAutoPublish: "false",
+    fixtureAllow: true,
+  });
+  const rOff = await handleModerationRequest(hDisabled.makeReq(), hDisabled.deps);
+  const bOff = await rOff.json();
+  assertEquals(rOff.status, 200);
+  assertEquals(bOff.auto_published, false);
+  assertEquals(hDisabled.getLastRecordedArgs()?.p_auto_publish_eligible, false);
 });

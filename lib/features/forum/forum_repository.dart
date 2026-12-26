@@ -5,7 +5,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../app/configuration/app_config.dart';
 import '../../core/models/blast_models.dart';
 import '../../services/database_service.dart';
 import '../public_data/public_data_repository.dart';
@@ -472,19 +471,8 @@ class SupabaseForumRepository implements ForumRepository {
         },
       );
 
-      // Jalankan pemeriksaan AI secara asynchronous tanpa menghambat pengguna.
+      // Durable outbox di-enqueue otomatis oleh finalize_report_upload() di server.
       final effectiveState = finalizedState?.toString();
-      if (AppConfig.aiModerationEnabled &&
-          effectiveState != 'published' &&
-          effectiveState != 'rejected' &&
-          effectiveState != 'removed') {
-        unawaited(
-          _triggerAsyncAiModeration(
-            reportId: reportId,
-            idempotencyKey: draft.idempotencyKey,
-          ),
-        );
-      }
 
       onProgress(1.0);
       _submittedIdempotencyKeys.add(draft.idempotencyKey);
@@ -520,25 +508,6 @@ class SupabaseForumRepository implements ForumRepository {
         errorMessage:
             'Gagal mengunggah laporan ke server. Periksa koneksi Anda lalu coba ulang.',
       );
-    }
-  }
-
-  Future<void> _triggerAsyncAiModeration({
-    required String reportId,
-    required String idempotencyKey,
-  }) async {
-    try {
-      await _client.functions
-          .invoke(
-            'ai-moderate-report',
-            body: {
-              'report_id': reportId,
-              'idempotency_key': idempotencyKey,
-            },
-          )
-          .timeout(const Duration(seconds: 22));
-    } catch (_) {
-      // Fail-closed: laporan tetap tersimpan di pending_validation / pending_admin.
     }
   }
 }

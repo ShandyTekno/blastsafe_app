@@ -1,6 +1,7 @@
 // lib/features/admin/moderation/admin_moderation_repository.dart
 // Abstraksi repository AI Moderation & Admin Moderation Center.
 
+import 'dart:convert';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../app/configuration/app_config.dart';
 import '../../../core/models/blast_models.dart';
@@ -262,16 +263,36 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
     }
 
     try {
-      final response = await _client.functions.invoke(
-        'ai-moderate-report',
-        body: {
-          'report_id': item.post.id,
-          'idempotency_key': 'idem_${item.post.id}',
-        },
-      );
-      final data = response.data;
-      if (data is! Map<String, dynamic>) {
-        throw Exception('Invalid AI response');
+      final response = await _client.functions
+          .invoke(
+            'ai-moderate-report',
+            body: {
+              'report_id': item.post.id,
+              'idempotency_key': 'idem_${item.post.id}',
+            },
+          )
+          .timeout(const Duration(seconds: 28));
+
+      final raw = response.data;
+      Map<String, dynamic>? data;
+      if (raw is Map<String, dynamic>) {
+        data = raw;
+      } else if (raw is Map) {
+        data = Map<String, dynamic>.from(raw);
+      } else if (raw is String && raw.trim().isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          data = Map<String, dynamic>.from(decoded);
+        }
+      }
+      if (data == null) {
+        throw Exception('Respons server AI tidak valid.');
+      }
+
+      if (data['ok'] == false) {
+        throw Exception(
+          data['code']?.toString() ?? 'Pemeriksaan AI ditolak server.',
+        );
       }
 
       // Hormati keputusan admin jika sudah rejected/removed/published
@@ -281,10 +302,27 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
         return item;
       }
 
-      final assessmentMap = data['assessment'] is Map
-          ? Map<String, dynamic>.from(data['assessment'] as Map)
-          : <String, dynamic>{};
-      final decision = assessmentMap['decision']?.toString() ?? 'NEEDS_REVIEW';
+      // Jika server melewati pemanggilan (mis. AI_MODERATION_DISABLED) atau sedang berjalan,
+      // JANGAN memalsukan assessment NEEDS_REVIEW di memori.
+      if (data['skipped'] == true) {
+        final reason = data['reason_code']?.toString() ??
+            data['code']?.toString() ??
+            'AI_MODERATION_SKIPPED';
+        throw Exception('Pemeriksaan AI dilewati server ($reason).');
+      }
+      if (data['in_progress'] == true) {
+        throw Exception('Pemeriksaan AI sedang berjalan; muat ulang sebentar lagi.');
+      }
+
+      final rawAssessment = data['assessment'];
+      if (rawAssessment is! Map) {
+        throw Exception('Data assessment belum tersedia dari server.');
+      }
+      final assessmentMap = Map<String, dynamic>.from(rawAssessment);
+      final decision = assessmentMap['decision']?.toString();
+      if (decision == null || decision.isEmpty) {
+        throw Exception('Keputusan AI kosong dari server.');
+      }
       final isFallback = data['fallback_manual'] == true;
       final summary = AiAssessmentSummary(
         idempotencyKey: 'idem_${item.post.id}',
@@ -313,22 +351,30 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
         detectedCategory: assessmentMap['detected_category']?.toString(),
         confidence: (assessmentMap['confidence'] as num?)?.toDouble(),
         analysisReason: assessmentMap['analysis_reason']?.toString(),
-        status: isFallback ? 'fallback_manual' : 'completed',
+        status: assessmentMap['status']?.toString() ??
+            (isFallback ? 'fallback_manual' : 'completed'),
       );
 
-      // Mode recommendation-only: seluruh laporan tetap diarahkan ke pending_admin.
+      final committedState = data['publication_state']?.toString();
+      final isAutoPublished =
+          data['auto_published'] == true || committedState == 'published';
+
       return item.copyWith(
         post: item.post.copyWith(
-          publicationState: PublicationState.pendingAdmin,
-          publicationSource: PublicationSource.none,
+          publicationState: isAutoPublished
+              ? PublicationState.published
+              : PublicationState.pendingAdmin,
+          publicationSource:
+              isAutoPublished ? PublicationSource.ai : PublicationSource.none,
+          officialVerification: OfficialVerification.unverified,
         ),
         aiAssessment: summary,
       );
-    } catch (_) {
-      return item.copyWith(
-        post: item.post.copyWith(
-          publicationState: PublicationState.pendingValidation,
-        ),
+    } on FunctionException catch (e) {
+      final details = e.details;
+      final code = details is Map ? details['code']?.toString() : null;
+      throw Exception(
+        'Edge Function error HTTP ${e.status}${code != null ? ' ($code)' : ''}',
       );
     }
   }

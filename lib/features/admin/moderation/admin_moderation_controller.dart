@@ -156,20 +156,27 @@ class AdminModerationController extends ChangeNotifier {
       return simulated;
     }
 
-    final updated = await _repo.runAiEvaluation(item: latest);
+    _errorMessage = null;
+    try {
+      final updated = await _repo.runAiEvaluation(item: latest);
 
-    // Cek ulang setelah await (anti-race condition jika admin baru saja reject/remove)
-    final currentAfterAwait = _queue.firstWhere(
-      (q) => q.post.id == item.post.id,
-      orElse: () => item,
-    );
-    if (currentAfterAwait.post.publicationState == PublicationState.rejected ||
-        currentAfterAwait.post.publicationState == PublicationState.removed) {
-      return currentAfterAwait;
+      // Cek ulang setelah await (anti-race condition jika admin baru saja reject/remove)
+      final currentAfterAwait = _queue.firstWhere(
+        (q) => q.post.id == item.post.id,
+        orElse: () => item,
+      );
+      if (currentAfterAwait.post.publicationState == PublicationState.rejected ||
+          currentAfterAwait.post.publicationState == PublicationState.removed) {
+        return currentAfterAwait;
+      }
+
+      _replaceItem(updated);
+      return updated;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return latest;
     }
-
-    _replaceItem(updated);
-    return updated;
   }
 
   Future<bool> approvePublication({
