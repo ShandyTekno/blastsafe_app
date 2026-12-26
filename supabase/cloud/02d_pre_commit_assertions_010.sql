@@ -75,9 +75,9 @@ BEGIN
   END LOOP;
 
   -- Pastikan fungsi internal tidak dapat dieksekusi oleh client
-  IF has_function_privilege('anon', 'public.consume_routing_quota(uuid,integer,integer)', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'public.consume_routing_quota(uuid,integer,integer)', 'EXECUTE')
-     OR has_function_privilege('public', 'public.consume_routing_quota(uuid,integer,integer)', 'EXECUTE') THEN
+  IF has_function_privilege('anon', 'public.consume_routing_quota(uuid,integer,integer,integer)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.consume_routing_quota(uuid,integer,integer,integer)', 'EXECUTE')
+     OR has_function_privilege('public', 'public.consume_routing_quota(uuid,integer,integer,integer)', 'EXECUTE') THEN
     RAISE EXCEPTION 'ASSERTION FAILED: consume_routing_quota must be restricted to service_role';
   END IF;
 
@@ -273,7 +273,7 @@ BEGIN
     RAISE EXCEPTION 'ASSERTION FAILED: active verified admin could not see pending_validation in admin_get_moderation_queue';
   END IF;
 
-  -- 9. Uji status CCTV 'restricted' memenuhi constraint
+  -- 9. Uji status CCTV 'restricted' memenuhi constraint & kuota routing per-user + global
   INSERT INTO public.cctv_cameras (
     id, name, district_id, address, lat, lng, provider_name, stream_type, is_active, health_status
   ) VALUES (
@@ -281,7 +281,21 @@ BEGIN
     'Dishub Test', 'hls', TRUE, 'restricted'
   );
 
+  IF public.consume_routing_quota(v_uid_citizen, 1, 300, 1800) <> 'ok' THEN
+    RAISE EXCEPTION 'ASSERTION FAILED: First routing quota call should succeed';
+  END IF;
+  IF public.consume_routing_quota(v_uid_citizen, 1, 300, 1800) <> 'user_rate_limited' THEN
+    RAISE EXCEPTION 'ASSERTION FAILED: Second routing quota call should hit per-user rate limit';
+  END IF;
+  IF public.consume_routing_quota(v_uid_admin, 20, 300, 0) <> 'global_quota_exceeded' THEN
+    RAISE EXCEPTION 'ASSERTION FAILED: Global quota limit was not enforced';
+  END IF;
+
   -- 10. Bersihkan SELURUH fixture uji sementara sebelum COMMIT
+  DELETE FROM private.routing_rate_limits WHERE user_id IN (v_uid_citizen, v_uid_admin);
+  UPDATE private.routing_global_quota
+  SET request_count = GREATEST(request_count - 1, 0)
+  WHERE quota_date = (pg_catalog.now() AT TIME ZONE 'UTC')::DATE;
   DELETE FROM public.cctv_cameras WHERE id = v_cctv_id;
   DELETE FROM public.report_capture_metadata WHERE report_id LIKE 'assert010_%';
   DELETE FROM public.user_roles WHERE user_id IN (v_uid_citizen, v_uid_admin);

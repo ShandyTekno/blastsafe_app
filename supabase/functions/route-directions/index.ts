@@ -1,9 +1,9 @@
 // supabase/functions/route-directions/index.ts
 // BlastSafe 2.0 — Smart Maps In-App Road Routing via OpenRouteService (HeiGIT)
-// Endpoint resmi terkini: https://api.heigit.org/v2/directions/{profile}/geojson
+// Endpoint resmi terkini: https://api.heigit.org/openrouteservice/v2/directions/{profile}/geojson
 // Keamanan:
 //   - Wajib sesi autentikasi Supabase Auth yang valid (Authorization: Bearer <jwt>).
-//   - Kuota lintas-instance ditegakkan di PostgreSQL (`public.consume_routing_quota`).
+//   - Rate limit per pengguna + kuota harian global lintas-instance di PostgreSQL (`public.consume_routing_quota`).
 //   - `ORS_API_KEY` hanya dibaca dari Supabase Edge Function Secrets (tidak pernah di client/APK/Git).
 
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
@@ -25,6 +25,7 @@ const ALLOWED_PROFILES = new Set([
 const MAX_DISTANCE_KM = 150;
 const QUOTA_MAX_REQUESTS = 20;
 const QUOTA_WINDOW_SECONDS = 300; // 20 permintaan / 5 menit per pengguna
+const GLOBAL_DAILY_QUOTA_MAX = 1800; // Batas harian global (cadangan di bawah batas 2.000/hari Free Tier)
 
 function jsonResponse(payload: Record<string, unknown>, status: number) {
   return new Response(JSON.stringify(payload), {
@@ -124,16 +125,17 @@ serve(async (req: Request) => {
 
   const userId = userData.user.id;
 
-  // 2. Pembatasan kuota lintas-instance di PostgreSQL (service_role)
+  // 2. Pembatasan kuota per pengguna + kuota harian global lintas-instance di PostgreSQL (service_role)
   const adminClient = createClient(supabaseUrl, supabaseServiceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: allowed, error: quotaErr } = await adminClient.rpc(
+  const { data: quotaStatus, error: quotaErr } = await adminClient.rpc(
     "consume_routing_quota",
     {
       p_user_id: userId,
       p_max_requests: QUOTA_MAX_REQUESTS,
       p_window_seconds: QUOTA_WINDOW_SECONDS,
+      p_global_daily_max: GLOBAL_DAILY_QUOTA_MAX,
     },
   );
   if (quotaErr) {
@@ -146,13 +148,24 @@ serve(async (req: Request) => {
       503,
     );
   }
-  if (allowed !== true) {
+  if (quotaStatus === "global_quota_exceeded") {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "GLOBAL_QUOTA_EXCEEDED",
+        message:
+          "Kuota harian layanan rute dalam aplikasi telah tercapai. Silakan gunakan tombol Google Maps untuk navigasi eksternal.",
+      },
+      429,
+    );
+  }
+  if (quotaStatus !== "ok") {
     return jsonResponse(
       {
         ok: false,
         code: "RATE_LIMITED",
         message:
-          "Batas permintaan rute tercapai (maks. 20 permintaan per 5 menit). Coba lagi nanti atau gunakan Google Maps.",
+          "Batas permintaan rute Anda tercapai (maks. 20 permintaan per 5 menit). Coba lagi nanti atau gunakan Google Maps.",
       },
       429,
     );
@@ -222,9 +235,9 @@ serve(async (req: Request) => {
       );
     }
 
-    // Endpoint resmi OpenRouteService HeiGIT terkini (api.heigit.org)
+    // Endpoint resmi OpenRouteService HeiGIT terkini (HTTP POST, urutan koordinat: [longitude, latitude])
     const orsUrl =
-      `https://api.heigit.org/v2/directions/${rawProfile}/geojson`;
+      `https://api.heigit.org/openrouteservice/v2/directions/${rawProfile}/geojson`;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10_000);
 

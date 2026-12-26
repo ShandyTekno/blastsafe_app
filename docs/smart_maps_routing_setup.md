@@ -1,11 +1,15 @@
 # Panduan Konfigurasi Smart Maps In-App Routing (OpenRouteService HeiGIT + Supabase Edge Function)
 
-BlastSafe 2.0 menggunakan **Supabase Edge Function** (`supabase/functions/route-directions/index.ts`) yang memanggil **OpenRouteService (HeiGIT) Directions API** resmi terkini pada domain `https://api.heigit.org/v2/directions/{profile}/geojson`.
+BlastSafe 2.0 menggunakan **Supabase Edge Function** (`supabase/functions/route-directions/index.ts`) yang memanggil **OpenRouteService (HeiGIT) Directions API** resmi terkini melalui HTTP `POST` pada domain:
+
+`https://api.heigit.org/openrouteservice/v2/directions/{profile}/geojson`
+
+Urutan koordinat permintaan adalah `[longitude, latitude]` sesuai spesifikasi GeoJSON OpenRouteService.
 
 ## Keamanan & Pembatasan Kuota
 - `ORS_API_KEY` **tidak pernah** disimpan di source code Flutter, APK, log, atau Git. Kunci hanya disimpan di Supabase Edge Function Secrets.
 - Edge Function **wajib autentikasi pengguna Supabase Auth** (`Authorization: Bearer <jwt>`). Pengguna tamu yang belum masuk tetap dapat memakai tombol fallback **Buka Navigasi di Google Maps**.
-- Kuota dibatasi **20 permintaan per 5 menit per pengguna** secara persisten lintas-instance melalui PostgreSQL (`public.consume_routing_quota` pada Migrasi 010).
+- Kuota dibatasi secara persisten lintas-instance melalui PostgreSQL (`public.consume_routing_quota` pada Migrasi 010): **maks. 20 permintaan per 5 menit per pengguna** DAN **kuota harian global maks. 1.800 permintaan/hari** agar kuota paket API tidak habis oleh banyak akun.
 
 ## Langkah 1 — Mendapatkan API Key Gratis OpenRouteService (HeiGIT)
 1. Buka https://account.heigit.org/ (atau https://openrouteservice.org/dev/#/signup) dan buat akun gratis (tanpa kartu kredit).

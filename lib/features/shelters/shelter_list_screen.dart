@@ -514,6 +514,21 @@ class _EvacuationRouteScreenState extends State<EvacuationRouteScreen> {
     final origin = LatLng(pos.latitude, pos.longitude);
     setState(() => _origin = origin);
 
+    // Pengguna tamu langsung diberikan informasi jelas dan alternatif navigasi eksternal Google Maps.
+    final currentSession = Supabase.instance.client.auth.currentSession;
+    if (currentSession == null) {
+      setState(() {
+        _loadingRoute = false;
+        _polylinePoints = [];
+        _steps = [];
+        _distanceMeters = null;
+        _durationSeconds = null;
+        _routeNotice =
+            'Pratinjau rute jalan di dalam aplikasi memerlukan akun BlastSafe. Anda dapat langsung menggunakan tombol Google Maps di bawah untuk navigasi eksternal.';
+      });
+      return;
+    }
+
     try {
       final resp = await Supabase.instance.client.functions
           .invoke(

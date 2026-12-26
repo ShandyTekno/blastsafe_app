@@ -286,33 +286,59 @@ BEGIN
     CHECK (health_status IN ('live', 'snapshot', 'offline', 'restricted', 'error', 'unsupported', 'inactive'));
 END $$;
 
--- 7. Rate limit lintas-instance untuk Edge Function `route-directions` (khusus service_role)
+-- 7. Rate limit per pengguna + kuota harian global lintas-instance untuk Edge Function `route-directions`
 CREATE TABLE IF NOT EXISTS private.routing_rate_limits (
   user_id UUID PRIMARY KEY,
   window_start TIMESTAMPTZ NOT NULL DEFAULT pg_catalog.now(),
   request_count INTEGER NOT NULL DEFAULT 1
 );
 
+CREATE TABLE IF NOT EXISTS private.routing_global_quota (
+  quota_date DATE PRIMARY KEY,
+  request_count INTEGER NOT NULL DEFAULT 0
+);
+
 REVOKE ALL ON TABLE private.routing_rate_limits FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE private.routing_global_quota FROM PUBLIC, anon, authenticated;
+
+DROP FUNCTION IF EXISTS public.consume_routing_quota(UUID, INTEGER, INTEGER);
 
 CREATE OR REPLACE FUNCTION public.consume_routing_quota(
   p_user_id UUID,
   p_max_requests INTEGER DEFAULT 20,
-  p_window_seconds INTEGER DEFAULT 300
+  p_window_seconds INTEGER DEFAULT 300,
+  p_global_daily_max INTEGER DEFAULT 1800
 )
-RETURNS BOOLEAN
+RETURNS TEXT
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
   v_now TIMESTAMPTZ := pg_catalog.now();
+  v_today DATE := (pg_catalog.now() AT TIME ZONE 'UTC')::DATE;
+  v_global_count INTEGER;
   v_row private.routing_rate_limits%ROWTYPE;
 BEGIN
   IF p_user_id IS NULL THEN
-    RETURN FALSE;
+    RETURN 'unauthorized';
   END IF;
 
+  -- 1. Cek dan kunci kuota harian global agar banyak akun tidak menghabiskan paket API
+  INSERT INTO private.routing_global_quota (quota_date, request_count)
+  VALUES (v_today, 0)
+  ON CONFLICT (quota_date) DO NOTHING;
+
+  SELECT request_count INTO v_global_count
+  FROM private.routing_global_quota
+  WHERE quota_date = v_today
+  FOR UPDATE;
+
+  IF v_global_count >= p_global_daily_max THEN
+    RETURN 'global_quota_exceeded';
+  END IF;
+
+  -- 2. Cek dan kunci rate limit per pengguna
   SELECT * INTO v_row
   FROM private.routing_rate_limits
   WHERE user_id = p_user_id
@@ -321,30 +347,30 @@ BEGIN
   IF NOT FOUND THEN
     INSERT INTO private.routing_rate_limits (user_id, window_start, request_count)
     VALUES (p_user_id, v_now, 1);
-    RETURN TRUE;
-  END IF;
-
-  IF v_row.window_start + pg_catalog.make_interval(secs => p_window_seconds) <= v_now THEN
+  ELSIF v_row.window_start + pg_catalog.make_interval(secs => p_window_seconds) <= v_now THEN
     UPDATE private.routing_rate_limits
     SET window_start = v_now,
         request_count = 1
     WHERE user_id = p_user_id;
-    RETURN TRUE;
+  ELSIF v_row.request_count >= p_max_requests THEN
+    RETURN 'user_rate_limited';
+  ELSE
+    UPDATE private.routing_rate_limits
+    SET request_count = v_row.request_count + 1
+    WHERE user_id = p_user_id;
   END IF;
 
-  IF v_row.request_count >= p_max_requests THEN
-    RETURN FALSE;
-  END IF;
+  -- 3. Catat pemakaian kuota global hanya jika lolos rate limit per pengguna
+  UPDATE private.routing_global_quota
+  SET request_count = request_count + 1
+  WHERE quota_date = v_today;
 
-  UPDATE private.routing_rate_limits
-  SET request_count = v_row.request_count + 1
-  WHERE user_id = p_user_id;
-  RETURN TRUE;
+  RETURN 'ok';
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.consume_routing_quota(UUID, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.consume_routing_quota(UUID, INTEGER, INTEGER) TO service_role;
+REVOKE ALL ON FUNCTION public.consume_routing_quota(UUID, INTEGER, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_routing_quota(UUID, INTEGER, INTEGER, INTEGER) TO service_role;
 
 -- 8. Catat versi migrasi 010 pada schema_migrations
 INSERT INTO supabase_migrations.schema_migrations (version, name)
