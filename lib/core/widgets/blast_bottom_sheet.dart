@@ -62,11 +62,17 @@ Future<bool> showBlastConfirmDialog({
   final result = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text(title, style: AppTypography.titleL),
+      backgroundColor: AppColors.surfaceElevatedOf(ctx),
+      title: Text(
+        title,
+        style: AppTypography.titleL.copyWith(
+          color: AppColors.textPrimaryOf(ctx),
+        ),
+      ),
       content: Text(
         message,
         style: AppTypography.bodyM.copyWith(
-          color: AppColors.onSurfaceSecondary,
+          color: AppColors.textSecondaryOf(ctx),
         ),
       ),
       actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
