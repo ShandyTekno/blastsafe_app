@@ -345,9 +345,11 @@ class AuthController extends ChangeNotifier {
       _pendingEmailForVerification = null;
       _pendingReturnRoute = null;
       _pendingActionLabel = null;
-      // Bersihkan seluruh cache signed URL media privat saat logout.
+      // Bersihkan seluruh cache signed URL media privat & image cache saat logout.
       SupabasePublicDataRepository.clearSignedUrlCache();
       SupabaseForumRepository.clearSignedUrlCache();
+      PaintingBinding.instance.imageCache.clear();
+      PaintingBinding.instance.imageCache.clearLiveImages();
     } finally {
       _isLoading = false;
       if (!deferNotify) notifyListeners();

@@ -73,6 +73,8 @@ class PublicDataController extends ChangeNotifier {
   DateTime? _lastSyncedAt;
 
   MapLayerFilter _activeMapLayer = MapLayerFilter.all;
+  Future<void>? _inFlightRefresh;
+  Future<void>? _inFlightGpsWeather;
 
   PublicDataController({PublicDataRepository? repository})
       : _repo = repository ?? SupabasePublicDataRepository();
@@ -187,7 +189,14 @@ class PublicDataController extends ChangeNotifier {
     await refreshAll();
   }
 
-  Future<void> refreshAll() async {
+  Future<void> refreshAll() {
+    if (_inFlightRefresh != null) return _inFlightRefresh!;
+    final f = _refreshAllInternal().whenComplete(() => _inFlightRefresh = null);
+    _inFlightRefresh = f;
+    return f;
+  }
+
+  Future<void> _refreshAllInternal() async {
     _isLoading = true;
     _loadError = null;
     notifyListeners();
@@ -220,7 +229,15 @@ class PublicDataController extends ChangeNotifier {
     unawaited(refreshGpsAndWeather());
   }
 
-  Future<void> refreshGpsAndWeather() async {
+  Future<void> refreshGpsAndWeather() {
+    if (_inFlightGpsWeather != null) return _inFlightGpsWeather!;
+    final f = _refreshGpsAndWeatherInternal()
+        .whenComplete(() => _inFlightGpsWeather = null);
+    _inFlightGpsWeather = f;
+    return f;
+  }
+
+  Future<void> _refreshGpsAndWeatherInternal() async {
     final gps = await _repo.fetchCurrentGps();
     _gpsPosition = gps.position;
     _gpsPermissionDenied = gps.permissionDenied;

@@ -38,6 +38,7 @@ class ForumController extends ChangeNotifier {
   ForumStatusFilter _statusFilter = ForumStatusFilter.all;
 
   final Map<String, List<ForumComment>> _commentsByReport = {};
+  Future<void>? _inFlightFeed;
 
   ForumController({ForumRepository? repository})
       : _repo = repository ?? SupabaseForumRepository();
@@ -81,7 +82,15 @@ class ForumController extends ChangeNotifier {
   List<ForumComment> commentsFor(String reportId) =>
       List.unmodifiable(_commentsByReport[reportId] ?? const []);
 
-  Future<void> loadFeed({String? currentUserId}) async {
+  Future<void> loadFeed({String? currentUserId}) {
+    if (_inFlightFeed != null) return _inFlightFeed!;
+    final f = _loadFeedInternal(currentUserId: currentUserId)
+        .whenComplete(() => _inFlightFeed = null);
+    _inFlightFeed = f;
+    return f;
+  }
+
+  Future<void> _loadFeedInternal({String? currentUserId}) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();

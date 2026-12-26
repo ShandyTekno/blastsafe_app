@@ -57,12 +57,20 @@ class BlastAvatar extends StatelessWidget {
     final hasHttp = imageUrl != null && imageUrl!.trim().startsWith('http');
     final isDark = AppColors.isDark(context);
 
+    final decodePx = (radius * 2 * 3).round().clamp(96, 360);
+
     Widget avatar = CircleAvatar(
       radius: radius,
       backgroundColor: isDark
           ? AppColors.primaryDarkMode.withOpacity(0.22)
           : AppColors.primaryContainer,
-      backgroundImage: hasHttp ? CachedNetworkImageProvider(imageUrl!) : null,
+      backgroundImage: hasHttp
+          ? CachedNetworkImageProvider(
+              imageUrl!,
+              maxWidth: decodePx,
+              maxHeight: decodePx,
+            )
+          : null,
       child: !hasHttp
           ? Text(
               initial,

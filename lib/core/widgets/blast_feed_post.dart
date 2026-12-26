@@ -168,6 +168,7 @@ class BlastFeedPost extends StatelessWidget {
                                 : CachedNetworkImage(
                                     imageUrl: mediaUrl!,
                                     fit: BoxFit.cover,
+                                    memCacheWidth: 960,
                                     placeholder: (_, __) => Container(
                                       color: AppColors.surfaceSubtleOf(context),
                                     ),

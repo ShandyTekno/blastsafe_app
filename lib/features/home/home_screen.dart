@@ -963,22 +963,26 @@ class _HomeMiniMapPreview extends StatelessWidget {
           ),
           child: Stack(
             children: [
-              FlutterMap(
-                options: MapOptions(
-                  initialCenter: center,
-                  initialZoom: 12.2,
-                  interactionOptions: const InteractionOptions(
-                    flags: InteractiveFlag.none,
+              RepaintBoundary(
+                child: FlutterMap(
+                  options: MapOptions(
+                    initialCenter: center,
+                    initialZoom: 12.2,
+                    interactionOptions: const InteractionOptions(
+                      flags: InteractiveFlag.none,
+                    ),
                   ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.group.blastsafe',
+                      keepBuffer: 1,
+                      panBuffer: 0,
+                    ),
+                    MarkerLayer(markers: markers),
+                  ],
                 ),
-                children: [
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.group.blastsafe',
-                  ),
-                  MarkerLayer(markers: markers),
-                ],
               ),
               Positioned.fill(
                 child: Material(

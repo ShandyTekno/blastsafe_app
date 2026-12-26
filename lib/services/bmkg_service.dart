@@ -2,17 +2,15 @@
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
-// ignore: duplicate_import
-import 'dart:convert';
-// ignore: duplicate_import
-import 'package:http/http.dart' as http;
-// ignore: duplicate_import
-import '../models/app_models.dart';
-import 'package:shared_preferences/shared_preferences.dart'; // Tambahan untuk Caching
 
 class BmkgService {
   static const _apiBase = 'https://api.bmkg.go.id/publik/prakiraan-cuaca';
+  static const Duration _memoryTtl = Duration(minutes: 5);
+  static final Map<String, ({BmkgWeather weather, DateTime fetchedAt})>
+      _memoryCache = {};
+  static final Map<String, Future<BmkgWeather>> _inFlight = {};
 
   // ✅ Daftar kode ADM4 Kota Bandar Lampung (18 = Lampung, 71 = Kota Bandar Lampung)
   // Format: 18.71.[kode_kecamatan].[kode_kelurahan]
@@ -83,9 +81,23 @@ class BmkgService {
   /// Jika adm4 dikirim → pakai lokasi user
   /// Jika null → fallback daftar Bandar Lampung
   Future<BmkgWeather> fetchWeather(
-      [String? adm4, bool skipFallback = false]) async {
+      [String? adm4, bool skipFallback = false]) {
     final targetAdm4 = adm4 ?? adm4List.first;
+    final mem = _memoryCache[targetAdm4];
+    if (mem != null && DateTime.now().difference(mem.fetchedAt) < _memoryTtl) {
+      return Future.value(mem.weather);
+    }
+    final existing = _inFlight[targetAdm4];
+    if (existing != null) return existing;
 
+    final future = _fetchWeatherInternal(adm4, targetAdm4, skipFallback)
+        .whenComplete(() => _inFlight.remove(targetAdm4));
+    _inFlight[targetAdm4] = future;
+    return future;
+  }
+
+  Future<BmkgWeather> _fetchWeatherInternal(
+      String? adm4, String targetAdm4, bool skipFallback) async {
     if (adm4 != null) {
       try {
         final uri = Uri.parse('$_apiBase?adm4=$adm4');
@@ -96,6 +108,7 @@ class BmkgService {
           final parsed = _parse(body);
 
           if (parsed.lokasi.isNotEmpty && parsed.temperature > 0) {
+            _memoryCache[adm4] = (weather: parsed, fetchedAt: DateTime.now());
             await _saveToCache(adm4, parsed); // Simpan ke HP saat sukses
             return parsed;
           }
@@ -113,8 +126,8 @@ class BmkgService {
       return _offlineWeather();
     }
 
-    // Fallback default
-    for (final kode in adm4List) {
+    // Fallback cepat (maksimal 2 endpoint agar tidak menggantung saat offline)
+    for (final kode in adm4List.take(2)) {
       try {
         final uri = Uri.parse('$_apiBase?adm4=$kode');
         final resp = await http.get(uri).timeout(const Duration(seconds: 5));
@@ -124,6 +137,7 @@ class BmkgService {
           final parsed = _parse(body);
 
           if (parsed.lokasi.isNotEmpty && parsed.temperature > 0) {
+            _memoryCache[kode] = (weather: parsed, fetchedAt: DateTime.now());
             await _saveToCache(kode, parsed); // Simpan ke HP
             return parsed;
           }

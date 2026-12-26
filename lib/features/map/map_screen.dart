@@ -794,6 +794,8 @@ class _MapScreenV2State extends State<MapScreenV2>
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.group.blastsafe',
+                keepBuffer: 2,
+                panBuffer: 1,
               ),
               MarkerLayer(markers: markers),
             ],
