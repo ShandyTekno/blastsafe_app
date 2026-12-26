@@ -31,22 +31,28 @@ try {
     -f /work/cloud/02f_pre_commit_assertions_012.sql
 
   if ($LASTEXITCODE -ne 0) {
-    throw "Migrasi 012 atau assertion gagal (exit=$LASTEXITCODE). Transaksi telah di-rollback."
+    throw "TRANSAKSI DIBATALKAN (exit=$LASTEXITCODE): Migrasi 012 atau pre-commit assertion gagal. Seluruh perubahan telah di-rollback."
   }
 
-  Write-Host "2/2 Verifikasi kolom, fungsi & migration history 012..."
+  Write-Host "2/2 Verifikasi pasca-commit kolom, fungsi & migration history 012..."
   $verifySql = @"
 SELECT column_name, data_type
 FROM information_schema.columns
 WHERE table_schema = 'public'
   AND table_name = 'ai_assessments'
-  AND column_name IN ('decision', 'detected_category', 'confidence', 'analysis_reason', 'recommendation_only', 'status');
+  AND column_name IN ('decision', 'detected_category', 'confidence', 'analysis_reason', 'recommendation_only', 'status', 'content_hash', 'job_claimed_at');
 
 SELECT p.proname, p.prosecdef, p.proconfig
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public'
-  AND p.proname IN ('consume_ai_moderation_quota', 'ai_record_recommendation');
+  AND p.proname IN (
+    'ai_verify_fixture_allowlist',
+    'ai_claim_moderation_job',
+    'consume_ai_moderation_quota',
+    'ai_record_token_usage',
+    'ai_record_recommendation'
+  );
 
 SELECT version, name
 FROM supabase_migrations.schema_migrations
@@ -59,7 +65,7 @@ WHERE version = '20261226000012';
     psql "$conn" -v ON_ERROR_STOP=1
 
   if ($LASTEXITCODE -ne 0) {
-    throw "Verifikasi pasca-migrasi 012 gagal (exit=$LASTEXITCODE)."
+    throw "VERIFIKASI PASCA-COMMIT GAGAL (exit=$LASTEXITCODE): Migrasi 012 sudah ter-commit, periksa output verifikasi di atas."
   }
 
   Write-Host "SUKSES: Migrasi 012 berhasil diterapkan dan diverifikasi." -ForegroundColor Green
