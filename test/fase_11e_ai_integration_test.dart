@@ -202,11 +202,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('AI: RELEVANT'), findsOneWidget);
-      expect(find.text('AI: IRRELEVANT'), findsOneWidget);
-      expect(find.text('AI: NEEDS_REVIEW'), findsOneWidget);
+      expect(find.text('AI: Relevan'), findsOneWidget);
+      expect(find.text('AI: Tidak Relevan'), findsOneWidget);
+      expect(find.text('AI: Perlu Ditinjau'), findsOneWidget);
 
-      await tester.tap(find.text('IRRELEVANT'));
+      await tester.tap(find.text('Tidak Relevan'));
       await tester.pump();
 
       expect(find.text('Laporan foto komputer'), findsOneWidget);

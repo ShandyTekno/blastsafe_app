@@ -141,7 +141,7 @@ class AdminModerationController extends ChangeNotifier {
               ? const ['USER_QUOTA_EXCEEDED']
               : (prev?.reasonCodes ?? const ['NEEDS_REVIEW']),
           modelVersion: 'gemini-3.5-flash-lite',
-          policyVersion: 'v1.1 (Mode Pengujian)',
+          policyVersion: 'v1.1 (Simulasi Lokal)',
           evaluatedAt: DateTime.now(),
           decision: overQuota ? 'NEEDS_REVIEW' : prev?.decision,
           detectedCategory: overQuota ? null : prev?.detectedCategory,
@@ -315,11 +315,13 @@ class AdminModerationController extends ChangeNotifier {
     if (!admin.isAdmin || reason.trim().isEmpty) return false;
     final before = item.post.publicationState;
     try {
-      await _repo.removeReport(
-        reportId: item.post.id,
-        actorId: admin.userId ?? 'admin',
-        reason: reason.trim(),
-      );
+      if (!item.post.id.startsWith('demo_11d_')) {
+        await _repo.removeReport(
+          reportId: item.post.id,
+          actorId: admin.userId ?? 'admin',
+          reason: reason.trim(),
+        );
+      }
       _replaceItem(
         item.copyWith(
           post: item.post.copyWith(
@@ -375,9 +377,11 @@ class AdminModerationController extends ChangeNotifier {
 
   List<ModerationQueueItem> _buildDemo11dFixtures() {
     final now = DateTime.now();
+    final actualGeminiTime = DateTime.utc(2026, 12, 26, 8, 31, 32);
     ModerationQueueItem makeDemo({
       required String id,
       required String desc,
+      required String mediaAsset,
       required bool isVideo,
       required String decision,
       required String detectedCategory,
@@ -398,6 +402,7 @@ class AdminModerationController extends ChangeNotifier {
           publicationState: PublicationState.pendingAdmin,
           publicationSource: PublicationSource.none,
           officialVerification: OfficialVerification.unverified,
+          mediaUrl: 'asset:$mediaAsset',
           isVideo: isVideo,
         ),
         aiAssessment: AiAssessmentSummary(
@@ -416,8 +421,8 @@ class AdminModerationController extends ChangeNotifier {
           uncertaintyFlag: decision != 'RELEVANT',
           reasonCodes: [decision],
           modelVersion: 'gemini-3.5-flash-lite',
-          policyVersion: 'v1.1 (Mode Pengujian)',
-          evaluatedAt: now,
+          policyVersion: 'v1.1 (Hasil Live Gemini 11D)',
+          evaluatedAt: actualGeminiTime,
           decision: decision,
           detectedCategory: detectedCategory,
           confidence: confidence,
@@ -432,6 +437,7 @@ class AdminModerationController extends ChangeNotifier {
         id: 'demo_11d_flood_img',
         desc:
             '[Mode Pengujian] Simulasi banjir genangan air setinggi lutut menutupi jalan perumahan saat hujan deras.',
+        mediaAsset: 'assets/demo_11d/rep_fix11d_flood_img.jpg',
         isVideo: false,
         decision: 'NEEDS_REVIEW',
         detectedCategory: 'banjir',
@@ -443,6 +449,7 @@ class AdminModerationController extends ChangeNotifier {
         id: 'demo_11d_computer_img',
         desc:
             '[Mode Pengujian] Laporan banjir deras di jalan utama sekitar lokasi (media objek komputer).',
+        mediaAsset: 'assets/demo_11d/rep_fix11d_computer_img.jpg',
         isVideo: false,
         decision: 'IRRELEVANT',
         detectedCategory: 'tidak_relevan',
@@ -454,6 +461,7 @@ class AdminModerationController extends ChangeNotifier {
         id: 'demo_11d_flood_vid',
         desc:
             '[Mode Pengujian] Video simulasi aliran air banjir dan hujan lebat menggenangi jalan.',
+        mediaAsset: 'assets/demo_11d/rep_fix11d_flood_vid.mp4',
         isVideo: true,
         decision: 'RELEVANT',
         detectedCategory: 'banjir',
@@ -465,6 +473,7 @@ class AdminModerationController extends ChangeNotifier {
         id: 'demo_11d_dry_road_img',
         desc:
             '[Mode Pengujian] Laporan banjir besar merendam seluruh badan jalan (media jalan kering).',
+        mediaAsset: 'assets/demo_11d/rep_fix11d_dry_road_img.jpg',
         isVideo: false,
         decision: 'IRRELEVANT',
         detectedCategory: 'tidak_relevan',

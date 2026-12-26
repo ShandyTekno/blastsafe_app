@@ -18,7 +18,9 @@ class _AppVideoPlayerState extends State<AppVideoPlayer> {
   @override
   void initState() {
     super.initState();
-    if (widget.url != null) {
+    if (widget.url != null && widget.url!.startsWith('asset:')) {
+      _controller = VideoPlayerController.asset(widget.url!.substring(6));
+    } else if (widget.url != null) {
       _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url!));
     } else {
       _controller = VideoPlayerController.file(widget.file!);

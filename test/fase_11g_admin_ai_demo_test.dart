@@ -98,16 +98,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Mode Pengujian AI'), findsOneWidget);
-      expect(find.text('AI: RELEVANT'), findsOneWidget);
-      expect(find.text('AI: NEEDS_REVIEW'), findsOneWidget);
-      expect(find.text('AI: IRRELEVANT'), findsNWidgets(2));
+      expect(find.text('AI: Relevan'), findsOneWidget);
+      expect(find.text('AI: Perlu Ditinjau'), findsOneWidget);
+      expect(find.text('AI: Tidak Relevan'), findsNWidgets(2));
 
       // Nonaktifkan kembali
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
 
       expect(find.text('AI Belum Aktif'), findsOneWidget);
-      expect(find.text('AI: RELEVANT'), findsNothing);
+      expect(find.text('AI: Relevan'), findsNothing);
     },
   );
 
@@ -141,6 +141,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Mode Pengujian'), findsOneWidget);
+      expect(find.text('Pemeriksaan Selesai'), findsOneWidget);
+      expect(find.text('Waktu Pengujian Gemini'), findsOneWidget);
       expect(
         find.text('Periksa Ulang dengan AI (Mode Pengujian)'),
         findsOneWidget,
@@ -151,6 +153,7 @@ void main() {
         await tester.tap(find.text('Periksa Ulang dengan AI (Mode Pengujian)'));
         await tester.pumpAndSettle();
       }
+      expect(find.text('Waktu Simulasi Lokal'), findsOneWidget);
       expect(
         ctrl.allItems.first.aiAssessment?.reasonCodes.first,
         'USER_QUOTA_EXCEEDED',

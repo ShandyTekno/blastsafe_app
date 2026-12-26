@@ -261,9 +261,9 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                   scrollDirection: Axis.horizontal,
                   children: [
                     ('Semua AI', 0),
-                    ('RELEVANT', 1),
-                    ('NEEDS_REVIEW', 2),
-                    ('IRRELEVANT', 3),
+                    ('Relevan', 1),
+                    ('Perlu Ditinjau', 2),
+                    ('Tidak Relevan', 3),
                     ('Belum / Fallback', 4),
                   ].map((e) {
                     return Padding(
@@ -293,8 +293,9 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                 final post = item.post;
                 final hasAvatar = post.authorAvatarUrl != null &&
                     post.authorAvatarUrl!.startsWith('http');
-                final hasMedia =
-                    post.mediaUrl != null && post.mediaUrl!.startsWith('http');
+                final hasMedia = post.mediaUrl != null &&
+                    (post.mediaUrl!.startsWith('http') ||
+                        post.mediaUrl!.startsWith('asset:'));
                 final wibTime =
                     post.createdAt.toUtc().add(const Duration(hours: 7));
 
@@ -383,17 +384,24 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                                             size: 28,
                                           ),
                                         )
-                                      : CachedNetworkImage(
-                                          imageUrl: post.mediaUrl!,
-                                          fit: BoxFit.cover,
-                                          errorWidget: (_, __, ___) => Container(
-                                            color: AppColors.outlineSubtle,
-                                            child: const Icon(
-                                              Icons.image_not_supported_outlined,
-                                              size: 20,
+                                      : post.mediaUrl!.startsWith('asset:')
+                                          ? Image.asset(
+                                              post.mediaUrl!.substring(6),
+                                              fit: BoxFit.cover,
+                                            )
+                                          : CachedNetworkImage(
+                                              imageUrl: post.mediaUrl!,
+                                              fit: BoxFit.cover,
+                                              errorWidget: (_, __, ___) =>
+                                                  Container(
+                                                color: AppColors.outlineSubtle,
+                                                child: const Icon(
+                                                  Icons
+                                                      .image_not_supported_outlined,
+                                                  size: 20,
+                                                ),
+                                              ),
                                             ),
-                                          ),
-                                        ),
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -446,14 +454,14 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
   Widget _buildAiDecisionBadge(dynamic ai) {
     final decision = (ai.decision?.toString() ?? '').toUpperCase();
     final (label, bg, fg) = switch (decision) {
-      'RELEVANT' => ('AI: RELEVANT', AppColors.amanSoft, AppColors.amanText),
+      'RELEVANT' => ('AI: Relevan', AppColors.amanSoft, AppColors.amanText),
       'NEEDS_REVIEW' => (
-          'AI: NEEDS_REVIEW',
+          'AI: Perlu Ditinjau',
           AppColors.waspadaSoft,
           AppColors.waspadaText,
         ),
       'IRRELEVANT' => (
-          'AI: IRRELEVANT',
+          'AI: Tidak Relevan',
           AppColors.bahayaSoft,
           AppColors.bahayaText,
         ),

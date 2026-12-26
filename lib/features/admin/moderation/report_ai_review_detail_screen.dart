@@ -171,7 +171,8 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                   verification: post.officialVerification,
                 ),
                 if (post.mediaUrl != null &&
-                    post.mediaUrl!.startsWith('http')) ...[
+                    (post.mediaUrl!.startsWith('http') ||
+                        post.mediaUrl!.startsWith('asset:'))) ...[
                   const SizedBox(height: 12),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(14),
@@ -179,10 +180,15 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                       aspectRatio: 16 / 9,
                       child: post.isVideo
                           ? AppVideoPlayer(url: post.mediaUrl)
-                          : CachedNetworkImage(
-                              imageUrl: post.mediaUrl!,
-                              fit: BoxFit.cover,
-                            ),
+                          : (post.mediaUrl!.startsWith('asset:')
+                              ? Image.asset(
+                                  post.mediaUrl!.substring(6),
+                                  fit: BoxFit.cover,
+                                )
+                              : CachedNetworkImage(
+                                  imageUrl: post.mediaUrl!,
+                                  fit: BoxFit.cover,
+                                )),
                     ),
                   ),
                 ],
@@ -259,31 +265,138 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                     ),
                   )
                 else ...[
-                  _AiRow('Status Pemeriksaan', ai.status),
-                  _AiRow(
-                    'Rekomendasi AI',
-                    ai.decision ??
-                        (ai.outcome == AiAssessmentOutcome.pass
-                            ? 'RELEVANT'
-                            : 'NEEDS_REVIEW'),
-                  ),
-                  if (ai.detectedCategory != null)
-                    _AiRow('Kategori Terdeteksi', ai.detectedCategory!),
-                  if (ai.confidence != null)
-                    _AiRow(
-                      'Keyakinan Model',
-                      '${(ai.confidence! * 100).round()}% (skor keyakinan model, bukan probabilitas kebenaran kejadian)',
-                    ),
-                  if (ai.analysisReason != null &&
-                      ai.analysisReason!.trim().isNotEmpty)
-                    _AiRow('Alasan Analisis', ai.analysisReason!),
-                  _AiRow(
-                    'Waktu Pemeriksaan',
-                    '${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(ai.evaluatedAt.toUtc().add(const Duration(hours: 7)))} WIB',
-                  ),
-                  _AiRow(
-                    'Versi Model / Prompt',
-                    '${ai.modelVersion} / ${ai.policyVersion}',
+                  Builder(
+                    builder: (context) {
+                      final rawDecision = (ai.decision ??
+                              (ai.outcome == AiAssessmentOutcome.pass
+                                  ? 'RELEVANT'
+                                  : 'NEEDS_REVIEW'))
+                          .toUpperCase();
+                      final (recLabel, recBg, recFg, recColor) =
+                          switch (rawDecision) {
+                        'RELEVANT' => (
+                            'Relevan',
+                            AppColors.amanSoft,
+                            AppColors.amanText,
+                            AppColors.statusAman,
+                          ),
+                        'IRRELEVANT' => (
+                            'Tidak Relevan',
+                            AppColors.bahayaSoft,
+                            AppColors.bahayaText,
+                            AppColors.statusBahaya,
+                          ),
+                        _ => (
+                            'Perlu Ditinjau',
+                            AppColors.waspadaSoft,
+                            AppColors.waspadaText,
+                            AppColors.statusWaspada,
+                          ),
+                      };
+                      final statusLabel = switch (ai.status) {
+                        'completed' => 'Pemeriksaan Selesai',
+                        'fallback_manual' => 'Dialihkan ke Admin',
+                        'timeout' => 'Batas Waktu Terlampaui',
+                        'error' => 'Gagal Sementara',
+                        _ => ai.status,
+                      };
+                      final timeLabel = ai.policyVersion
+                              .contains('Hasil Live Gemini')
+                          ? 'Waktu Pengujian Gemini'
+                          : (ai.policyVersion.contains('Simulasi Lokal')
+                              ? 'Waktu Simulasi Lokal'
+                              : 'Waktu Pemeriksaan');
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Rekomendasi AI',
+                                style: AppTypography.bodyS.copyWith(
+                                  color: AppColors.textSecondaryOf(context),
+                                ),
+                              ),
+                              BlastBadge(
+                                label: recLabel,
+                                backgroundColor: recBg,
+                                foregroundColor: recFg,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          _AiRow('Status Pemeriksaan', statusLabel),
+                          if (ai.detectedCategory != null)
+                            _AiRow('Kategori Terdeteksi', ai.detectedCategory!),
+                          if (ai.confidence != null) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Keyakinan Model',
+                                  style: AppTypography.bodyS.copyWith(
+                                    color: AppColors.textSecondaryOf(context),
+                                  ),
+                                ),
+                                Text(
+                                  '${(ai.confidence! * 100).round()}%',
+                                  style: AppTypography.labelM.copyWith(
+                                    color: recColor,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                value: ai.confidence!.clamp(0.0, 1.0),
+                                minHeight: 8,
+                                backgroundColor: AppColors.outlineSubtle,
+                                valueColor:
+                                    AlwaysStoppedAnimation<Color>(recColor),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Skor keyakinan model, bukan probabilitas kebenaran kejadian.',
+                              style: AppTypography.bodyS.copyWith(
+                                fontSize: 11.5,
+                                color: AppColors.textSecondaryOf(context),
+                              ),
+                            ),
+                          ],
+                          if (ai.analysisReason != null &&
+                              ai.analysisReason!.trim().isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              'Alasan Analisis',
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.textSecondaryOf(context),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              ai.analysisReason!,
+                              textAlign: TextAlign.left,
+                              style: AppTypography.bodyM,
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          _AiRow(
+                            timeLabel,
+                            '${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(ai.evaluatedAt.toUtc().add(const Duration(hours: 7)))} WIB',
+                          ),
+                          _AiRow(
+                            'Versi Model / Prompt',
+                            '${ai.modelVersion} / ${ai.policyVersion}',
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ],
                 if ((AppConfig.aiModerationEnabled ||
