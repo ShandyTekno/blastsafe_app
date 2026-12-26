@@ -87,15 +87,21 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
             padding: const EdgeInsets.only(right: 12),
             child: Center(
               child: BlastBadge(
-                label: AppConfig.aiModerationEnabled
-                    ? 'AI Aktif'
-                    : 'AI Belum Aktif',
-                backgroundColor: AppConfig.aiModerationEnabled
-                    ? AppColors.amanSoft
-                    : AppColors.waspadaSoft,
-                foregroundColor: AppConfig.aiModerationEnabled
-                    ? AppColors.amanText
-                    : AppColors.waspadaText,
+                label: mod.isAiDemoMode
+                    ? 'Mode Pengujian AI'
+                    : (AppConfig.aiModerationEnabled
+                        ? 'AI Aktif'
+                        : 'AI Belum Aktif'),
+                backgroundColor: mod.isAiDemoMode
+                    ? AppColors.purpleSoft
+                    : (AppConfig.aiModerationEnabled
+                        ? AppColors.amanSoft
+                        : AppColors.waspadaSoft),
+                foregroundColor: mod.isAiDemoMode
+                    ? AppColors.purpleText
+                    : (AppConfig.aiModerationEnabled
+                        ? AppColors.amanText
+                        : AppColors.waspadaText),
                 showDot: true,
               ),
             ),
@@ -189,6 +195,27 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            BlastCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: mod.isAiDemoMode,
+                onChanged: mod.toggleAiDemoMode,
+                title: const Text(
+                  'Mode Pengujian AI (Fixture Sintetis 11D)',
+                  style: AppTypography.titleS,
+                ),
+                subtitle: Text(
+                  mod.isAiDemoMode
+                      ? 'Aktif lokal: menampilkan 4 hasil aktual Gemini Fase 11D tanpa mengirim data warga nyata.'
+                      : 'Aktifkan untuk menguji panel rekomendasi, filter, dan periksa ulang AI secara lokal.',
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.textSecondaryOf(context),
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(height: 14),
             BlastSearchField(
               controller: _searchCtrl,
@@ -218,7 +245,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                 }).toList(),
               ),
             ),
-            if (AppConfig.aiModerationEnabled ||
+            if (mod.isAiPanelActive ||
                 mod.allItems.any((i) => i.aiAssessment != null)) ...[
               const SizedBox(height: 8),
               SizedBox(

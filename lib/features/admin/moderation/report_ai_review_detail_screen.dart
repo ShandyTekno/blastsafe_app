@@ -227,22 +227,33 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                       ),
                     ),
                     BlastBadge(
-                      label: !AppConfig.aiModerationEnabled
-                          ? 'AI Belum Aktif'
-                          : (ai == null
-                              ? 'Belum Dianalisis'
-                              : 'Indikasi Awal AI'),
+                      label: mod.isAiDemoMode &&
+                              post.id.startsWith('demo_11d_')
+                          ? 'Mode Pengujian'
+                          : (!mod.isAiPanelActive
+                              ? 'AI Belum Aktif'
+                              : (ai == null
+                                  ? 'Belum Dianalisis'
+                                  : 'Indikasi Awal AI')),
                       backgroundColor: AppColors.purpleSoft,
                       foregroundColor: AppColors.purpleText,
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
-                if (!AppConfig.aiModerationEnabled || ai == null)
+                if ((!mod.isAiPanelActive && ai == null) ||
+                    (!AppConfig.aiModerationEnabled &&
+                        !post.id.startsWith('demo_11d_') &&
+                        ai == null))
                   Text(
-                    !AppConfig.aiModerationEnabled
-                        ? 'Pemeriksaan AI otomatis belum diaktifkan. Keputusan publikasi dan verifikasi resmi sepenuhnya berada di tangan administrator.'
-                        : 'Belum ada catatan evaluasi AI otomatis untuk laporan ini. Keputusan publikasi dan verifikasi berada di tangan administrator.',
+                    'Pemeriksaan AI otomatis belum diaktifkan untuk laporan warga nyata. Keputusan publikasi dan verifikasi resmi sepenuhnya berada di tangan administrator.',
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  )
+                else if (ai == null)
+                  Text(
+                    'Belum ada catatan evaluasi AI otomatis untuk laporan ini. Keputusan publikasi dan verifikasi berada di tangan administrator.',
                     style: AppTypography.bodyS.copyWith(
                       color: AppColors.textSecondaryOf(context),
                     ),
@@ -275,16 +286,20 @@ class ReportAiReviewDetailScreen extends StatelessWidget {
                     '${ai.modelVersion} / ${ai.policyVersion}',
                   ),
                 ],
-                if (AppConfig.aiModerationEnabled &&
+                if ((AppConfig.aiModerationEnabled ||
+                        (mod.isAiDemoMode &&
+                            post.id.startsWith('demo_11d_'))) &&
                     (post.publicationState ==
                             PublicationState.pendingValidation ||
                         post.publicationState ==
                             PublicationState.pendingAdmin)) ...[
                   const SizedBox(height: 12),
                   BlastSecondaryButton(
-                    label: ai == null
-                        ? 'Jalankan Pemeriksaan AI'
-                        : 'Periksa Ulang dengan AI',
+                    label: mod.isAiDemoMode
+                        ? 'Periksa Ulang dengan AI (Mode Pengujian)'
+                        : (ai == null
+                            ? 'Jalankan Pemeriksaan AI'
+                            : 'Periksa Ulang dengan AI'),
                     icon: Icons.refresh_rounded,
                     onPressed: () async {
                       final updated = await context
@@ -486,9 +501,18 @@ class _AiRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: Text(label, style: AppTypography.bodyS)),
-          Text(value, style: AppTypography.labelM),
+          Expanded(flex: 2, child: Text(label, style: AppTypography.bodyS)),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 3,
+            child: Text(
+              value,
+              style: AppTypography.labelM,
+              textAlign: TextAlign.end,
+            ),
+          ),
         ],
       ),
     );

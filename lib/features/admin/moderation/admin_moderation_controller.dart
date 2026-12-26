@@ -2,7 +2,9 @@
 // Controller untuk AI Moderation Center, Antrean Manual, Verifikasi Resmi, dan Moderasi Komentar.
 
 import 'package:flutter/material.dart';
+import '../../../app/configuration/app_config.dart';
 import '../../../core/models/blast_models.dart';
+import '../../forum/forum_models.dart';
 import '../../moderation_status/moderation_models.dart';
 import 'admin_moderation_repository.dart';
 
@@ -14,11 +16,24 @@ class AdminModerationController extends ChangeNotifier {
   List<ModerationActionRecord> _history = [];
   bool _isLoading = false;
   String? _errorMessage;
+  bool _aiDemoMode = false;
+  int _demoReevalCount = 0;
 
   AdminModerationController({AdminModerationRepository? repository})
       : _repo = repository ?? SupabaseAdminModerationRepository();
 
   List<ModerationQueueItem> get allItems => List.unmodifiable(_queue);
+  bool get isAiDemoMode => _aiDemoMode;
+  bool get isAiPanelActive => AppConfig.aiModerationEnabled || _aiDemoMode;
+
+  void toggleAiDemoMode(bool enabled) {
+    _aiDemoMode = enabled;
+    _queue = _queue.where((i) => !i.post.id.startsWith('demo_11d_')).toList();
+    if (enabled) {
+      _queue = [..._buildDemo11dFixtures(), ..._queue];
+    }
+    notifyListeners();
+  }
 
   void clearSessionState() {
     _queue = [];
@@ -26,6 +41,8 @@ class AdminModerationController extends ChangeNotifier {
     _history = [];
     _errorMessage = null;
     _isLoading = false;
+    _aiDemoMode = false;
+    _demoReevalCount = 0;
     notifyListeners();
   }
   List<ModerationQueueItem> get manualReviewQueue => List.unmodifiable(
@@ -76,7 +93,10 @@ class AdminModerationController extends ChangeNotifier {
         _repo.fetchReportedComments(),
         _repo.fetchModerationHistory(),
       ]);
-      _queue = results[0] as List<ModerationQueueItem>;
+      _queue = [
+        if (_aiDemoMode) ..._buildDemo11dFixtures(),
+        ...(results[0] as List<ModerationQueueItem>),
+      ];
       _reportedComments = results[1] as List<ReportedCommentItem>;
       _history = results[2] as List<ModerationActionRecord>;
     } catch (_) {
@@ -98,6 +118,42 @@ class AdminModerationController extends ChangeNotifier {
         latest.post.publicationState == PublicationState.removed ||
         latest.post.publicationState == PublicationState.published) {
       return latest;
+    }
+
+    if (_aiDemoMode && latest.post.id.startsWith('demo_11d_')) {
+      _demoReevalCount++;
+      final overQuota = _demoReevalCount > 5;
+      final prev = latest.aiAssessment;
+      final simulated = latest.copyWith(
+        aiAssessment: AiAssessmentSummary(
+          idempotencyKey: 'demo_idem_${latest.post.id}',
+          outcome: overQuota
+              ? AiAssessmentOutcome.error
+              : (prev?.outcome ?? AiAssessmentOutcome.reviewRequired),
+          mediaRelevance: prev?.mediaRelevance ?? 'uncertain',
+          descriptionConsistency: prev?.descriptionConsistency ?? 'consistent',
+          categoryConsistency: prev?.categoryConsistency ?? 'consistent',
+          policyCompliance: 'compliant',
+          spamOrDuplicate: prev?.spamOrDuplicate ?? 'clean',
+          metadataConsistency: 'consistent',
+          uncertaintyFlag: overQuota || (prev?.uncertaintyFlag ?? true),
+          reasonCodes: overQuota
+              ? const ['USER_QUOTA_EXCEEDED']
+              : (prev?.reasonCodes ?? const ['NEEDS_REVIEW']),
+          modelVersion: 'gemini-3.5-flash-lite',
+          policyVersion: 'v1.1 (Mode Pengujian)',
+          evaluatedAt: DateTime.now(),
+          decision: overQuota ? 'NEEDS_REVIEW' : prev?.decision,
+          detectedCategory: overQuota ? null : prev?.detectedCategory,
+          confidence: overQuota ? null : prev?.confidence,
+          analysisReason: overQuota
+              ? 'Simulasi batas kuota 5/jam tercapai; laporan tetap di antrean manual.'
+              : prev?.analysisReason,
+          status: overQuota ? 'fallback_manual' : 'completed',
+        ),
+      );
+      _replaceItem(simulated);
+      return simulated;
     }
 
     final updated = await _repo.runAiEvaluation(item: latest);
@@ -131,11 +187,13 @@ class AdminModerationController extends ChangeNotifier {
       return false;
     }
     try {
-      await _repo.approvePublication(
-        reportId: item.post.id,
-        actorId: admin.userId ?? 'admin',
-        reason: reason,
-      );
+      if (!item.post.id.startsWith('demo_11d_')) {
+        await _repo.approvePublication(
+          reportId: item.post.id,
+          actorId: admin.userId ?? 'admin',
+          reason: reason,
+        );
+      }
       _replaceItem(
         item.copyWith(
           post: item.post.copyWith(
@@ -175,11 +233,13 @@ class AdminModerationController extends ChangeNotifier {
       return false;
     }
     try {
-      await _repo.officialVerify(
-        reportId: item.post.id,
-        actorId: admin.userId ?? 'admin',
-        evidenceNote: evidenceNote.trim(),
-      );
+      if (!item.post.id.startsWith('demo_11d_')) {
+        await _repo.officialVerify(
+          reportId: item.post.id,
+          actorId: admin.userId ?? 'admin',
+          evidenceNote: evidenceNote.trim(),
+        );
+      }
       _replaceItem(
         item.copyWith(
           post: item.post.copyWith(
@@ -217,11 +277,13 @@ class AdminModerationController extends ChangeNotifier {
       return false;
     }
     try {
-      await _repo.rejectReport(
-        reportId: item.post.id,
-        actorId: admin.userId ?? 'admin',
-        reason: reason.trim(),
-      );
+      if (!item.post.id.startsWith('demo_11d_')) {
+        await _repo.rejectReport(
+          reportId: item.post.id,
+          actorId: admin.userId ?? 'admin',
+          reason: reason.trim(),
+        );
+      }
       _replaceItem(
         item.copyWith(
           post: item.post.copyWith(
@@ -309,6 +371,108 @@ class AdminModerationController extends ChangeNotifier {
     );
     notifyListeners();
     return true;
+  }
+
+  List<ModerationQueueItem> _buildDemo11dFixtures() {
+    final now = DateTime.now();
+    ModerationQueueItem makeDemo({
+      required String id,
+      required String desc,
+      required bool isVideo,
+      required String decision,
+      required String detectedCategory,
+      required double confidence,
+      required String analysisReason,
+    }) {
+      return ModerationQueueItem(
+        post: ForumPost(
+          id: id,
+          authorId: 'demo-fixture',
+          authorName: 'Fixture Sintetis 11D',
+          authorUsername: 'fixture_11d',
+          authorEmailVerified: true,
+          description: desc,
+          location: 'Bandar Lampung (Fixture Sintetis)',
+          createdAt: now,
+          category: ReportCategory.banjir,
+          publicationState: PublicationState.pendingAdmin,
+          publicationSource: PublicationSource.none,
+          officialVerification: OfficialVerification.unverified,
+          isVideo: isVideo,
+        ),
+        aiAssessment: AiAssessmentSummary(
+          idempotencyKey: 'demo_idem_$id',
+          outcome: decision == 'RELEVANT'
+              ? AiAssessmentOutcome.pass
+              : AiAssessmentOutcome.reviewRequired,
+          mediaRelevance: decision == 'RELEVANT' ? 'relevant' : 'uncertain',
+          descriptionConsistency:
+              decision == 'RELEVANT' ? 'consistent' : 'uncertain',
+          categoryConsistency:
+              decision == 'RELEVANT' ? 'consistent' : 'uncertain',
+          policyCompliance: 'compliant',
+          spamOrDuplicate: decision == 'IRRELEVANT' ? 'suspected' : 'clean',
+          metadataConsistency: 'consistent',
+          uncertaintyFlag: decision != 'RELEVANT',
+          reasonCodes: [decision],
+          modelVersion: 'gemini-3.5-flash-lite',
+          policyVersion: 'v1.1 (Mode Pengujian)',
+          evaluatedAt: now,
+          decision: decision,
+          detectedCategory: detectedCategory,
+          confidence: confidence,
+          analysisReason: analysisReason,
+          status: 'completed',
+        ),
+      );
+    }
+
+    return [
+      makeDemo(
+        id: 'demo_11d_flood_img',
+        desc:
+            '[Mode Pengujian] Simulasi banjir genangan air setinggi lutut menutupi jalan perumahan saat hujan deras.',
+        isVideo: false,
+        decision: 'NEEDS_REVIEW',
+        detectedCategory: 'banjir',
+        confidence: 0.70,
+        analysisReason:
+            'Gambar merupakan ilustrasi atau simulasi digital kondisi banjir dan hujan, bukan foto kejadian nyata, namun isi laporan masih sesuai dengan kategori banjir.',
+      ),
+      makeDemo(
+        id: 'demo_11d_computer_img',
+        desc:
+            '[Mode Pengujian] Laporan banjir deras di jalan utama sekitar lokasi (media objek komputer).',
+        isVideo: false,
+        decision: 'IRRELEVANT',
+        detectedCategory: 'tidak_relevan',
+        confidence: 0.99,
+        analysisReason:
+            'Foto menampilkan ilustrasi komputer dan meja yang sama sekali tidak berkaitan dengan laporan banjir.',
+      ),
+      makeDemo(
+        id: 'demo_11d_flood_vid',
+        desc:
+            '[Mode Pengujian] Video simulasi aliran air banjir dan hujan lebat menggenangi jalan.',
+        isVideo: true,
+        decision: 'RELEVANT',
+        detectedCategory: 'banjir',
+        confidence: 0.90,
+        analysisReason:
+            'Media dan deskripsi menunjukkan simulasi genangan air banjir dan hujan yang sesuai dengan kategori yang dipilih.',
+      ),
+      makeDemo(
+        id: 'demo_11d_dry_road_img',
+        desc:
+            '[Mode Pengujian] Laporan banjir besar merendam seluruh badan jalan (media jalan kering).',
+        isVideo: false,
+        decision: 'IRRELEVANT',
+        detectedCategory: 'tidak_relevan',
+        confidence: 0.95,
+        analysisReason:
+            'Foto menunjukkan jalan raya yang kering dan cuaca cerah, tidak sesuai dengan deskripsi dan kategori banjir.',
+      ),
+    ];
   }
 
   void _replaceItem(ModerationQueueItem updated) {
