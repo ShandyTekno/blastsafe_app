@@ -4,6 +4,7 @@
 // Tidak pernah mengklaim tayangan demo/offline sebagai LIVE.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -420,6 +421,7 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
 
   @override
   void dispose() {
+    _controller?.pause();
     _controller?.dispose();
     super.dispose();
   }
@@ -452,7 +454,7 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
     final cam = widget.camera;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: BlastAppBar(
         title: 'Tayangan CCTV',
         actions: [
@@ -531,28 +533,37 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            VideoPlayer(_controller!),
-                            Positioned(
-                              right: 10,
-                              bottom: 10,
-                              child: IconButton.filled(
-                                onPressed: () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => CctvFullscreenScreen(
-                                        cameraName: cam.name,
-                                        controller: _controller!,
+                      : ValueListenableBuilder<VideoPlayerValue>(
+                          valueListenable: _controller!,
+                          builder: (_, val, __) => Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              VideoPlayer(_controller!),
+                              if (val.isBuffering)
+                                const Center(
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              Positioned(
+                                right: 10,
+                                bottom: 10,
+                                child: IconButton.filled(
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => CctvFullscreenScreen(
+                                          cameraName: cam.name,
+                                          controller: _controller!,
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                },
-                                icon: const Icon(Icons.fullscreen_rounded),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.fullscreen_rounded),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                 ),
               ),
@@ -573,13 +584,18 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppColors.surface,
+                          color: AppColors.surfaceSubtleOf(context),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Status Koneksi', style: AppTypography.bodyS),
+                            Text(
+                              'Status Koneksi',
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.textSecondaryOf(context),
+                              ),
+                            ),
                             Text(_effectiveStatus.label, style: AppTypography.titleS),
                           ],
                         ),
@@ -590,13 +606,18 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppColors.surface,
+                          color: AppColors.surfaceSubtleOf(context),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Penyedia Resmi', style: AppTypography.bodyS),
+                            Text(
+                              'Penyedia Resmi',
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.textSecondaryOf(context),
+                              ),
+                            ),
                             Text(cam.providerName, style: AppTypography.titleS),
                           ],
                         ),
@@ -758,8 +779,8 @@ class _OfflineCctvCard extends StatelessWidget {
   }
 }
 
-/// Layar b2_cctv_layar_penuh
-class CctvFullscreenScreen extends StatelessWidget {
+/// Layar b2_cctv_layar_penuh (mode landscape penuh)
+class CctvFullscreenScreen extends StatefulWidget {
   final String cameraName;
   final VideoPlayerController controller;
 
@@ -770,18 +791,45 @@ class CctvFullscreenScreen extends StatelessWidget {
   });
 
   @override
+  State<CctvFullscreenScreen> createState() => _CctvFullscreenScreenState();
+}
+
+class _CctvFullscreenScreenState extends State<CctvFullscreenScreen> {
+  @override
+  void initState() {
+    super.initState();
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  @override
+  void dispose() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: Text(cameraName),
+        title: Text(widget.cameraName),
       ),
       body: Center(
         child: AspectRatio(
-          aspectRatio: controller.value.aspectRatio,
-          child: VideoPlayer(controller),
+          aspectRatio: widget.controller.value.aspectRatio > 0
+              ? widget.controller.value.aspectRatio
+              : 16 / 9,
+          child: VideoPlayer(widget.controller),
         ),
       ),
     );
