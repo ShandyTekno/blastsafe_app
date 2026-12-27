@@ -159,7 +159,11 @@ class _MockNotifRepo implements NotificationRepository {
 
 class _StubPushGateway implements PushNotificationGateway {
   @override
-  Future<FcmDeviceTokenState> initializeForUser(String? userId) async =>
+  Future<FcmDeviceTokenState> initializeForUser(
+    String? userId, {
+    void Function(IncomingPushPayload payload)? onForegroundMessage,
+    void Function(IncomingPushPayload payload)? onNotificationOpened,
+  }) async =>
       FcmDeviceTokenState.unconfigured();
   @override
   Future<FcmDeviceTokenState> requestPermissionAndSyncToken(

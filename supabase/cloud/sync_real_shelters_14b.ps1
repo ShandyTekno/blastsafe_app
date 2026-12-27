@@ -42,96 +42,96 @@ foreach ($did in $dummyIds) {
   Write-Host "  [DELETE] $did"
 }
 
-Write-Host "3/4 Upsert 7 lokasi nyata Bandar Lampung (tanpa foto dummy; image_url = null)..."
+Write-Host "3/4 Upsert 7 kandidat lokasi nyata Bandar Lampung (tanpa kapasitas karangan & tanpa foto dummy)..."
 $realShelters = @(
   @{
     id = "shl_bpbd_prov_lampung"
-    name = "Posko Utama BPBD Provinsi Lampung"
-    address = "Jl. Jenderal Gatot Subroto No. 44, Pahoman, Kec. Enggal, Bandar Lampung"
+    name = "Posko Utama BPBD Provinsi Lampung (Kandidat)"
+    address = "Jl. Jenderal Gatot Subroto No. 44, Pahoman, Kec. Enggal, Bandar Lampung (Belum terverifikasi sebagai shelter pengungsian aktif)"
     district_id = "18.71.17"
     lat = -5.4307
     lng = 105.2742
     type = "Posko Darurat"
     phone = "0721240766"
-    capacity = 100
+    capacity = 0
     currentOccupancy = 0
     image_url = $null
   },
   @{
     id = "shl_masjid_nurussalam_rajabasa"
-    name = "Masjid Nurussalam Rajabasa"
-    address = "Jl. Kapten Abdul Haq, Kel. Rajabasa, Kec. Rajabasa, Bandar Lampung (Riwayat pengungsian situasional)"
+    name = "Masjid Nurussalam Rajabasa (Kandidat)"
+    address = "Jl. Kapten Abdul Haq, Kel. Rajabasa, Kec. Rajabasa, Bandar Lampung (Riwayat pengungsian situasional; belum terverifikasi aktif)"
     district_id = "18.71.10"
     lat = -5.3672
     lng = 105.2395
     type = "Tempat Ibadah"
     phone = "082180992105"
-    capacity = 80
+    capacity = 0
     currentOccupancy = 0
     image_url = $null
   },
   @{
     id = "shl_masjid_baiturrahman_ts"
-    name = "Masjid Baiturrahman Tanjung Senang"
-    address = "Jl. Tanjung Raya Permai No. 13 Blok R, Kel. Pematang Wangi, Kec. Tanjung Senang"
+    name = "Masjid Baiturrahman Tanjung Senang (Kandidat)"
+    address = "Jl. Tanjung Raya Permai No. 13 Blok R, Kel. Pematang Wangi, Kec. Tanjung Senang (Riwayat situasional; belum terverifikasi aktif)"
     district_id = "18.71.11"
     lat = -5.356349
     lng = 105.27976
     type = "Tempat Ibadah"
     phone = "082180992105"
-    capacity = 80
+    capacity = 0
     currentOccupancy = 0
     image_url = $null
   },
   @{
     id = "shl_kec_panjang"
-    name = "Pos Koordinasi Kantor Kecamatan Panjang"
-    address = "Jl. Laksamana Yos Sudarso No. 61, Panjang Selatan, Kec. Panjang"
+    name = "Kantor Kecamatan Panjang (Kandidat Posko)"
+    address = "Jl. Laksamana Yos Sudarso No. 61, Panjang Selatan, Kec. Panjang (Belum terverifikasi sebagai shelter banjir aktif)"
     district_id = "18.71.04"
     lat = -5.4558
     lng = 105.3183
     type = "Kantor Kecamatan"
     phone = "082180992105"
-    capacity = 120
+    capacity = 0
     currentOccupancy = 0
     image_url = $null
   },
   @{
     id = "shl_kec_sukarame"
-    name = "Pos Koordinasi Kantor Kecamatan Sukarame"
-    address = "Perumahan Korpri Blok B6, Jl. Korpri Raya, Kec. Sukarame"
+    name = "Kantor Kecamatan Sukarame (Kandidat Posko)"
+    address = "Perumahan Korpri Blok B6, Jl. Korpri Raya, Kec. Sukarame (Belum terverifikasi sebagai shelter banjir aktif)"
     district_id = "18.71.02"
     lat = -5.3928
     lng = 105.2900
     type = "Kantor Kecamatan"
     phone = "082180992105"
-    capacity = 120
+    capacity = 0
     currentOccupancy = 0
     image_url = $null
   },
   @{
     id = "shl_pkor_wayhalim"
-    name = "Kompleks PKOR Way Halim"
-    address = "Jl. Sumpah Pemuda / Jl. Sultan Agung, Way Halim, Bandar Lampung"
+    name = "Kompleks PKOR Way Halim (Kandidat)"
+    address = "Jl. Sumpah Pemuda / Jl. Sultan Agung, Way Halim, Bandar Lampung (Belum terverifikasi sebagai shelter aktif)"
     district_id = "18.71.15"
     lat = -5.3754895
     lng = 105.2780874
     type = "Fasilitas Publik"
     phone = "082180992105"
-    capacity = 250
+    capacity = 0
     currentOccupancy = 0
     image_url = $null
   },
   @{
     id = "shl_gor_saburai"
-    name = "GOR Saburai Enggal"
-    address = "Jl. Sriwijaya No. 1, Enggal, Kec. Enggal, Bandar Lampung"
+    name = "GOR Saburai Enggal (Kandidat)"
+    address = "Jl. Sriwijaya No. 1, Enggal, Kec. Enggal, Bandar Lampung (Belum terverifikasi sebagai shelter aktif)"
     district_id = "18.71.17"
     lat = -5.428
     lng = 105.261
     type = "Gedung Serbaguna"
     phone = "082180992105"
-    capacity = 300
+    capacity = 0
     currentOccupancy = 0
     image_url = $null
   }

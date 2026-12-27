@@ -163,9 +163,6 @@ class FcmPushService implements PushNotificationGateway {
     return FcmDeviceTokenState(
       isConfigured: true,
       permissionGranted: status.isGranted,
-      tokenPreview: _lastSyncedToken != null && _lastSyncedToken!.length > 10
-          ? '${_lastSyncedToken!.substring(0, 8)}...'
-          : _lastSyncedToken,
       statusMessage: status.isGranted
           ? 'FCM aktif dan terhubung dengan Supabase.'
           : 'Izin notifikasi belum diberikan.',
@@ -221,9 +218,6 @@ class FcmPushService implements PushNotificationGateway {
     return FcmDeviceTokenState(
       isConfigured: true,
       permissionGranted: true,
-      tokenPreview: token != null && token.length > 10
-          ? '${token.substring(0, 8)}...'
-          : token,
       statusMessage: token != null
           ? 'Izin aktif & token perangkat tersinkronisasi.'
           : 'Izin aktif (menunggu token perangkat).',

@@ -89,6 +89,10 @@ BEGIN
     RAISE EXCEPTION 'Hanya administrator aktif yang berwenang mengonfirmasi kondisi jalan.';
   END IF;
 
+  INSERT INTO private.rpc_context (tx_id, scope)
+  VALUES (pg_catalog.txid_current(), 'report_state_mutation')
+  ON CONFLICT DO NOTHING;
+
   UPDATE public.laporan
   SET
     road_access_status = 'normal',
@@ -97,12 +101,15 @@ BEGIN
     updated_at = pg_catalog.now()
   WHERE id = p_report_id;
 
+  DELETE FROM private.rpc_context
+  WHERE tx_id = pg_catalog.txid_current() AND scope = 'report_state_mutation';
+
   IF NOT FOUND THEN
     RETURN FALSE;
   END IF;
 
   INSERT INTO public.admin_audit_logs (
-    actor_id, action, target_type, target_id, details
+    actor_id, action, target_type, target_id, after_state
   ) VALUES (
     v_admin,
     'road_access_resolved',
@@ -115,7 +122,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.admin_resolve_road_access(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.admin_resolve_road_access(TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_resolve_road_access(TEXT) TO authenticated;
 
 -- 3. FASE 14H & 14I: Preferensi notifikasi granular & pencabutan token saat hapus akun
@@ -146,5 +153,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.revoke_my_device_tokens() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.revoke_my_device_tokens() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.revoke_my_device_tokens() TO authenticated;

@@ -422,15 +422,20 @@ class _CctvPortalWebViewScreenState extends State<CctvPortalWebViewScreen> {
             decoration: BoxDecoration(
               color: AppColors.canvasOf(context),
               border: Border(
-                top: BorderSide(color: AppColors.outlineOf(context)),
+                top: BorderSide(color: AppColors.hairlineOf(context)),
               ),
             ),
-            child: Text(
-              'Sumber resmi: Seribu Wajah · ${widget.camera.providerName.isNotEmpty ? widget.camera.providerName : 'Diskominfo Bandar Lampung'}',
-              style: AppTypography.caption.copyWith(
-                color: AppColors.textSecondaryOf(context),
-              ),
-              textAlign: TextAlign.center,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Sumber resmi: Seribu Wajah · ${widget.camera.providerName.isNotEmpty ? widget.camera.providerName : 'Diskominfo Bandar Lampung'}',
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.textSecondaryOf(context),
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ),
           ),
         ],

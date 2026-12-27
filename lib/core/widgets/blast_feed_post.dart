@@ -115,7 +115,7 @@ class BlastFeedPost extends StatelessWidget {
                                     '@$authorUsername · $relativeTime',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: AppTypography.caption.copyWith(
+                                    style: AppTypography.bodyS.copyWith(
                                       color: AppColors.textSecondaryOf(context),
                                     ),
                                   ),

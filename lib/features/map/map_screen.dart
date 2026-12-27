@@ -670,7 +670,8 @@ class _MapScreenV2State extends State<MapScreenV2>
             MapLayerFilter.cuacaEkstrem =>
               r.category == ReportCategory.cuacaEkstrem,
             MapLayerFilter.gangguanJalan =>
-              r.category == ReportCategory.gangguanJalan,
+              r.category == ReportCategory.gangguanJalan ||
+                  r.isActiveRoadDisruption,
             MapLayerFilter.kondisiPulih =>
               r.category == ReportCategory.kondisiPulih,
             _ => false,
@@ -680,9 +681,13 @@ class _MapScreenV2State extends State<MapScreenV2>
       final isStale = r.isStaleWeather();
       final color = (isExpired24h || isStale)
           ? AppColors.outdated
-          : (r.category == ReportCategory.banjir
-              ? AppColors.statusSiaga
-              : AppColors.primary);
+          : (r.isActiveRoadDisruption
+              ? (r.roadAccessStatus == RoadAccessStatus.impassable
+                  ? AppColors.statusBahaya
+                  : AppColors.statusSiaga)
+              : (r.category == ReportCategory.banjir
+                  ? AppColors.statusSiaga
+                  : AppColors.primary));
 
       markers.add(
         Marker(

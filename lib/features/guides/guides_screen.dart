@@ -430,7 +430,7 @@ class _GuidesScreenV2State extends State<GuidesScreenV2> {
               child: LinearProgressIndicator(
                 value: progress,
                 minHeight: 8,
-                backgroundColor: AppColors.outlineOf(context),
+                backgroundColor: AppColors.hairlineOf(context),
                 color: done == total
                     ? AppColors.statusAman
                     : AppColors.primaryOf(context),

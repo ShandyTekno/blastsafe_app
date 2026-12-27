@@ -135,7 +135,7 @@ class ForumPost {
       publicationSource: r.publicationSource,
       officialVerification: r.officialVerification,
       mediaUrl: r.mediaUrl,
-      isVideo: isVideo,
+      isVideo: isVid,
       lat: r.lat,
       lng: r.lng,
       districtId: r.districtId,

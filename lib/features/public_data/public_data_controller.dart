@@ -286,8 +286,9 @@ class PublicDataController extends ChangeNotifier {
     try {
       final lat = _gpsPosition?.latitude ?? -5.4292;
       final lng = _gpsPosition?.longitude ?? 105.2615;
-      final openMeteoFuture =
-          OpenMeteoService().fetchForecast(lat: lat, lng: lng);
+      final openMeteoFuture = _repo is SupabasePublicDataRepository
+          ? OpenMeteoService().fetchForecast(lat: lat, lng: lng)
+          : Future<OpenMeteoForecast?>.value(null);
 
       if (adm4 == null || adm4.trim().isEmpty) {
         _weather = null;

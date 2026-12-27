@@ -413,6 +413,11 @@ class SupabasePublicDataRepository implements PublicDataRepository {
             lat: (m['incident_lat'] as num?)?.toDouble(),
             lng: (m['incident_lng'] as num?)?.toDouble(),
             districtId: m['district_id']?.toString(),
+            roadAccessStatus:
+                RoadAccessStatus.fromDb(m['road_access_status']?.toString()),
+            roadAccessResolvedAt: DateTime.tryParse(
+              m['road_access_resolved_at']?.toString() ?? '',
+            ),
           ),
         );
       }
@@ -472,6 +477,11 @@ class SupabasePublicDataRepository implements PublicDataRepository {
             lat: (m['incident_lat'] as num?)?.toDouble(),
             lng: (m['incident_lng'] as num?)?.toDouble(),
             districtId: m['district_id']?.toString(),
+            roadAccessStatus:
+                RoadAccessStatus.fromDb(m['road_access_status']?.toString()),
+            roadAccessResolvedAt: DateTime.tryParse(
+              m['road_access_resolved_at']?.toString() ?? '',
+            ),
           ),
         );
       }

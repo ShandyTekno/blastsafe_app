@@ -430,37 +430,6 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
   static const String _defaultOfficialPortalUrl =
       'https://seribuwajah.bandarlampungkota.go.id/list';
 
-  Future<void> _openOfficialBrowser() async {
-    final candidate = widget.camera.officialPortalUrl?.trim() ?? '';
-    // Pastikan tidak pernah membuka URL mentah .m3u8/.mp4/stream sebagai portal resmi.
-    final isRawStream = candidate.toLowerCase().contains('.m3u8') ||
-        candidate.toLowerCase().contains('.mp4');
-    final usesDirectoryFallback = candidate.isEmpty || isRawStream;
-    final raw = usesDirectoryFallback ? _defaultOfficialPortalUrl : candidate;
-    if (usesDirectoryFallback) {
-      await Clipboard.setData(ClipboardData(text: widget.camera.name));
-    }
-    final uri = Uri.tryParse(raw);
-    if (uri != null &&
-        (uri.scheme == 'https' || uri.scheme == 'http') &&
-        await canLaunchUrl(uri)) {
-      if (usesDirectoryFallback && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Nama kamera "${widget.camera.name}" disalin untuk pencarian di Daftar Resmi.',
-            ),
-          ),
-        );
-      }
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tidak dapat membuka portal CCTV.')),
-      );
-    }
-  }
-
   void _openPortalWebView() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -644,68 +613,6 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
   }
 }
 
-/// Layar state b2_cctv_buka_di_browser
-class _BrowserFallbackCard extends StatelessWidget {
-  final CctvCamera camera;
-  final VoidCallback onOpenBrowser;
-  final VoidCallback onRetryInApp;
-
-  const _BrowserFallbackCard({
-    required this.camera,
-    required this.onOpenBrowser,
-    required this.onRetryInApp,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return BlastCard(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: const BoxDecoration(
-              color: AppColors.waspadaSoft,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.open_in_browser_rounded,
-              color: AppColors.waspadaText,
-              size: 28,
-            ),
-          ),
-          const SizedBox(height: 14),
-          const Text(
-            'Tayangan ini belum dapat diputar langsung di aplikasi.',
-            textAlign: TextAlign.center,
-            style: AppTypography.titleL,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Format aliran video dari portal penyedia resmi (${camera.providerName}) memerlukan pemutar peramban eksternal untuk ditampilkan.',
-            textAlign: TextAlign.center,
-            style: AppTypography.bodyM.copyWith(
-              color: AppColors.onSurfaceSecondary,
-            ),
-          ),
-          const SizedBox(height: 18),
-          BlastPrimaryButton(
-            label: 'Buka di Browser',
-            icon: Icons.open_in_new_rounded,
-            onPressed: onOpenBrowser,
-          ),
-          const SizedBox(height: 10),
-          BlastSecondaryButton(
-            label: 'Coba Lagi di Aplikasi',
-            onPressed: onRetryInApp,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Layar state b2_cctv_offline_gagal — disederhanakan dengan 2 aksi utama.
 class _OfflineCctvCard extends StatelessWidget {
   final CctvCamera camera;
@@ -770,7 +677,7 @@ class _OfflineCctvCard extends StatelessWidget {
           Text(
             'Tonton melalui portal resmi di dalam BlastSafe.',
             textAlign: TextAlign.center,
-            style: AppTypography.caption.copyWith(
+            style: AppTypography.bodyS.copyWith(
               color: AppColors.textSecondaryOf(context),
             ),
           ),
@@ -784,7 +691,7 @@ class _OfflineCctvCard extends StatelessWidget {
           Text(
             'Muat ulang pemutar video langsung.',
             textAlign: TextAlign.center,
-            style: AppTypography.caption.copyWith(
+            style: AppTypography.bodyS.copyWith(
               color: AppColors.textSecondaryOf(context),
             ),
           ),

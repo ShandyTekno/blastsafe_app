@@ -304,10 +304,10 @@ void main() {
       );
 
       expect(
-        find.text('Tayangan ini belum dapat diputar langsung di aplikasi.'),
+        find.text('Tayangan CCTV Belum Tersedia'),
         findsOneWidget,
       );
-      expect(find.text('Buka di Browser'), findsAtLeastNWidgets(1));
+      expect(find.text('Buka di WebView'), findsAtLeastNWidgets(1));
     });
 
     testWidgets('EmergencyScreenV2 & GuidesScreenV2 work without login or GPS',

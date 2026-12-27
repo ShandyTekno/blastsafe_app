@@ -205,7 +205,7 @@ class _WargaBottomNavBar extends StatelessWidget {
         child: Container(
           height: 64,
           decoration: BoxDecoration(
-            color: (isDark ? AppColors.surfaceDark : Colors.white)
+            color: (isDark ? AppColors.surfaceElevatedDark : Colors.white)
                 .withOpacity(0.95),
             borderRadius: BorderRadius.circular(24),
             border: Border.all(

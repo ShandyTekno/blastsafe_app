@@ -441,7 +441,7 @@ void main() {
         find.byType(SingleChildScrollView).first,
         const Offset(0, -400),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('Kirim Laporan'));
       await tester.pumpAndSettle();
 

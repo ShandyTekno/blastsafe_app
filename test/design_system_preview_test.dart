@@ -124,12 +124,12 @@ void main() {
     await reloaded.initialize();
     expect(reloaded.preference, BlastThemePreference.dark);
 
-    // Jika preferensi lama tersimpan 'system', fallback ke Mode Terang.
+    // Fase 14I: Mengikuti Sistem didukung kembali sebagai opsi tampilan.
     SharedPreferences.setMockInitialValues({'blastsafe_theme_preference_v1': 'system'});
-    final legacyFallback = ThemeController();
-    await legacyFallback.initialize();
-    expect(legacyFallback.preference, BlastThemePreference.light);
-    expect(legacyFallback.themeMode, ThemeMode.light);
+    final systemCtrl = ThemeController();
+    await systemCtrl.initialize();
+    expect(systemCtrl.preference, BlastThemePreference.system);
+    expect(systemCtrl.themeMode, ThemeMode.system);
   });
 
   testWidgets('Render visual komponen Fase 10B.1 (Light & Dark Mode)', (tester) async {

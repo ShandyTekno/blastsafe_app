@@ -654,7 +654,7 @@ class _InfrastructureComplaintTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     address,
-                    style: AppTypography.caption.copyWith(
+                    style: AppTypography.bodyS.copyWith(
                       color: AppColors.textMutedOf(context),
                     ),
                   ),
@@ -767,106 +767,6 @@ class _EmergencyContactTile extends StatelessWidget {
                   Text(
                     contact.phone,
                     style: AppTypography.labelM.copyWith(
-                      color: AppColors.primaryOf(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _InfrastructureComplaintTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String scope;
-  final String address;
-  final String actionLabel;
-  final bool isExternalLink;
-  final VoidCallback onTap;
-
-  const _InfrastructureComplaintTile({
-    required this.icon,
-    required this.title,
-    required this.scope,
-    required this.address,
-    required this.actionLabel,
-    this.isExternalLink = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: AppColors.infoSoft,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: AppColors.infoText, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: AppTypography.titleS.copyWith(
-                      color: AppColors.textPrimaryOf(context),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    scope,
-                    style: AppTypography.bodyS.copyWith(
-                      color: AppColors.textSecondaryOf(context),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    address,
-                    style: AppTypography.caption.copyWith(
-                      color: AppColors.textMutedOf(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceSubtleOf(context),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: AppColors.hairlineOf(context)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    isExternalLink
-                        ? Icons.open_in_new_rounded
-                        : Icons.phone_outlined,
-                    size: 13,
-                    color: AppColors.primaryOf(context),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    actionLabel,
-                    style: AppTypography.labelS.copyWith(
                       color: AppColors.primaryOf(context),
                     ),
                   ),

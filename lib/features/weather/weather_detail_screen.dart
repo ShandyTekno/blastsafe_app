@@ -8,7 +8,6 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/models/blast_models.dart';
-import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_design_widgets.dart';
 import '../../core/widgets/state_views.dart';
@@ -165,10 +164,8 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen> {
                             value: '${w.windSpeed.toInt()} km/j',
                           ),
                           _DetailMetric(
-                            label: 'Jarak Pandang',
-                            value: w.visibility.isNotEmpty
-                                ? w.visibility
-                                : w.windDirection,
+                            label: 'Arah Angin',
+                            value: w.windDirection,
                           ),
                         ],
                       ),
@@ -183,7 +180,7 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen> {
               ),
               if (district.floodLevel == DistrictFloodLevel.siaga ||
                   district.floodLevel == DistrictFloodLevel.bahaya ||
-                  w.weatherCode >= 63) ...[
+                  (int.tryParse(w.weatherCode) ?? 0) >= 63) ...[
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -257,7 +254,7 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen> {
                               ),
                               Text(
                                 'Peluang hujan merupakan prakiraan meteorologi dan tidak sama dengan peluang banjir.',
-                                style: AppTypography.caption.copyWith(
+                                style: AppTypography.bodyS.copyWith(
                                   color: AppColors.textSecondaryOf(context),
                                 ),
                               ),
@@ -451,7 +448,7 @@ class _HourlyRainBarCard extends StatelessWidget {
         children: [
           Text(
             DateFormat('HH:mm', 'id_ID').format(point.time),
-            style: AppTypography.caption.copyWith(
+            style: AppTypography.bodyS.copyWith(
               color: AppColors.textSecondaryOf(context),
             ),
           ),

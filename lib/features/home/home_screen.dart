@@ -30,6 +30,7 @@ import '../forum/report_detail_screen.dart';
 import '../guides/guides_screen.dart';
 import '../notifications/notification_controller.dart';
 import '../public_data/public_data_controller.dart';
+import '../public_data/public_data_repository.dart';
 import '../shelters/shelter_list_screen.dart';
 import '../weather/weather_detail_screen.dart';
 
@@ -1634,7 +1635,7 @@ class _SummaryQuadCell extends StatelessWidget {
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTypography.caption.copyWith(
+            style: AppTypography.bodyS.copyWith(
               color: AppColors.textSecondaryOf(context),
             ),
           ),
@@ -1710,7 +1711,7 @@ class _HomeRoadDisruptionTile extends StatelessWidget {
                         ),
                         child: Text(
                           report.roadAccessStatus.label,
-                          style: AppTypography.caption.copyWith(
+                          style: AppTypography.bodyS.copyWith(
                             color: badgeColor,
                             fontWeight: FontWeight.w700,
                           ),
@@ -1730,7 +1731,7 @@ class _HomeRoadDisruptionTile extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     '$relativeTime · ${report.roadAccessFreshness.label}',
-                    style: AppTypography.caption.copyWith(
+                    style: AppTypography.bodyS.copyWith(
                       color: AppColors.textMutedOf(context),
                     ),
                   ),
@@ -1794,7 +1795,7 @@ class _HomeCctvQuickTile extends StatelessWidget {
                         : camera.providerName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTypography.caption.copyWith(
+                    style: AppTypography.bodyS.copyWith(
                       color: AppColors.textSecondaryOf(context),
                     ),
                   ),
@@ -1812,7 +1813,7 @@ class _HomeCctvQuickTile extends StatelessWidget {
               ),
               child: Text(
                 isLive ? 'LIVE' : 'Portal Resmi',
-                style: AppTypography.caption.copyWith(
+                style: AppTypography.bodyS.copyWith(
                   color: isLive
                       ? AppColors.amanText
                       : AppColors.textSecondaryOf(context),

@@ -140,6 +140,11 @@ class SupabaseForumRepository implements ForumRepository {
             lat: (m['incident_lat'] as num?)?.toDouble(),
             lng: (m['incident_lng'] as num?)?.toDouble(),
             districtId: m['district_id']?.toString(),
+            roadAccessStatus:
+                RoadAccessStatus.fromDb(m['road_access_status']?.toString()),
+            roadAccessResolvedAt: DateTime.tryParse(
+              m['road_access_resolved_at']?.toString() ?? '',
+            ),
             likeCount: (m['like_count'] as num?)?.toInt() ?? 0,
             commentCount: (m['comment_count'] as num?)?.toInt() ?? 0,
           ),
