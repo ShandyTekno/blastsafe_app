@@ -28,13 +28,13 @@ enum DistrictFloodLevel {
   String get label {
     switch (this) {
       case DistrictFloodLevel.aman:
-        return 'Aman';
+        return 'Normal';
       case DistrictFloodLevel.waspada:
         return 'Waspada';
       case DistrictFloodLevel.siaga:
         return 'Siaga';
       case DistrictFloodLevel.bahaya:
-        return 'Bahaya';
+        return 'Darurat';
       case DistrictFloodLevel.unknown:
         return 'Belum Ada Informasi';
     }
@@ -43,12 +43,14 @@ enum DistrictFloodLevel {
   static DistrictFloodLevel fromString(String? value) {
     switch (value?.toLowerCase().trim()) {
       case 'aman':
+      case 'normal':
         return DistrictFloodLevel.aman;
       case 'waspada':
         return DistrictFloodLevel.waspada;
       case 'siaga':
         return DistrictFloodLevel.siaga;
       case 'bahaya':
+      case 'darurat':
         return DistrictFloodLevel.bahaya;
       default:
         return DistrictFloodLevel.unknown;
@@ -357,6 +359,117 @@ class UserSession {
   }
 }
 
+enum DistrictStatusSource {
+  adminManual,
+  bmkgAuto,
+  unavailable;
+
+  String get label {
+    switch (this) {
+      case DistrictStatusSource.adminManual:
+        return 'Ditetapkan Admin';
+      case DistrictStatusSource.bmkgAuto:
+        return 'Otomatis · BMKG';
+      case DistrictStatusSource.unavailable:
+        return 'Data Tidak Tersedia';
+    }
+  }
+}
+
+class BmkgDistrictStatusResolver {
+  const BmkgDistrictStatusResolver._();
+
+  /// Pemetaan kode cuaca resmi BMKG -> status kewaspadaan otomatis.
+  /// Normal bukan jaminan bebas banjir; hanya indikator kewaspadaan cuaca.
+  static DistrictFloodLevel levelFromBmkgCode(
+    String? rawCode, {
+    bool hasActiveWarning = false,
+  }) {
+    if (hasActiveWarning) return DistrictFloodLevel.waspada;
+    final code = rawCode?.trim();
+    if (code == null || code.isEmpty) return DistrictFloodLevel.unknown;
+    switch (code) {
+      case '0':
+      case '1':
+      case '2':
+      case '3':
+      case '4':
+      case '5':
+      case '10':
+      case '45':
+        return DistrictFloodLevel.aman;
+      case '60':
+      case '61':
+      case '63':
+      case '80':
+      case '95':
+      case '97':
+        return DistrictFloodLevel.waspada;
+      default:
+        return DistrictFloodLevel.unknown;
+    }
+  }
+
+  /// Prioritas tunggal:
+  /// 1. Darurat (Admin)
+  /// 2. Siaga (Admin)
+  /// 3. Waspada (BMKG / Peringatan Dini)
+  /// 4. Normal (BMKG)
+  /// 5. Belum Ada Informasi
+  static DistrictInfo applyBmkgWeather(
+    DistrictInfo base, {
+    String? weatherCode,
+    String? weatherDesc,
+    bool hasActiveWarning = false,
+    DateTime? bmkgUpdatedAt,
+    bool bmkgFailed = false,
+  }) {
+    final isManualPriority = base.floodLevel == DistrictFloodLevel.bahaya ||
+        base.floodLevel == DistrictFloodLevel.siaga;
+    if (isManualPriority) {
+      return base.copyWith(
+        statusSource: DistrictStatusSource.adminManual,
+        bmkgWeatherCode: weatherCode ?? base.bmkgWeatherCode,
+        bmkgWeatherDesc: weatherDesc ?? base.bmkgWeatherDesc,
+      );
+    }
+
+    if (bmkgFailed) {
+      return base.copyWith(
+        floodLevel: DistrictFloodLevel.unknown,
+        statusSource: DistrictStatusSource.unavailable,
+        statusNote: 'Data prakiraan BMKG gagal dimuat atau kedaluwarsa.',
+      );
+    }
+
+    final autoLevel = levelFromBmkgCode(
+      weatherCode,
+      hasActiveWarning: hasActiveWarning,
+    );
+    if (autoLevel == DistrictFloodLevel.unknown) {
+      return base.copyWith(
+        floodLevel: DistrictFloodLevel.unknown,
+        statusSource: DistrictStatusSource.unavailable,
+        bmkgWeatherCode: weatherCode,
+        bmkgWeatherDesc: weatherDesc,
+      );
+    }
+
+    return base.copyWith(
+      floodLevel: autoLevel,
+      statusSource: DistrictStatusSource.bmkgAuto,
+      bmkgWeatherCode: weatherCode,
+      bmkgWeatherDesc: weatherDesc,
+      updatedAt: bmkgUpdatedAt ?? base.updatedAt,
+      statusNote: hasActiveWarning
+          ? 'Peringatan dini BMKG aktif ($weatherDesc)'
+          : (weatherDesc != null && weatherDesc.isNotEmpty
+              ? 'Prakiraan BMKG: $weatherDesc (kode $weatherCode)'
+              : base.statusNote),
+    );
+  }
+}
+
 @immutable
 class DistrictInfo {
   final String id;
@@ -364,6 +477,9 @@ class DistrictInfo {
   final String city;
   final String? bmkgAdm4Code;
   final DistrictFloodLevel floodLevel;
+  final DistrictStatusSource statusSource;
+  final String? bmkgWeatherCode;
+  final String? bmkgWeatherDesc;
   final String? statusNote;
   final String? updatedByName;
   final DateTime? updatedAt;
@@ -374,13 +490,29 @@ class DistrictInfo {
     this.city = 'Bandar Lampung',
     this.bmkgAdm4Code,
     this.floodLevel = DistrictFloodLevel.unknown,
+    this.statusSource = DistrictStatusSource.unavailable,
+    this.bmkgWeatherCode,
+    this.bmkgWeatherDesc,
     this.statusNote,
     this.updatedByName,
     this.updatedAt,
   });
 
+  bool get isManualOverride =>
+      statusSource == DistrictStatusSource.adminManual ||
+      floodLevel == DistrictFloodLevel.siaga ||
+      floodLevel == DistrictFloodLevel.bahaya;
+
+  bool get manualNeedsReview =>
+      isManualOverride &&
+      updatedAt != null &&
+      DateTime.now().difference(updatedAt!).inHours >= 24;
+
   DistrictInfo copyWith({
     DistrictFloodLevel? floodLevel,
+    DistrictStatusSource? statusSource,
+    String? bmkgWeatherCode,
+    String? bmkgWeatherDesc,
     String? statusNote,
     String? updatedByName,
     DateTime? updatedAt,
@@ -391,6 +523,9 @@ class DistrictInfo {
       city: city,
       bmkgAdm4Code: bmkgAdm4Code,
       floodLevel: floodLevel ?? this.floodLevel,
+      statusSource: statusSource ?? this.statusSource,
+      bmkgWeatherCode: bmkgWeatherCode ?? this.bmkgWeatherCode,
+      bmkgWeatherDesc: bmkgWeatherDesc ?? this.bmkgWeatherDesc,
       statusNote: statusNote ?? this.statusNote,
       updatedByName: updatedByName ?? this.updatedByName,
       updatedAt: updatedAt ?? this.updatedAt,

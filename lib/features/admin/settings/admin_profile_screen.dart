@@ -8,9 +8,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../app/router/app_router.dart';
+import '../../../app/shells/admin_shell.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_typography.dart';
@@ -18,11 +21,13 @@ import '../../../app/theme/theme_controller.dart';
 import '../../../core/widgets/app_buttons.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/blast_bottom_sheet.dart';
+import '../../../core/widgets/blast_design_widgets.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../auth/auth_controller.dart';
 import '../../auth/username_availability_field.dart';
 import '../../forum/forum_controller.dart';
 import '../../notifications/notification_controller.dart';
+import '../../profile/settings_screens.dart';
 import '../management/admin_management_controller.dart';
 import '../moderation/admin_moderation_controller.dart';
 
@@ -82,31 +87,19 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
         showBack: false,
       ),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.only(
+          bottom: AdminShell.overlayBottomClearance(context) + 24,
+        ),
         children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: AppColors.primaryDark,
-              borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
-            ),
+          // A. Identitas Administrator (Modern Flat Header)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor: Colors.white.withValues(alpha: 0.16),
-                  backgroundImage: (session.avatarUrl != null &&
-                          session.avatarUrl!.startsWith('http'))
-                      ? CachedNetworkImageProvider(session.avatarUrl!)
-                      : null,
-                  child: (session.avatarUrl == null ||
-                          !session.avatarUrl!.startsWith('http'))
-                      ? const Icon(
-                          Icons.admin_panel_settings_rounded,
-                          color: Colors.white,
-                          size: 28,
-                        )
-                      : null,
+                BlastAvatar(
+                  name: session.displayName ?? 'Administrator',
+                  imageUrl: session.avatarUrl,
+                  radius: 30,
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -115,132 +108,277 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                     children: [
                       Text(
                         session.displayName ?? 'Administrator BlastSafe',
-                        style: AppTypography.titleL.copyWith(color: Colors.white),
+                        style: AppTypography.titleL.copyWith(
+                          color: AppColors.textPrimaryOf(context),
+                        ),
                       ),
-                      const SizedBox(height: 2),
                       Text(
-                        '@${session.username ?? "admin"} · ${session.email ?? "-"}',
+                        '@${session.username ?? "admin"}',
                         style: AppTypography.bodyS.copyWith(
-                          color: Colors.white70,
+                          color: AppColors.textSecondaryOf(context),
                         ),
                       ),
                       const SizedBox(height: 6),
                       const BlastBadge(
                         label: 'Administrator Berwenang',
-                        backgroundColor: Colors.white24,
-                        foregroundColor: Colors.white,
+                        backgroundColor: AppColors.primaryContainer,
+                        foregroundColor: AppColors.primary,
                         icon: Icons.verified_user_outlined,
                       ),
                     ],
                   ),
                 ),
+                OutlinedButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AdminEditProfileScreen(),
+                    ),
+                  ),
+                  child: const Text('Edit'),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          _ProfileActionTile(
-            icon: Icons.edit_outlined,
-            title: 'Edit Profil Administrator',
-            subtitle: 'Ubah nama tampilan dan username',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AdminEditProfileScreen(),
+          const BlastHairlineDivider(),
+
+          // B. Akun & Keamanan
+          BlastSettingsGroup(
+            title: 'Akun & Keamanan',
+            children: [
+              BlastSettingsTile(
+                icon: Icons.alternate_email_rounded,
+                title: 'Informasi Akun',
+                subtitle: session.email ?? '-',
+                onTap: () => Navigator.of(context)
+                    .pushNamed(AppRoutes.profileAccountSettings),
               ),
-            ),
-          ),
-          _ProfileActionTile(
-            icon: Icons.security_outlined,
-            title: 'Pengaturan Keamanan & MFA',
-            subtitle: 'Status autentikasi & keamanan sesi admin',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AdminSecuritySettingsScreen(),
+              BlastSettingsTile(
+                icon: Icons.lock_reset_outlined,
+                title: 'Ubah Kata Sandi',
+                subtitle: 'Perbarui kata sandi akun administrator',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AdminChangePasswordScreen(),
+                  ),
+                ),
               ),
-            ),
-          ),
-          _ProfileActionTile(
-            icon: Icons.lock_reset_outlined,
-            title: 'Ubah Kata Sandi',
-            subtitle: 'Perbarui kata sandi akun administrator',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AdminChangePasswordScreen(),
+              BlastSettingsTile(
+                icon: Icons.security_outlined,
+                title: 'Keamanan Akun & MFA',
+                subtitle: 'Status TOTP MFA & keamanan sesi admin',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AdminSecuritySettingsScreen(),
+                  ),
+                ),
               ),
-            ),
-          ),
-          _ProfileActionTile(
-            icon: Icons.history_rounded,
-            title: 'Riwayat Aktivitas Administrator',
-            subtitle: 'Audit perubahan status, moderasi, dan CRUD',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AdminActivityHistoryScreen(),
+              BlastSettingsTile(
+                icon: Icons.privacy_tip_outlined,
+                title: 'Privasi & Data',
+                subtitle: 'Aturan visibilitas & pengelolaan data',
+                onTap: () => Navigator.of(context)
+                    .pushNamed(AppRoutes.profilePrivacySettings),
               ),
-            ),
+            ],
           ),
-          _ProfileActionTile(
-            icon: Icons.visibility_outlined,
-            title: 'Pratinjau Tampilan Warga',
-            subtitle: 'Lihat aplikasi dari sudut pandang masyarakat',
-            onTap: () {
-              auth.enterAdminWargaPreview();
-              Navigator.of(context).pushNamedAndRemoveUntil(
-                AppRoutes.wargaRoot,
-                (_) => false,
-              );
-            },
-          ),
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceSubtleOf(context),
-              borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
-              border: Border.all(color: AppColors.hairlineOf(context)),
-            ),
-            child: SwitchListTile(
-              value: themeCtrl.isDark,
-              onChanged: (v) => themeCtrl.toggleDarkMode(v),
-              secondary: Icon(
-                themeCtrl.isDark
+
+          // C. Preferensi Aplikasi
+          BlastSettingsGroup(
+            title: 'Preferensi Aplikasi',
+            children: [
+              BlastSettingsTile(
+                icon: Icons.notifications_outlined,
+                title: 'Notifikasi',
+                subtitle: 'Preferensi notifikasi operasional',
+                onTap: () => Navigator.of(context)
+                    .pushNamed(AppRoutes.profileNotificationSettings),
+              ),
+              BlastSettingsTile(
+                icon: themeCtrl.isDark
                     ? Icons.dark_mode_outlined
                     : Icons.light_mode_outlined,
-                color: AppColors.primaryOf(context),
-              ),
-              title: Text(
-                'Tampilan Mode Gelap',
-                style: AppTypography.titleS.copyWith(
-                  color: AppColors.textPrimaryOf(context),
+                title: 'Tampilan & Aksesibilitas',
+                subtitle:
+                    '${themeCtrl.preference.label} · ${themeCtrl.fontFamily.label} · ${themeCtrl.textSize.label}',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const DisplayAccessibilityScreen(),
+                  ),
                 ),
               ),
-              subtitle: Text(
-                themeCtrl.isDark ? 'Mode Gelap aktif' : 'Mode Terang aktif',
-                style: AppTypography.bodyS.copyWith(
-                  color: AppColors.textSecondaryOf(context),
+              BlastSettingsTile(
+                icon: Icons.location_on_outlined,
+                title: 'Lokasi & Izin Perangkat',
+                subtitle: 'Atur izin GPS, Kamera & Notifikasi di sistem',
+                onTap: openAppSettings,
+              ),
+              BlastSettingsTile(
+                icon: Icons.cleaning_services_outlined,
+                title: 'Penyimpanan & Cache',
+                subtitle: 'Bersihkan cache gambar & data cuaca lokal',
+                onTap: () async {
+                  final ok = await showBlastConfirmDialog(
+                    context: context,
+                    title: 'Bersihkan Cache Lokal?',
+                    message:
+                        'Cache gambar dan data cuaca sementara akan dihapus. Sesi admin tetap aman.',
+                    confirmLabel: 'Bersihkan',
+                  );
+                  if (!ok || !context.mounted) return;
+                  PaintingBinding.instance.imageCache.clear();
+                  PaintingBinding.instance.imageCache.clearLiveImages();
+                  try {
+                    final prefs = await SharedPreferences.getInstance();
+                    final keys = prefs
+                        .getKeys()
+                        .where((k) => k.startsWith('bmkg_cache_'))
+                        .toList();
+                    for (final k in keys) {
+                      await prefs.remove(k);
+                    }
+                  } catch (_) {}
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Cache lokal berhasil dibersihkan.'),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+
+          // D. Administrasi
+          BlastSettingsGroup(
+            title: 'Administrasi',
+            children: [
+              BlastSettingsTile(
+                icon: Icons.history_rounded,
+                title: 'Riwayat Aktivitas Administrator',
+                subtitle: 'Audit perubahan status, moderasi, dan CRUD',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AdminActivityHistoryScreen(),
+                  ),
                 ),
               ),
-            ),
+              BlastSettingsTile(
+                icon: Icons.visibility_outlined,
+                title: 'Pratinjau Tampilan Warga',
+                subtitle: 'Lihat aplikasi dari sudut pandang masyarakat',
+                onTap: () {
+                  auth.enterAdminWargaPreview();
+                  Navigator.of(context).pushNamedAndRemoveUntil(
+                    AppRoutes.wargaRoot,
+                    (_) => false,
+                  );
+                },
+              ),
+              BlastSettingsTile(
+                icon: Icons.admin_panel_settings_outlined,
+                title: 'Informasi Hak Akses Admin',
+                subtitle: 'Role dikelola server-side melalui RLS & MFA',
+                onTap: () => showBlastBottomSheet<void>(
+                  context: context,
+                  builder: (ctx) => Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Hak Akses Administrator',
+                          style: AppTypography.titleL.copyWith(
+                            color: AppColors.textPrimaryOf(ctx),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Hak akses administrator ditentukan oleh tabel user_roles di Supabase dan diverifikasi oleh fungsi is_active_admin() beserta Row-Level Security.\n\n'
+                          'Pengguna tidak dapat menaikkan perannya sendiri dari aplikasi.',
+                          style: AppTypography.bodyS.copyWith(
+                            color: AppColors.textSecondaryOf(ctx),
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 20),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.statusBahaya,
-              side: const BorderSide(color: AppColors.statusBahaya),
-              minimumSize: const Size(double.infinity, 48),
-            ),
-            onPressed: (_isLoggingOut || auth.isLoading) ? null : _handleLogout,
-            icon: (_isLoggingOut || auth.isLoading)
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.logout_rounded),
-            label: Text(
-              (_isLoggingOut || auth.isLoading)
-                  ? 'Keluar...'
-                  : 'Keluar dari Akun Admin',
-            ),
+
+          // E. Bantuan & Informasi
+          BlastSettingsGroup(
+            title: 'Bantuan & Informasi',
+            children: [
+              BlastSettingsTile(
+                icon: Icons.menu_book_outlined,
+                title: 'Panduan Administrator',
+                subtitle: 'Alur moderasi, status wilayah & lokasi evakuasi',
+                onTap: () => showBlastBottomSheet<void>(
+                  context: context,
+                  builder: (ctx) => Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Panduan Singkat Administrator',
+                          style: AppTypography.titleL.copyWith(
+                            color: AppColors.textPrimaryOf(ctx),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '• Status Normal & Waspada kecamatan mengikuti data resmi BMKG secara otomatis.\n'
+                          '• Gunakan status Siaga atau Darurat hanya saat kondisi lapangan terkonfirmasi.\n'
+                          '• Publikasi AI dan Verifikasi Admin adalah dua tindakan terpisah.\n'
+                          '• Aktifkan Lokasi Evakuasi hanya jika sudah terkonfirmasi operasional.',
+                          style: AppTypography.bodyS.copyWith(
+                            color: AppColors.textSecondaryOf(ctx),
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              BlastSettingsTile(
+                icon: Icons.privacy_tip_outlined,
+                title: 'Kebijakan Privasi',
+                subtitle: 'Perlindungan lokasi, media & data akun',
+                onTap: () => Navigator.of(context)
+                    .pushNamed(AppRoutes.profilePrivacySettings),
+              ),
+              BlastSettingsTile(
+                icon: Icons.info_outline_rounded,
+                title: 'Tentang BlastSafe',
+                subtitle: 'Versi 2.0.0+3 · Bandar Lampung',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AboutBlastSafeScreen(),
+                  ),
+                ),
+              ),
+            ],
           ),
+
+          // F. Keluar dari Akun
+          const SizedBox(height: 8),
+          BlastSettingsTile(
+            icon: Icons.logout_rounded,
+            iconColor: AppColors.statusBahaya,
+            title: (_isLoggingOut || auth.isLoading)
+                ? 'Keluar...'
+                : 'Keluar dari Akun Admin',
+            titleColor: AppColors.statusBahaya,
+            onTap: (_isLoggingOut || auth.isLoading) ? null : _handleLogout,
+          ),
+          const BlastHairlineDivider(),
         ],
       ),
     );

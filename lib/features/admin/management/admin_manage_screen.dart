@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../app/shells/admin_shell.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../../core/widgets/app_header.dart';
@@ -50,10 +51,12 @@ class _AdminManageScreenState extends State<AdminManageScreen> {
         showBack: false,
       ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 28),
+        padding: EdgeInsets.only(
+          bottom: AdminShell.overlayBottomClearance(context) + 24,
+        ),
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
             child: Text(
               'PENGELOLAAN OPERASIONAL',
               style: AppTypography.labelS.copyWith(
@@ -62,68 +65,121 @@ class _AdminManageScreenState extends State<AdminManageScreen> {
               ),
             ),
           ),
-          _ManageHubRow(
-            icon: Icons.map_outlined,
-            color: AppColors.primaryOf(context),
-            title: 'Wilayah & Status Banjir',
-            subtitle: '${pub.districts.length} kecamatan Bandar Lampung',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AdminMonitoringScreen(),
-              ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: [
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _CompactManageGridTile(
+                          icon: Icons.map_outlined,
+                          color: AppColors.primaryOf(context),
+                          title: 'Wilayah & Status',
+                          subtitle: '${pub.districts.length} kecamatan',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AdminMonitoringScreen(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _CompactManageGridTile(
+                          icon: Icons.home_work_outlined,
+                          color: AppColors.statusAman,
+                          title: 'Lokasi Evakuasi',
+                          subtitle:
+                              '${pub.totalShelters} tercatat · ${pub.operationalShelters} aktif',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AdminShelterListScreen(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _CompactManageGridTile(
+                          icon: Icons.videocam_outlined,
+                          color: AppColors.cctv,
+                          title: 'CCTV Publik',
+                          subtitle:
+                              '${pub.cctvCameras.length} terdaftar · $liveCctv live',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AdminCctvListScreen(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _CompactManageGridTile(
+                          icon: Icons.campaign_outlined,
+                          color: AppColors.statusWaspada,
+                          title: 'Pengumuman & Push',
+                          subtitle: 'Broadcast resmi',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AdminBroadcastHubScreen(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _CompactManageGridTile(
+                          icon: Icons.people_outline_rounded,
+                          color: AppColors.primaryOf(context),
+                          title: 'Pengguna & Akun',
+                          subtitle: '${mgmt.users.length} akun terdaftar',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AdminUserListScreen(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _CompactManageGridTile(
+                          icon: Icons.water_damage_outlined,
+                          color: AppColors.statusSiaga,
+                          title: 'Wilayah Rawan Banjir',
+                          subtitle:
+                              '${pub.floodProneZones.length} titik terdokumentasi',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AdminFloodProneListScreen(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          const BlastHairlineDivider(indent: 76),
-          _ManageHubRow(
-            icon: Icons.home_work_outlined,
-            color: AppColors.statusAman,
-            title: 'Kelola Lokasi Evakuasi',
-            subtitle:
-                '${pub.totalShelters} tercatat · ${pub.operationalShelters} operasional · ${pub.unconfirmedShelters} belum terkonfirmasi',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AdminShelterListScreen(),
-              ),
-            ),
-          ),
-          const BlastHairlineDivider(indent: 76),
-          _ManageHubRow(
-            icon: Icons.videocam_outlined,
-            color: AppColors.cctv,
-            title: 'Kelola CCTV Publik',
-            subtitle:
-                '${pub.cctvCameras.length} terdaftar · ${pub.activeCctvCount} aktif · $liveCctv live',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AdminCctvListScreen(),
-              ),
-            ),
-          ),
-          const BlastHairlineDivider(indent: 76),
-          _ManageHubRow(
-            icon: Icons.campaign_outlined,
-            color: AppColors.statusWaspada,
-            title: 'Pusat Pengumuman & Notifikasi',
-            subtitle: 'Broadcast peringatan resmi & riwayat pengiriman',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AdminBroadcastHubScreen(),
-              ),
-            ),
-          ),
-          const BlastHairlineDivider(indent: 76),
-          _ManageHubRow(
-            icon: Icons.people_outline_rounded,
-            color: AppColors.primaryOf(context),
-            title: 'Kelola Pengguna & Akun',
-            subtitle:
-                '${mgmt.users.length} akun terdaftar · Blokir / buka blokir akun',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AdminUserListScreen(),
-              ),
-            ),
-          ),
+          const SizedBox(height: 16),
           const BlastHairlineDivider(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -172,6 +228,72 @@ class _AdminManageScreenState extends State<AdminManageScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CompactManageGridTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _CompactManageGridTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceElevatedOf(context),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.hairlineOf(context)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: color, size: 21),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.titleS.copyWith(
+                color: AppColors.textPrimaryOf(context),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.bodyS.copyWith(
+                fontSize: 11,
+                color: AppColors.textSecondaryOf(context),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

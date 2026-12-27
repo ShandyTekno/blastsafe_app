@@ -212,13 +212,34 @@ class SupabaseAdminManagementRepository implements AdminManagementRepository {
   @override
   Future<List<ManagedUserItem>> fetchUsers() async {
     final res = await _client.rpc('admin_list_users');
+    final avatarMap = <String, String?>{};
+    try {
+      final profRows = await _client
+          .from('profiles')
+          .select('id, avatar_url')
+          .timeout(const Duration(seconds: 8));
+      for (final raw in (profRows as List)) {
+        final pm = Map<String, dynamic>.from(raw as Map);
+        final pid = pm['id']?.toString();
+        final av = pm['avatar_url']?.toString().trim();
+        if (pid != null && av != null && av.isNotEmpty) {
+          avatarMap[pid] = av;
+        }
+      }
+    } catch (_) {}
+
     return (res as List).map((raw) {
       final m = Map<String, dynamic>.from(raw as Map);
+      final uid = m['user_id'].toString();
+      final rpcAvatar = m['avatar_url']?.toString().trim();
+      final resolvedAvatar =
+          (rpcAvatar != null && rpcAvatar.isNotEmpty) ? rpcAvatar : avatarMap[uid];
       return ManagedUserItem(
-        userId: m['user_id'].toString(),
+        userId: uid,
         displayName: m['display_name']?.toString() ?? 'Warga',
         username: m['username']?.toString() ?? 'warga',
         email: m['email']?.toString(),
+        avatarUrl: resolvedAvatar,
         emailVerified: m['email_verified'] == true,
         accountStatus: m['account_status']?.toString() == 'blocked'
             ? AccountStatus.blocked

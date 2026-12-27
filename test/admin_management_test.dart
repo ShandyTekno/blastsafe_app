@@ -521,8 +521,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Pusat Kendali Admin'), findsOneWidget);
-      expect(find.text('2 / 2'), findsOneWidget); // 2 shelters available / 2 total
-      expect(find.text('0 / 1'), findsOneWidget); // 0 active CCTV / 1 total
+      expect(find.text('Lokasi Evakuasi'), findsOneWidget);
+      expect(find.textContaining('2 operasional'), findsOneWidget);
+      expect(find.text('CCTV Terdaftar'), findsOneWidget);
+      expect(find.textContaining('0 aktif Admin'), findsOneWidget);
 
       await tester.pumpWidget(
         MultiProvider(

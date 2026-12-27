@@ -8,6 +8,7 @@ class ManagedUserItem {
   final String displayName;
   final String username;
   final String? email;
+  final String? avatarUrl;
   final bool emailVerified;
   final AccountStatus accountStatus;
   final AccessRole role;
@@ -18,18 +19,23 @@ class ManagedUserItem {
     required this.displayName,
     required this.username,
     this.email,
+    this.avatarUrl,
     this.emailVerified = false,
     this.accountStatus = AccountStatus.active,
     this.role = AccessRole.citizen,
     required this.createdAt,
   });
 
-  ManagedUserItem copyWith({AccountStatus? accountStatus}) {
+  ManagedUserItem copyWith({
+    AccountStatus? accountStatus,
+    String? avatarUrl,
+  }) {
     return ManagedUserItem(
       userId: userId,
       displayName: displayName,
       username: username,
       email: email,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       emailVerified: emailVerified,
       accountStatus: accountStatus ?? this.accountStatus,
       role: role,

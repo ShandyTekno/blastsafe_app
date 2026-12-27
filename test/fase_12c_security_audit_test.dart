@@ -104,7 +104,7 @@ void main() {
 
     test('DistrictFloodLevel.unknown never masquerades as aman', () {
       expect(DistrictFloodLevel.unknown.label, 'Belum Ada Informasi');
-      expect(DistrictFloodLevel.aman.label, 'Aman');
+      expect(DistrictFloodLevel.aman.label, 'Normal');
       expect(DistrictFloodLevel.unknown, isNot(DistrictFloodLevel.aman));
     });
 

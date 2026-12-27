@@ -2,6 +2,8 @@
 // AppShell Admin BlastSafe 2.0 — 5 tab terpisah dari warga:
 // Dashboard — Monitoring — Laporan — Kelola — Profil.
 
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
@@ -28,6 +30,15 @@ class AdminShell extends StatefulWidget {
     this.initialIndex = 0,
     required this.pages,
   });
+
+  static const double navCapsuleHeight = 64.0;
+  static const double navBottomMargin = 12.0;
+
+  static double overlayBottomClearance(BuildContext context) {
+    return MediaQuery.viewPaddingOf(context).bottom +
+        navCapsuleHeight +
+        navBottomMargin;
+  }
 
   static const List<AdminNavItem> items = [
     AdminNavItem(
@@ -104,6 +115,10 @@ class AdminShellState extends State<AdminShell> {
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
+    final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final horizontalMargin = screenWidth < 360 ? 12.0 : 14.0;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -115,91 +130,132 @@ class AdminShellState extends State<AdminShell> {
         _confirmExitApp();
       },
       child: Scaffold(
-        extendBody: true,
         backgroundColor: AppColors.canvasOf(context),
-        body: IndexedStack(
-          index: _currentIndex,
-          children: widget.pages,
-        ),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Container(
-              height: 64,
-              decoration: BoxDecoration(
-                color: (isDark ? AppColors.surfaceElevatedDark : Colors.white)
-                    .withOpacity(0.95),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: AppColors.hairlineOf(context),
-                  width: 0.9,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(isDark ? 0.34 : 0.09),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: List.generate(AdminShell.items.length, (index) {
-                  final item = AdminShell.items[index];
-                  final isActive = index == _currentIndex;
-                  return Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () => switchTab(index),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            curve: Curves.easeOutCubic,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isActive
-                                  ? (isDark
-                                      ? AppColors.primaryDarkMode
-                                          .withOpacity(0.22)
-                                      : AppColors.primaryContainer)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Icon(
-                              isActive ? item.activeIcon : item.icon,
-                              size: 22,
-                              color: isActive
-                                  ? AppColors.primaryOf(context)
-                                  : AppColors.textSecondaryOf(context),
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            item.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.labelS.copyWith(
-                              fontSize: 11,
-                              fontWeight:
-                                  isActive ? FontWeight.w700 : FontWeight.w500,
-                              color: isActive
-                                  ? AppColors.primaryOf(context)
-                                  : AppColors.textSecondaryOf(context),
-                            ),
+        body: Stack(
+          children: [
+            IndexedStack(
+              index: _currentIndex,
+              children: widget.pages,
+            ),
+            if (!isKeyboardOpen)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalMargin,
+                      0,
+                      horizontalMargin,
+                      AdminShell.navBottomMargin,
+                    ),
+                    child: Container(
+                      height: AdminShell.navCapsuleHeight,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black
+                                .withOpacity(isDark ? 0.36 : 0.10),
+                            blurRadius: 18,
+                            offset: const Offset(0, 6),
                           ),
                         ],
                       ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(28),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: (isDark
+                                      ? AppColors.surfaceElevatedDark
+                                      : Colors.white)
+                                  .withOpacity(isDark ? 0.80 : 0.84),
+                              borderRadius: BorderRadius.circular(28),
+                              border: Border.all(
+                                color: (isDark ? Colors.white : Colors.black)
+                                    .withOpacity(isDark ? 0.12 : 0.08),
+                                width: 0.9,
+                              ),
+                            ),
+                            child: Row(
+                              children: List.generate(AdminShell.items.length,
+                                  (index) {
+                                final item = AdminShell.items[index];
+                                final isActive = index == _currentIndex;
+                                return Expanded(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(20),
+                                    onTap: () => switchTab(index),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        AnimatedContainer(
+                                          duration:
+                                              const Duration(milliseconds: 160),
+                                          curve: Curves.easeOutCubic,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isActive
+                                                ? (isDark
+                                                    ? AppColors.primaryDarkMode
+                                                        .withOpacity(0.22)
+                                                    : AppColors
+                                                        .primaryContainer)
+                                                : Colors.transparent,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                          ),
+                                          child: Icon(
+                                            isActive
+                                                ? item.activeIcon
+                                                : item.icon,
+                                            size: 22,
+                                            color: isActive
+                                                ? AppColors.primaryOf(context)
+                                                : AppColors.textSecondaryOf(
+                                                    context,
+                                                  ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          item.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.labelS.copyWith(
+                                            fontSize: 11,
+                                            fontWeight: isActive
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: isActive
+                                                ? AppColors.primaryOf(context)
+                                                : AppColors.textSecondaryOf(
+                                                    context,
+                                                  ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                  );
-                }),
+                  ),
+                ),
               ),
-            ),
-          ),
+          ],
         ),
       ),
     );

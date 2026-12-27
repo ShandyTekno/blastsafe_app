@@ -8,12 +8,14 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../app/configuration/app_config.dart';
+import '../../../app/shells/admin_shell.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../../core/widgets/app_buttons.dart';
 import '../../../core/widgets/app_form_field.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/blast_bottom_sheet.dart';
+import '../../../core/widgets/blast_design_widgets.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../auth/auth_controller.dart';
@@ -112,7 +114,12 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
       body: RefreshIndicator(
         onRefresh: mod.loadAll,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            12,
+            16,
+            AdminShell.overlayBottomClearance(context) + 24,
+          ),
           children: [
             if (kDebugMode) ...[
               BlastCard(
@@ -120,43 +127,46 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                     ? AppColors.purpleSoft.withOpacity(0.55)
                     : null,
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 child: SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   value: mod.isAiDemoMode,
                   onChanged: mod.toggleAiDemoMode,
                   title: const Text(
-                    'Mode Pengujian AI (Fixture Sintetis 11D)',
+                    'Mode Pengujian AI (Fixture 11D)',
                     style: AppTypography.titleS,
                   ),
                   subtitle: Text(
                     mod.isAiDemoMode
-                        ? 'Aktif lokal: menampilkan 4 hasil aktual Gemini Fase 11D tanpa mengirim data warga nyata.'
-                        : 'Aktifkan untuk menguji panel rekomendasi, filter, dan periksa ulang AI secara lokal.',
+                        ? 'Aktif lokal: 4 hasil uji Gemini tanpa data warga nyata.'
+                        : 'Aktifkan untuk menguji panel rekomendasi secara lokal.',
                     style: AppTypography.bodyS.copyWith(
                       color: AppColors.textSecondaryOf(context),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
             ],
-            BlastCard(
-              color: AppColors.infoSoft.withOpacity(0.55),
-              padding: const EdgeInsets.all(14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.infoSoft.withOpacity(0.55),
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Icon(
                     Icons.info_outline_rounded,
-                    size: 18,
+                    size: 16,
                     color: AppColors.infoText,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Lolos Pemeriksaan AI mempublikasikan laporan tanpa mengonfirmasi kebenaran lapangan. Terverifikasi Admin adalah tindakan verifikasi resmi terpisah.',
+                      'Publikasi AI bukan verifikasi resmi lapangan. Verifikasi Admin tetap terpisah.',
                       style: AppTypography.bodyS.copyWith(
+                        fontSize: 12,
                         color: AppColors.infoText,
                       ),
                     ),
@@ -164,38 +174,77 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              childAspectRatio: 1.75,
-              children: [
-                _StatCard(
-                  label: 'Antrean Manual',
-                  value: '${mod.manualReviewQueue.length}',
-                  color: AppColors.statusWaspada,
-                ),
-                _StatCard(
-                  label: 'Publikasi AI',
-                  value: '${mod.aiPublishedItems.length}',
-                  color: AppColors.primary,
-                ),
-                _StatCard(
-                  label: 'Terverifikasi Admin',
-                  value: '${mod.verifiedItems.length}',
-                  color: AppColors.statusAman,
-                ),
-                _StatCard(
-                  label: 'Ditolak / Dihapus',
-                  value: '${mod.rejectedItems.length}',
-                  color: AppColors.statusBahaya,
-                ),
-              ],
+            const SizedBox(height: 10),
+            // Unified Summary Compact 2×2
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.surfaceElevatedOf(context),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.hairlineOf(context)),
+              ),
+              child: Column(
+                children: [
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _CompactReportStatCell(
+                            label: 'Antrean Manual',
+                            value: '${mod.manualReviewQueue.length}',
+                            icon: Icons.hourglass_top_rounded,
+                            color: AppColors.statusWaspada,
+                          ),
+                        ),
+                        VerticalDivider(
+                          width: 1,
+                          thickness: 0.75,
+                          color: AppColors.hairlineOf(context),
+                        ),
+                        Expanded(
+                          child: _CompactReportStatCell(
+                            label: 'Publikasi AI',
+                            value: '${mod.aiPublishedItems.length}',
+                            icon: Icons.auto_awesome_outlined,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const BlastHairlineDivider(),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _CompactReportStatCell(
+                            label: 'Terverifikasi Admin',
+                            value: '${mod.verifiedItems.length}',
+                            icon: Icons.verified_outlined,
+                            color: AppColors.statusAman,
+                          ),
+                        ),
+                        VerticalDivider(
+                          width: 1,
+                          thickness: 0.75,
+                          color: AppColors.hairlineOf(context),
+                        ),
+                        Expanded(
+                          child: _CompactReportStatCell(
+                            label: 'Ditolak / Dihapus',
+                            value: '${mod.rejectedItems.length}',
+                            icon: Icons.block_outlined,
+                            color: AppColors.statusBahaya,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
@@ -223,7 +272,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             BlastSearchField(
               controller: _searchCtrl,
               hint: 'Cari pelapor, deskripsi, atau lokasi...',
@@ -471,6 +520,63 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
       label: label,
       backgroundColor: bg,
       foregroundColor: fg,
+    );
+  }
+}
+
+class _CompactReportStatCell extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
+
+  const _CompactReportStatCell({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  value,
+                  style: AppTypography.titleL.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+                Text(
+                  label,
+                  style: AppTypography.bodyS.copyWith(
+                    fontSize: 11,
+                    color: AppColors.textSecondaryOf(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+        ],
+      ),
     );
   }
 }

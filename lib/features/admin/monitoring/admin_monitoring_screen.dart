@@ -6,11 +6,13 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import '../../../app/shells/admin_shell.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../../core/models/blast_models.dart';
 import '../../../core/widgets/app_buttons.dart';
+import '../../../core/widgets/blast_design_widgets.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../auth/auth_controller.dart';
 import '../../public_data/public_data_controller.dart';
@@ -29,6 +31,30 @@ class _AdminMonitoringScreenState extends State<AdminMonitoringScreen> {
   DistrictFloodLevel? _filterLevel;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<PublicDataController>().refreshAllDistrictWeatherStatuses();
+    });
+  }
+
+  int _priorityRank(DistrictFloodLevel lvl) {
+    switch (lvl) {
+      case DistrictFloodLevel.bahaya:
+        return 0;
+      case DistrictFloodLevel.siaga:
+        return 1;
+      case DistrictFloodLevel.waspada:
+        return 2;
+      case DistrictFloodLevel.aman:
+        return 3;
+      case DistrictFloodLevel.unknown:
+        return 4;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final pub = context.watch<PublicDataController>();
     final districts = pub.districts.where((d) {
@@ -37,16 +63,25 @@ class _AdminMonitoringScreenState extends State<AdminMonitoringScreen> {
       final matchesLevel =
           _filterLevel == null || d.floodLevel == _filterLevel;
       return matchesQuery && matchesLevel;
-    }).toList();
+    }).toList()
+      ..sort((a, b) {
+        final rankCmp =
+            _priorityRank(a.floodLevel).compareTo(_priorityRank(b.floodLevel));
+        if (rankCmp != 0) return rankCmp;
+        return a.name.compareTo(b.name);
+      });
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: AppBar(
         title: const Text('Monitoring Wilayah'),
         actions: [
           IconButton(
-            tooltip: 'Muat ulang data wilayah',
-            onPressed: () => pub.refreshAll(),
+            tooltip: 'Muat ulang data wilayah & BMKG',
+            onPressed: () async {
+              await pub.refreshAll();
+              await pub.refreshAllDistrictWeatherStatuses(force: true);
+            },
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -108,7 +143,10 @@ class _AdminMonitoringScreenState extends State<AdminMonitoringScreen> {
             const SizedBox(height: 8),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: () => pub.refreshAll(),
+                onRefresh: () async {
+                  await pub.refreshAll();
+                  await pub.refreshAllDistrictWeatherStatuses(force: true);
+                },
                 child: districts.isEmpty
                     ? ListView(
                         children: const [
@@ -119,9 +157,12 @@ class _AdminMonitoringScreenState extends State<AdminMonitoringScreen> {
                         ],
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                        padding: EdgeInsets.only(
+                          bottom: AdminShell.overlayBottomClearance(context) + 24,
+                        ),
                         itemCount: districts.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        separatorBuilder: (_, __) =>
+                            const BlastHairlineDivider(indent: 68),
                         itemBuilder: (_, index) {
                           final d = districts[index];
                           return _DistrictTile(
@@ -510,6 +551,9 @@ class _DistrictStatusEditScreenState extends State<DistrictStatusEditScreen> {
     );
     if (ok) {
       await pub.refreshAll();
+      if (_selectedLevel == DistrictFloodLevel.aman) {
+        await pub.refreshAllDistrictWeatherStatuses(force: true);
+      }
     }
     if (!mounted) return;
     setState(() => _submitting = false);
@@ -561,7 +605,22 @@ class _DistrictStatusEditScreenState extends State<DistrictStatusEditScreen> {
               onChanged: (v) {
                 if (v != null) setState(() => _selectedLevel = v);
               },
-              title: FloodStatusBadge(level: lvl),
+              title: Row(
+                children: [
+                  FloodStatusBadge(level: lvl),
+                  if (lvl == DistrictFloodLevel.aman) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Akhiri status manual (kembali ke BMKG)',
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.textSecondaryOf(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
               contentPadding: EdgeInsets.zero,
             ),
           ),
@@ -594,43 +653,114 @@ class _DistrictTile extends StatelessWidget {
 
   const _DistrictTile({required this.district, required this.onTap});
 
+  IconData _weatherIcon(String? code, DistrictFloodLevel level) {
+    if (level == DistrictFloodLevel.bahaya ||
+        level == DistrictFloodLevel.siaga) {
+      return Icons.warning_amber_rounded;
+    }
+    switch (code?.trim()) {
+      case '0':
+        return Icons.wb_sunny_outlined;
+      case '1':
+      case '2':
+        return Icons.wb_cloudy_outlined;
+      case '60':
+      case '61':
+      case '63':
+      case '80':
+        return Icons.grain_rounded;
+      case '95':
+      case '97':
+        return Icons.thunderstorm_outlined;
+      default:
+        return Icons.cloud_outlined;
+    }
+  }
+
+  Color _accent(DistrictFloodLevel level) {
+    switch (level) {
+      case DistrictFloodLevel.bahaya:
+        return AppColors.statusBahaya;
+      case DistrictFloodLevel.siaga:
+        return AppColors.statusSiaga;
+      case DistrictFloodLevel.waspada:
+        return AppColors.statusWaspada;
+      case DistrictFloodLevel.aman:
+        return AppColors.statusAman;
+      case DistrictFloodLevel.unknown:
+        return AppColors.outdated;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final color = _accent(district.floodLevel);
+    final updatedLabel = district.updatedAt != null
+        ? '${DateFormat('HH:mm').format(district.updatedAt!.toUtc().add(const Duration(hours: 7)))} WIB'
+        : null;
+    final metaLine = [
+      district.statusSource.label,
+      if (updatedLabel != null) updatedLabel,
+      if (district.manualNeedsReview) 'Perlu ditinjau',
+    ].join(' · ');
+
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceCard,
-          borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
-          border: Border.all(color: AppColors.outline),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                _weatherIcon(district.bmkgWeatherCode, district.floodLevel),
+                color: color,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     district.name,
-                    style: AppTypography.bodyL.copyWith(
-                      fontWeight: FontWeight.w700,
+                    style: AppTypography.titleS.copyWith(
+                      color: AppColors.textPrimaryOf(context),
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   Text(
-                    district.statusNote ?? 'Belum ada catatan lapangan.',
-                    maxLines: 2,
+                    district.statusNote ??
+                        district.bmkgWeatherDesc ??
+                        'Belum ada catatan lapangan.',
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.bodyS.copyWith(
-                      color: AppColors.onSurfaceSecondary,
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    metaLine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.bodyS.copyWith(
+                      fontSize: 11,
+                      color: district.manualNeedsReview
+                          ? AppColors.statusWaspada
+                          : AppColors.textMutedOf(context),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             FloodStatusBadge(level: district.floodLevel),
           ],
         ),

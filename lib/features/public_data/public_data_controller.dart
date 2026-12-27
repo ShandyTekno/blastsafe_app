@@ -488,6 +488,7 @@ class PublicDataController extends ChangeNotifier {
         _weatherFromCache = res.isFromCache;
         _weatherUnavailable = false;
         _weatherError = null;
+        _applyWeatherToDistrict(adm4: adm4, weather: res.weather!);
       } else if (_weather == null) {
         _weatherFromCache = false;
         _weatherUnavailable = true;
@@ -512,6 +513,92 @@ class PublicDataController extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  Future<void>? _inFlightDistrictBatch;
+  DateTime? _lastDistrictBatchAt;
+
+  void _applyWeatherToDistrict({
+    required String adm4,
+    required BmkgWeather weather,
+  }) {
+    if (_districts.isEmpty) return;
+    _districts = _districts.map((d) {
+      if (d.bmkgAdm4Code == adm4) {
+        return BmkgDistrictStatusResolver.applyBmkgWeather(
+          d,
+          weatherCode: weather.weatherCode,
+          weatherDesc: weather.description,
+          bmkgUpdatedAt: weather.lastUpdated,
+        );
+      }
+      return d;
+    }).toList();
+  }
+
+  /// Pembaruan status otomatis 20 kecamatan dari BMKG dengan batching terbatas (maks 4 paralel)
+  /// dan cache 5 menit agar tidak mengirim request berulang saat widget rebuild.
+  Future<void> refreshAllDistrictWeatherStatuses({bool force = false}) {
+    if (_inFlightDistrictBatch != null) return _inFlightDistrictBatch!;
+    if (!force &&
+        _lastDistrictBatchAt != null &&
+        DateTime.now().difference(_lastDistrictBatchAt!) <
+            const Duration(minutes: 5)) {
+      return Future.value();
+    }
+    final f = _refreshAllDistrictWeatherStatusesInternal()
+        .whenComplete(() => _inFlightDistrictBatch = null);
+    _inFlightDistrictBatch = f;
+    return f;
+  }
+
+  Future<void> _refreshAllDistrictWeatherStatusesInternal() async {
+    if (_districts.isEmpty) return;
+    final snapshot = List<DistrictInfo>.from(_districts);
+    final updated = <String, DistrictInfo>{};
+
+    for (var i = 0; i < snapshot.length; i += 4) {
+      final chunk = snapshot.skip(i).take(4).toList();
+      await Future.wait(
+        chunk.map((d) async {
+          final adm4 = d.bmkgAdm4Code;
+          if (adm4 == null || adm4.trim().isEmpty) {
+            updated[d.id] = BmkgDistrictStatusResolver.applyBmkgWeather(
+              d,
+              bmkgFailed: true,
+            );
+            return;
+          }
+          try {
+            final res = await _repo
+                .fetchWeatherForAdm4(adm4)
+                .timeout(const Duration(seconds: 6));
+            if (res.weather != null) {
+              updated[d.id] = BmkgDistrictStatusResolver.applyBmkgWeather(
+                d,
+                weatherCode: res.weather!.weatherCode,
+                weatherDesc: res.weather!.description,
+                bmkgUpdatedAt: res.weather!.lastUpdated,
+              );
+            } else {
+              updated[d.id] = BmkgDistrictStatusResolver.applyBmkgWeather(
+                d,
+                bmkgFailed: true,
+              );
+            }
+          } catch (_) {
+            updated[d.id] = BmkgDistrictStatusResolver.applyBmkgWeather(
+              d,
+              bmkgFailed: true,
+            );
+          }
+        }),
+      );
+    }
+
+    _districts = _districts.map((d) => updated[d.id] ?? d).toList();
+    _lastDistrictBatchAt = DateTime.now();
+    notifyListeners();
   }
 
   void setMapLayer(MapLayerFilter layer) {

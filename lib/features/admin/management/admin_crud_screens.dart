@@ -14,6 +14,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../../core/models/blast_models.dart';
 import '../../../core/widgets/app_buttons.dart';
+import '../../../core/widgets/blast_design_widgets.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../../models/app_models.dart';
 import '../../../services/reverse_geocoding_service.dart';
@@ -1410,16 +1411,10 @@ class _AdminUserListScreenState extends State<AdminUserListScreen> {
                             ),
                             child: Row(
                               children: [
-                                CircleAvatar(
-                                  backgroundColor: AppColors.primaryContainer,
-                                  child: Text(
-                                    user.displayName.isNotEmpty
-                                        ? user.displayName[0].toUpperCase()
-                                        : '?',
-                                    style: AppTypography.labelL.copyWith(
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
+                                BlastAvatar(
+                                  name: user.displayName,
+                                  imageUrl: user.avatarUrl,
+                                  radius: 22,
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -1429,19 +1424,28 @@ class _AdminUserListScreenState extends State<AdminUserListScreen> {
                                     children: [
                                       Text(
                                         user.displayName,
-                                        style: AppTypography.bodyL.copyWith(
-                                          fontWeight: FontWeight.w700,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.titleS.copyWith(
+                                          color: AppColors.textPrimaryOf(
+                                            context,
+                                          ),
                                         ),
                                       ),
                                       Text(
-                                        '@${user.username} · ${user.emailVerified ? "Email Terverifikasi" : "Belum Verifikasi"}',
+                                        '@${user.username} · ${user.emailVerified ? "Terverifikasi" : "Belum Verifikasi"}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: AppTypography.bodyS.copyWith(
-                                          color: AppColors.onSurfaceSecondary,
+                                          color: AppColors.textSecondaryOf(
+                                            context,
+                                          ),
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
+                                const SizedBox(width: 8),
                                 BlastBadge(
                                   label: blocked ? 'Diblokir' : 'Aktif',
                                   backgroundColor: blocked
@@ -1450,6 +1454,12 @@ class _AdminUserListScreenState extends State<AdminUserListScreen> {
                                   foregroundColor: blocked
                                       ? AppColors.statusBahaya
                                       : AppColors.statusAman,
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: AppColors.textMutedOf(context),
+                                  size: 20,
                                 ),
                               ],
                             ),
@@ -1498,12 +1508,30 @@ class AdminUserDetailScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(current.displayName, style: AppTypography.headlineM),
-                Text(
-                  '@${current.username}',
-                  style: AppTypography.bodyS.copyWith(
-                    color: AppColors.onSurfaceSecondary,
-                  ),
+                Row(
+                  children: [
+                    BlastAvatar(
+                      name: current.displayName,
+                      imageUrl: current.avatarUrl,
+                      radius: 26,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(current.displayName,
+                              style: AppTypography.headlineM),
+                          Text(
+                            '@${current.username}',
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.onSurfaceSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 _DetailRow(
@@ -1812,6 +1840,83 @@ class _DetailRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class AdminFloodProneListScreen extends StatelessWidget {
+  const AdminFloodProneListScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final pub = context.watch<PublicDataController>();
+    final zones = pub.floodProneZones;
+
+    return Scaffold(
+      backgroundColor: AppColors.canvasOf(context),
+      appBar: AppBar(title: const Text('Wilayah Rawan Banjir')),
+      body: ListView.separated(
+        padding: const EdgeInsets.only(bottom: 28),
+        itemCount: zones.length,
+        separatorBuilder: (_, __) => const BlastHairlineDivider(indent: 16),
+        itemBuilder: (ctx, i) {
+          final z = zones[i];
+          final isActive =
+              z.status == FloodProneZoneStatus.banjirAktifTerkonfirmasi;
+          final badgeColor = isActive
+              ? AppColors.statusBahaya
+              : z.status == FloodProneZoneStatus.surutTerkendali
+                  ? AppColors.statusAman
+                  : AppColors.statusSiaga;
+          final softColor = isActive
+              ? AppColors.bahayaSoft
+              : z.status == FloodProneZoneStatus.surutTerkendali
+                  ? AppColors.amanSoft
+                  : AppColors.siagaSoft;
+
+          return ListTile(
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            title: Text(
+              z.name,
+              style: AppTypography.titleS.copyWith(
+                color: AppColors.textPrimaryOf(ctx),
+              ),
+            ),
+            subtitle: Text(
+              'Kec. ${z.districtName} · 24 Des 2026 · ${z.sourceName}\n${z.historySummary}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.bodyS.copyWith(
+                color: AppColors.textSecondaryOf(ctx),
+              ),
+            ),
+            trailing: PopupMenuButton<FloodProneZoneStatus>(
+              onSelected: (next) {
+                pub.updateFloodProneZoneStatus(z.id, next);
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(
+                    content: Text('${z.name} diperbarui ke ${next.label}.'),
+                  ),
+                );
+              },
+              itemBuilder: (_) => FloodProneZoneStatus.values
+                  .map(
+                    (st) => PopupMenuItem<FloodProneZoneStatus>(
+                      value: st,
+                      child: Text(st.label),
+                    ),
+                  )
+                  .toList(),
+              child: BlastBadge(
+                label: z.status.label,
+                backgroundColor: softColor,
+                foregroundColor: badgeColor,
+              ),
+            ),
+          );
+        },
       ),
     );
   }

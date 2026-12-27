@@ -6,11 +6,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../../../app/shells/admin_shell.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../../core/models/blast_models.dart';
 import '../../../core/widgets/blast_brand_logo.dart';
+import '../../../core/widgets/blast_design_widgets.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../auth/auth_controller.dart';
@@ -48,6 +50,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       mod.loadAll(),
       mgmt.loadAll(),
     ]);
+    await pub.refreshAllDistrictWeatherStatuses();
   }
 
   @override
@@ -66,21 +69,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final verifiedCount = mod.verifiedItems.length;
 
     final districts = pub.districts;
-    final dangerCount = districts
-        .where((d) =>
-            d.floodLevel == DistrictFloodLevel.bahaya ||
-            d.floodLevel == DistrictFloodLevel.siaga)
+    final daruratCount = districts
+        .where((d) => d.floodLevel == DistrictFloodLevel.bahaya)
+        .length;
+    final siagaCount = districts
+        .where((d) => d.floodLevel == DistrictFloodLevel.siaga)
         .length;
     final waspadaCount = districts
         .where((d) => d.floodLevel == DistrictFloodLevel.waspada)
         .length;
-    final amanCount = districts
+    final normalCount = districts
         .where((d) => d.floodLevel == DistrictFloodLevel.aman)
         .length;
     final unknownCount = districts
         .where((d) => d.floodLevel == DistrictFloodLevel.unknown)
         .length;
 
+    final liveCctvCount = pub.cctvCameras
+        .where((c) => c.isActive && c.healthStatus == CctvStreamStatus.live)
+        .length;
     final offlineCctvCount = pub.cctvCameras
         .where((c) => !c.isActive || c.healthStatus != CctvStreamStatus.live)
         .length;
@@ -101,7 +108,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ]);
           },
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              14,
+              16,
+              AdminShell.overlayBottomClearance(context) + 24,
+            ),
             children: [
               // Header Command Center
               Row(
@@ -182,92 +194,123 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   totalUsers == 0)
                 const BlastLoadingSkeleton(itemCount: 3, itemHeight: 100),
 
-              // Grid Metrik Utama (Kanonik)
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 1.52,
-                children: [
-                  _MetricTile(
-                    label: 'Pengguna Terdaftar',
-                    value: '$totalUsers',
-                    subtitle:
-                        '${mgmt.users.where((u) => u.emailVerified).length} terverifikasi',
-                    icon: Icons.people_alt_outlined,
-                    color: AppColors.primary,
+              // Unified Ringkasan Operasional (2 kolom × 3 baris)
+              _UnifiedOpsSummaryCard(
+                rows: [
+                  (
+                    _OpsStatSpec(
+                      value: '$totalUsers',
+                      title: 'Pengguna Terdaftar',
+                      subtitle:
+                          '${mgmt.users.where((u) => u.emailVerified).length} terverifikasi',
+                      icon: Icons.people_alt_outlined,
+                      color: AppColors.primary,
+                    ),
+                    _OpsStatSpec(
+                      value: '$totalReports',
+                      title: 'Total Laporan Masuk',
+                      subtitle: '$publishedCount tayang · $rejectedCount ditolak',
+                      icon: Icons.article_outlined,
+                      color: AppColors.primaryDark,
+                    ),
                   ),
-                  _MetricTile(
-                    label: 'Total Laporan Masuk',
-                    value: '$totalReports',
-                    subtitle: '$publishedCount tayang · $rejectedCount ditolak',
-                    icon: Icons.article_outlined,
-                    color: AppColors.primaryDark,
+                  (
+                    _OpsStatSpec(
+                      value: '$pendingCount',
+                      title: 'Menunggu Validasi',
+                      subtitle: 'Antrean moderasi manual',
+                      icon: Icons.hourglass_top_rounded,
+                      color: pendingCount > 0
+                          ? AppColors.statusWaspada
+                          : AppColors.statusAman,
+                    ),
+                    _OpsStatSpec(
+                      value: '$aiPublishedCount',
+                      title: 'Publikasi AI',
+                      subtitle: '$verifiedCount terverifikasi resmi',
+                      icon: Icons.auto_awesome_outlined,
+                      color: AppColors.cctv,
+                    ),
                   ),
-                  _MetricTile(
-                    label: 'Menunggu Pemeriksaan',
-                    value: '$pendingCount',
-                    subtitle: 'Antrean moderasi manual',
-                    icon: Icons.hourglass_top_rounded,
-                    color: pendingCount > 0 ? AppColors.statusWaspada : AppColors.statusAman,
-                  ),
-                  _MetricTile(
-                    label: 'Publikasi Otomatis AI',
-                    value: '$aiPublishedCount',
-                    subtitle: '$verifiedCount terverifikasi resmi',
-                    icon: Icons.auto_awesome_outlined,
-                    color: AppColors.cctv,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Baris Statistik Shelter & CCTV
-              Row(
-                children: [
-                  Expanded(
-                    child: _CompactStatCard(
+                  (
+                    _OpsStatSpec(
+                      value: '${pub.totalShelters}',
+                      title: 'Lokasi Evakuasi',
+                      subtitle:
+                          '${pub.operationalShelters} operasional · ${pub.unconfirmedShelters} belum terkonfirmasi',
                       icon: Icons.home_work_outlined,
                       color: AppColors.statusAman,
-                      title: 'Lokasi Evakuasi',
-                      value:
-                          '${pub.operationalShelters} / ${pub.totalShelters}',
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _CompactStatCard(
+                    _OpsStatSpec(
+                      value: '${pub.cctvCameras.length}',
+                      title: 'CCTV Terdaftar',
+                      subtitle:
+                          '${pub.activeCctvCount} aktif Admin · $liveCctvCount LIVE terkonfirmasi',
                       icon: Icons.videocam_outlined,
                       color: AppColors.cctv,
-                      title: 'CCTV Aktif',
-                      value:
-                          '${pub.activeCctvCount} / ${pub.cctvCameras.length}',
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
 
-              // Ringkasan Status Banjir Kecamatan
+              // Ringkasan Status 20 Kecamatan (Semi-Otomatis BMKG + Override Admin)
               _SectionCard(
-                title: 'Status Banjir Kecamatan',
+                title: 'Status Wilayah (${districts.length} Kecamatan)',
                 trailing: TextButton(
                   onPressed: () => widget.onSwitchTab?.call(1),
                   child: const Text('Monitoring'),
                 ),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (districts.isNotEmpty) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: SizedBox(
+                          height: 8,
+                          child: Row(
+                            children: [
+                              if (daruratCount > 0)
+                                Expanded(
+                                  flex: daruratCount,
+                                  child: Container(color: AppColors.statusBahaya),
+                                ),
+                              if (siagaCount > 0)
+                                Expanded(
+                                  flex: siagaCount,
+                                  child: Container(color: AppColors.statusSiaga),
+                                ),
+                              if (waspadaCount > 0)
+                                Expanded(
+                                  flex: waspadaCount,
+                                  child: Container(color: AppColors.statusWaspada),
+                                ),
+                              if (normalCount > 0)
+                                Expanded(
+                                  flex: normalCount,
+                                  child: Container(color: AppColors.statusAman),
+                                ),
+                              if (unknownCount > 0)
+                                Expanded(
+                                  flex: unknownCount,
+                                  child: Container(color: AppColors.outdated),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
                         _LevelCountChip(
-                          label: 'Siaga/Bahaya',
-                          count: dangerCount,
-                          bg: AppColors.bahayaSoft,
-                          fg: AppColors.statusBahaya,
+                          label: 'Normal',
+                          count: normalCount,
+                          bg: AppColors.amanSoft,
+                          fg: AppColors.statusAman,
                         ),
                         _LevelCountChip(
                           label: 'Waspada',
@@ -276,10 +319,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           fg: AppColors.statusWaspada,
                         ),
                         _LevelCountChip(
-                          label: 'Aman',
-                          count: amanCount,
-                          bg: AppColors.amanSoft,
-                          fg: AppColors.statusAman,
+                          label: 'Siaga',
+                          count: siagaCount,
+                          bg: AppColors.siagaSoft,
+                          fg: AppColors.statusSiaga,
+                        ),
+                        _LevelCountChip(
+                          label: 'Darurat',
+                          count: daruratCount,
+                          bg: AppColors.bahayaSoft,
+                          fg: AppColors.statusBahaya,
                         ),
                         _LevelCountChip(
                           label: 'Belum Ada Info',
@@ -289,37 +338,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         ),
                       ],
                     ),
-                    if (districts.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      ...districts.take(4).map(
-                            (d) => Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      d.name,
-                                      style: AppTypography.bodyM.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  FloodStatusBadge(level: d.floodLevel),
-                                ],
-                              ),
-                            ),
-                          ),
-                    ],
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
               // Grafik Tren Laporan 7 Hari Terakhir
               _SectionCard(
                 title: 'Tren Laporan (7 Hari Terakhir)',
                 child: SizedBox(
-                  height: 128,
+                  height: 106,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: trendCounts.map((entry) {
@@ -335,25 +363,26 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               '${entry.count}',
                               style: AppTypography.bodyS.copyWith(
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.onSurface,
+                                color: AppColors.textPrimaryOf(context),
                               ),
                             ),
                             const SizedBox(height: 4),
                             Container(
-                              width: 20,
-                              height: (72 * ratio).clamp(6.0, 72.0),
+                              width: 18,
+                              height: (56 * ratio).clamp(6.0, 56.0),
                               decoration: BoxDecoration(
                                 color: entry.count > 0
                                     ? AppColors.primary
-                                    : AppColors.outline,
+                                    : AppColors.hairlineOf(context),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 4),
                             Text(
                               entry.dayLabel,
                               style: AppTypography.bodyS.copyWith(
-                                color: AppColors.onSurfaceSecondary,
+                                fontSize: 11,
+                                color: AppColors.textSecondaryOf(context),
                               ),
                             ),
                           ],
@@ -363,7 +392,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
               // Tindakan yang Membutuhkan Perhatian
               _SectionCard(
@@ -714,6 +743,117 @@ class _CompactStatCard extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OpsStatSpec {
+  final String value;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+
+  const _OpsStatSpec({
+    required this.value,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+  });
+}
+
+class _UnifiedOpsSummaryCard extends StatelessWidget {
+  final List<(_OpsStatSpec, _OpsStatSpec)> rows;
+
+  const _UnifiedOpsSummaryCard({required this.rows});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceElevatedOf(context),
+        borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
+        border: Border.all(color: AppColors.hairlineOf(context)),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const BlastHairlineDivider(),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _OpsStatCell(spec: rows[i].$1)),
+                  VerticalDivider(
+                    width: 1,
+                    thickness: 0.75,
+                    color: AppColors.hairlineOf(context),
+                  ),
+                  Expanded(child: _OpsStatCell(spec: rows[i].$2)),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _OpsStatCell extends StatelessWidget {
+  final _OpsStatSpec spec;
+  const _OpsStatCell({required this.spec});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  spec.value,
+                  style: AppTypography.headlineM.copyWith(
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  spec.title,
+                  style: AppTypography.labelM.copyWith(
+                    color: AppColors.textPrimaryOf(context),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  spec.subtitle,
+                  style: AppTypography.bodyS.copyWith(
+                    fontSize: 11,
+                    color: AppColors.textSecondaryOf(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: spec.color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(spec.icon, color: spec.color, size: 28),
           ),
         ],
       ),
