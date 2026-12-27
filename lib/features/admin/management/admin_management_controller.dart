@@ -105,9 +105,17 @@ class AdminManagementController extends ChangeNotifier {
   String? validateShelterInput({
     required String name,
     required String address,
+    double? lat,
+    double? lng,
   }) {
     if (name.trim().length < 3) return 'Nama lokasi minimal 3 karakter.';
     if (address.trim().length < 5) return 'Alamat lengkap wajib diisi.';
+    if (lat != null && (lat < -90 || lat > 90 || lat.isNaN)) {
+      return 'Latitude harus berada di antara -90 dan 90.';
+    }
+    if (lng != null && (lng < -180 || lng > 180 || lng.isNaN)) {
+      return 'Longitude harus berada di antara -180 dan 180.';
+    }
     return null;
   }
 

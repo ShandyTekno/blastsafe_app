@@ -37,20 +37,29 @@ class AdminShelterListScreen extends StatefulWidget {
 
 class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
   String _query = '';
+  String _statusFilter = 'all'; // all | active | situational | inactive
 
   @override
   Widget build(BuildContext context) {
     final pub = context.watch<PublicDataController>();
     final shelters = pub.shelters.where((s) {
+      if (_statusFilter == 'active' && !s.isOperational) return false;
+      if (_statusFilter == 'situational' && !s.isUnconfirmed) return false;
+      if (_statusFilter == 'inactive' &&
+          (s.isOperational || s.isUnconfirmed)) {
+        return false;
+      }
+
       if (_query.trim().isEmpty) return true;
       final q = _query.trim().toLowerCase();
       return s.name.toLowerCase().contains(q) ||
-          s.address.toLowerCase().contains(q);
+          s.address.toLowerCase().contains(q) ||
+          (s.districtName?.toLowerCase().contains(q) ?? false);
     }).toList();
 
     return Scaffold(
       backgroundColor: AppColors.canvasOf(context),
-      appBar: AppBar(title: const Text('Kelola Shelter')),
+      appBar: AppBar(title: const Text('Lokasi Evakuasi')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -58,7 +67,7 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
           ),
         ),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Tambah Shelter'),
+        label: const Text('Tambah Lokasi'),
       ),
       body: Column(
         children: [
@@ -66,12 +75,28 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
               decoration: const InputDecoration(
-                hintText: 'Cari nama atau alamat shelter...',
+                hintText: 'Cari nama, kecamatan, atau alamat...',
                 prefixIcon: Icon(Icons.search_rounded),
               ),
               onChanged: (v) => setState(() => _query = v),
             ),
           ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(
+              children: [
+                _buildFilterChip('all', 'Semua'),
+                const SizedBox(width: 8),
+                _buildFilterChip('active', 'Operasional'),
+                const SizedBox(width: 8),
+                _buildFilterChip('situational', 'Belum terkonfirmasi'),
+                const SizedBox(width: 8),
+                _buildFilterChip('inactive', 'Nonaktif'),
+              ],
+            ),
+          ),
+          const BlastHairlineDivider(),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => pub.refreshAll(),
@@ -79,39 +104,45 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
                   ? ListView(
                       children: const [
                         SizedBox(height: 80),
-                        Center(child: Text('Belum ada data shelter.')),
+                        Center(
+                          child: Text('Belum ada lokasi evakuasi yang sesuai.'),
+                        ),
                       ],
                     )
                   : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+                      padding: const EdgeInsets.only(bottom: 96),
                       itemCount: shelters.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      separatorBuilder: (_, __) =>
+                          const BlastHairlineDivider(indent: 80),
                       itemBuilder: (_, idx) {
                         final s = shelters[idx];
+                        final hasDistrict =
+                            (s.districtName?.trim().isNotEmpty ?? false);
+                        final subtitleParts = <String>[
+                          if (hasDistrict) 'Kec. ${s.districtName!.trim()}',
+                          s.address,
+                        ];
+                        final verifiedText = s.verifiedAt != null
+                            ? 'Terverifikasi ${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(s.verifiedAt!.toLocal())} WIB'
+                            : null;
+
                         return InkWell(
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
-                              builder: (_) => AdminShelterDetailScreen(shelter: s),
+                              builder: (_) =>
+                                  AdminShelterDetailScreen(shelter: s),
                             ),
                           ),
-                          borderRadius: BorderRadius.circular(
-                            BlastSafeTheme.radiusMd,
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceSubtleOf(context),
-                              borderRadius: BorderRadius.circular(
-                                BlastSafeTheme.radiusMd,
-                              ),
-                              border: Border.all(
-                                color: AppColors.hairlineOf(context),
-                              ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
                             ),
                             child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(10),
                                   child: SizedBox(
                                     width: 52,
                                     height: 52,
@@ -121,33 +152,24 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
                                             imageUrl: s.imageUrl!,
                                             fit: BoxFit.cover,
                                             placeholder: (_, __) => Container(
-                                              color: AppColors.amanSoft,
+                                              color: AppColors.surfaceSubtleOf(
+                                                context,
+                                              ),
                                               child: const Center(
                                                 child: SizedBox(
                                                   width: 16,
                                                   height: 16,
-                                                  child: CircularProgressIndicator(
+                                                  child:
+                                                      CircularProgressIndicator(
                                                     strokeWidth: 2,
                                                   ),
                                                 ),
                                               ),
                                             ),
                                             errorWidget: (_, __, ___) =>
-                                                Container(
-                                              color: AppColors.amanSoft,
-                                              child: const Icon(
-                                                Icons.home_work_outlined,
-                                                color: AppColors.statusAman,
-                                              ),
-                                            ),
+                                                const _ShelterThumbPlaceholder(),
                                           )
-                                        : Container(
-                                            color: AppColors.amanSoft,
-                                            child: const Icon(
-                                              Icons.home_work_outlined,
-                                              color: AppColors.statusAman,
-                                            ),
-                                          ),
+                                        : const _ShelterThumbPlaceholder(),
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -158,15 +180,15 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
                                     children: [
                                       Text(
                                         s.name,
-                                        style: AppTypography.bodyL.copyWith(
-                                          fontWeight: FontWeight.w700,
+                                        style: AppTypography.titleS.copyWith(
                                           color: AppColors.textPrimaryOf(
                                             context,
                                           ),
                                         ),
                                       ),
+                                      const SizedBox(height: 2),
                                       Text(
-                                        '${s.address} · ${s.type}',
+                                        subtitleParts.join(' · '),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: AppTypography.bodyS.copyWith(
@@ -175,22 +197,48 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
                                           ),
                                         ),
                                       ),
+                                      const SizedBox(height: 6),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          _ShelterStatusBadge(shelter: s),
+                                          if (verifiedText != null)
+                                            Text(
+                                              verifiedText,
+                                              style:
+                                                  AppTypography.bodyS.copyWith(
+                                                color: AppColors.textMutedOf(
+                                                  context,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                BlastBadge(
-                                  label: s.statusLabel,
-                                  backgroundColor: s.isOperational
-                                      ? AppColors.amanSoft
-                                      : s.isUnconfirmed
-                                          ? AppColors.waspadaSoft
-                                          : AppColors.outdatedSoft,
-                                  foregroundColor: s.isOperational
-                                      ? AppColors.statusAman
-                                      : s.isUnconfirmed
-                                          ? AppColors.waspadaText
-                                          : AppColors.outdatedText,
+                                PopupMenuButton<String>(
+                                  tooltip: 'Tindakan',
+                                  onSelected: (action) =>
+                                      _handleAction(context, s, action),
+                                  itemBuilder: (_) => [
+                                    const PopupMenuItem(
+                                      value: 'detail',
+                                      child: Text('Lihat Detail'),
+                                    ),
+                                    const PopupMenuItem(
+                                      value: 'edit',
+                                      child: Text('Edit Lokasi'),
+                                    ),
+                                    if (s.isOperational || s.isUnconfirmed)
+                                      const PopupMenuItem(
+                                        value: 'archive',
+                                        child: Text('Arsipkan (Nonaktifkan)'),
+                                      ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -202,6 +250,99 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildFilterChip(String value, String label) {
+    final selected = _statusFilter == value;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => setState(() => _statusFilter = value),
+    );
+  }
+
+  Future<void> _handleAction(
+    BuildContext context,
+    Shelter shelter,
+    String action,
+  ) async {
+    if (action == 'detail') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AdminShelterDetailScreen(shelter: shelter),
+        ),
+      );
+      return;
+    }
+    if (action == 'edit') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AdminShelterFormScreen(initialShelter: shelter),
+        ),
+      );
+      return;
+    }
+    if (action == 'archive') {
+      final admin = context.read<AuthController>().session;
+      final mgmt = context.read<AdminManagementController>();
+      final pub = context.read<PublicDataController>();
+      final messenger = ScaffoldMessenger.of(context);
+      final ok = await mgmt.saveShelter(
+        shelter: shelter.copyWith(
+          operationalStatus: 'inactive',
+          isVerifiedActive: false,
+        ),
+        admin: admin,
+      );
+      if (ok) await pub.refreshAll();
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? '${shelter.name} dinonaktifkan.'
+                : 'Gagal menonaktifkan lokasi.',
+          ),
+        ),
+      );
+    }
+  }
+}
+
+class _ShelterThumbPlaceholder extends StatelessWidget {
+  const _ShelterThumbPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.surfaceSubtleOf(context),
+      child: Icon(
+        Icons.location_on_outlined,
+        color: AppColors.textSecondaryOf(context),
+      ),
+    );
+  }
+}
+
+class _ShelterStatusBadge extends StatelessWidget {
+  final Shelter shelter;
+  const _ShelterStatusBadge({required this.shelter});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlastBadge(
+      label: shelter.statusLabel,
+      backgroundColor: shelter.isOperational
+          ? AppColors.amanSoft
+          : shelter.isUnconfirmed
+              ? AppColors.siagaSoft
+              : AppColors.outdatedSoft,
+      foregroundColor: shelter.isOperational
+          ? AppColors.statusAman
+          : shelter.isUnconfirmed
+              ? AppColors.statusSiaga
+              : AppColors.outdatedText,
     );
   }
 }
@@ -219,10 +360,10 @@ class AdminShelterDetailScreen extends StatelessWidget {
     );
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: AppBar(title: Text(current.name)),
+      backgroundColor: AppColors.canvasOf(context),
+      appBar: AppBar(title: const Text('Detail Lokasi Evakuasi')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         children: [
           if (current.imageUrl != null && current.imageUrl!.startsWith('http')) ...[
             ClipRRect(
@@ -234,17 +375,15 @@ class AdminShelterDetailScreen extends StatelessWidget {
                   imageUrl: current.imageUrl!,
                   fit: BoxFit.cover,
                   placeholder: (_, __) => Container(
-                    color: AppColors.surfaceCard,
+                    color: AppColors.surfaceSubtleOf(context),
                     child: const Center(child: CircularProgressIndicator()),
                   ),
                   errorWidget: (_, __, ___) => Container(
-                    color: AppColors.amanSoft,
-                    child: const Center(
-                      child: Icon(
-                        Icons.home_work_outlined,
-                        size: 48,
-                        color: AppColors.statusAman,
-                      ),
+                    color: AppColors.surfaceSubtleOf(context),
+                    child: Icon(
+                      Icons.location_on_outlined,
+                      size: 48,
+                      color: AppColors.textSecondaryOf(context),
                     ),
                   ),
                 ),
@@ -255,19 +394,53 @@ class AdminShelterDetailScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppColors.surfaceCard,
+              color: AppColors.surfaceElevatedOf(context),
               borderRadius: BorderRadius.circular(BlastSafeTheme.radiusLg),
-              border: Border.all(color: AppColors.outline),
+              border: Border.all(color: AppColors.hairlineOf(context)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(current.name, style: AppTypography.headlineM),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        current.name,
+                        style: AppTypography.headlineM.copyWith(
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _ShelterStatusBadge(shelter: current),
+                  ],
+                ),
                 const SizedBox(height: 6),
-                Text(current.address, style: AppTypography.bodyM),
+                Text(
+                  current.address,
+                  style: AppTypography.bodyM.copyWith(
+                    color: AppColors.textSecondaryOf(context),
+                  ),
+                ),
                 const SizedBox(height: 12),
+                if (current.districtName != null &&
+                    current.districtName!.trim().isNotEmpty)
+                  _DetailRow(
+                    label: 'Kecamatan',
+                    value: current.districtName!.trim(),
+                  ),
                 _DetailRow(label: 'Tipe Lokasi', value: current.type),
-                _DetailRow(label: 'Status Operasional', value: current.statusLabel),
+                _DetailRow(
+                  label: 'Status Operasional',
+                  value: current.statusLabel,
+                ),
+                if (current.verifiedAt != null)
+                  _DetailRow(
+                    label: 'Terverifikasi',
+                    value:
+                        '${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(current.verifiedAt!.toLocal())} WIB',
+                  ),
                 if (current.facilities != null &&
                     current.facilities!.trim().isNotEmpty)
                   _DetailRow(label: 'Fasilitas', value: current.facilities!),
@@ -288,7 +461,7 @@ class AdminShelterDetailScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           BlastPrimaryButton(
-            label: 'Edit Shelter',
+            label: 'Edit Lokasi',
             icon: Icons.edit_outlined,
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -305,7 +478,7 @@ class AdminShelterDetailScreen extends StatelessWidget {
             ),
             onPressed: () => _confirmDelete(context, current),
             icon: const Icon(Icons.delete_outline_rounded),
-            label: const Text('Hapus Shelter'),
+            label: const Text('Hapus Lokasi'),
           ),
         ],
       ),
@@ -316,9 +489,9 @@ class AdminShelterDetailScreen extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Shelter?'),
+        title: const Text('Hapus Lokasi Evakuasi?'),
         content: Text(
-          'Shelter "${s.name}" akan dihapus permanen. Penghapusan otomatis ditolak jika masih menampung pengungsi.',
+          'Lokasi "${s.name}" akan dihapus permanen dari daftar evakuasi.',
         ),
         actions: [
           TextButton(
@@ -326,7 +499,9 @@ class AdminShelterDetailScreen extends StatelessWidget {
             child: const Text('Batal'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.statusBahaya),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.statusBahaya,
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Hapus'),
           ),
@@ -348,7 +523,7 @@ class AdminShelterDetailScreen extends StatelessWidget {
     await pub.refreshAll();
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Shelter berhasil dihapus.')),
+      const SnackBar(content: Text('Lokasi evakuasi berhasil dihapus.')),
     );
     Navigator.of(context).pop();
   }
@@ -363,23 +538,42 @@ class AdminShelterFormScreen extends StatefulWidget {
 }
 
 class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
+  static const List<String> _standardFacilities = [
+    'Mushola',
+    'Toilet / MCK',
+    'Dapur Umum',
+    'Listrik',
+    'Air Bersih',
+    'Posko Medis',
+    'Ruang Laktasi',
+    'Parkir',
+  ];
+
   late final TextEditingController _nameCtrl;
   late final TextEditingController _addressCtrl;
   late final TextEditingController _typeCtrl;
-  late final TextEditingController _facilitiesCtrl;
+  late final TextEditingController _otherFacilitiesCtrl;
   late final TextEditingController _sourceCtrl;
   late final TextEditingController _phoneCtrl;
+  late final TextEditingController _latCtrl;
+  late final TextEditingController _lngCtrl;
+  final MapController _miniMapController = MapController();
   final ImagePicker _picker = ImagePicker();
   final ReverseGeocodingService _geocoding = const ReverseGeocodingService();
+
   File? _pickedImageFile;
   String? _existingImageUrl;
+  String? _selectedDistrict;
+  final Set<String> _selectedFacilities = {};
   late double _lat;
   late double _lng;
   bool _saving = false;
   bool _loadingAddress = false;
   String? _addressError;
+  String? _coordError;
   bool _userEditedAddress = false;
   late String _operationalStatus; // active | situational | inactive
+  bool _isDirty = false;
 
   @override
   void initState() {
@@ -388,17 +582,41 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
     _nameCtrl = TextEditingController(text: s?.name ?? '');
     _addressCtrl = TextEditingController(text: s?.address ?? '');
     _typeCtrl = TextEditingController(text: s?.type ?? 'Gedung Serbaguna');
-    _facilitiesCtrl = TextEditingController(text: s?.facilities ?? '');
     _sourceCtrl = TextEditingController(text: s?.sourceInfo ?? '');
+    _phoneCtrl = TextEditingController(text: s?.phone ?? '');
+    _selectedDistrict = s?.districtName?.trim().isNotEmpty == true
+        ? s!.districtName!.trim()
+        : null;
+
+    // Parse fasilitas eksisting tanpa memilih opsi yang tidak diketahui.
+    final extras = <String>[];
+    if (s?.facilities != null && s!.facilities!.trim().isNotEmpty) {
+      for (final item in s.facilities!.split(',')) {
+        final trimmed = item.trim();
+        if (trimmed.isEmpty) continue;
+        final matched = _standardFacilities.firstWhere(
+          (f) => f.toLowerCase() == trimmed.toLowerCase(),
+          orElse: () => '',
+        );
+        if (matched.isNotEmpty) {
+          _selectedFacilities.add(matched);
+        } else {
+          extras.add(trimmed);
+        }
+      }
+    }
+    _otherFacilitiesCtrl = TextEditingController(text: extras.join(', '));
+
     _operationalStatus = s != null
         ? (s.isOperational
             ? 'active'
             : (s.isUnconfirmed ? 'situational' : 'inactive'))
         : 'situational';
-    _phoneCtrl = TextEditingController(text: s?.phone ?? '');
     _existingImageUrl = s?.imageUrl;
     _lat = s?.lat ?? -5.4294;
     _lng = s?.lng ?? 105.2619;
+    _latCtrl = TextEditingController(text: _lat.toStringAsFixed(5));
+    _lngCtrl = TextEditingController(text: _lng.toStringAsFixed(5));
   }
 
   @override
@@ -406,10 +624,73 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
     _nameCtrl.dispose();
     _addressCtrl.dispose();
     _typeCtrl.dispose();
-    _facilitiesCtrl.dispose();
+    _otherFacilitiesCtrl.dispose();
     _sourceCtrl.dispose();
     _phoneCtrl.dispose();
+    _latCtrl.dispose();
+    _lngCtrl.dispose();
+    _miniMapController.dispose();
     super.dispose();
+  }
+
+  void _markDirty() {
+    if (!_isDirty) {
+      setState(() => _isDirty = true);
+    }
+  }
+
+  void _updateCoordinates(double lat, double lng, {bool moveMap = true}) {
+    setState(() {
+      _lat = lat;
+      _lng = lng;
+      _coordError = null;
+      _isDirty = true;
+      _latCtrl.text = lat.toStringAsFixed(5);
+      _lngCtrl.text = lng.toStringAsFixed(5);
+    });
+    if (moveMap) {
+      try {
+        _miniMapController.move(LatLng(lat, lng), 15);
+      } catch (_) {}
+    }
+  }
+
+  void _onManualCoordChanged() {
+    _markDirty();
+    final parsedLat = double.tryParse(_latCtrl.text.trim().replaceAll(',', '.'));
+    final parsedLng = double.tryParse(_lngCtrl.text.trim().replaceAll(',', '.'));
+    if (parsedLat == null ||
+        parsedLng == null ||
+        parsedLat < -90 ||
+        parsedLat > 90 ||
+        parsedLng < -180 ||
+        parsedLng > 180) {
+      setState(() {
+        _coordError =
+            'Koordinat tidak valid (Latitude -90..90, Longitude -180..180).';
+      });
+      return;
+    }
+    setState(() {
+      _lat = parsedLat;
+      _lng = parsedLng;
+      _coordError = null;
+    });
+    try {
+      _miniMapController.move(LatLng(parsedLat, parsedLng), 15);
+    } catch (_) {}
+  }
+
+  String? _buildFacilitiesString() {
+    final all = <String>[
+      ..._standardFacilities.where(_selectedFacilities.contains),
+      ..._otherFacilitiesCtrl.text
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty),
+    ];
+    if (all.isEmpty) return null;
+    return all.join(', ');
   }
 
   Future<void> _pickImage(ImageSource source) async {
@@ -423,6 +704,7 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
       if (picked == null || !mounted) return;
       setState(() {
         _pickedImageFile = File(picked.path);
+        _isDirty = true;
       });
     } catch (e) {
       if (!mounted) return;
@@ -430,6 +712,35 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
         SnackBar(content: Text('Gagal memilih gambar: $e')),
       );
     }
+  }
+
+  Future<void> _showPhotoSourceSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Ambil Foto dari Kamera'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _pickImage(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Pilih Foto dari Galeri'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _pickImage(ImageSource.gallery);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _lookupAddress({bool force = false}) async {
@@ -446,6 +757,7 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
         if (force || !_userEditedAddress) {
           _addressCtrl.text = res.formattedAddress;
           _userEditedAddress = false;
+          _isDirty = true;
         }
       } else {
         _addressError = res.errorMessage;
@@ -458,34 +770,46 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
       MaterialPageRoute<LatLng>(
         builder: (_) => _CoordinatePickerScreen(
           initial: LatLng(_lat, _lng),
-          title: 'Pilih Titik Shelter',
+          title: 'Pilih Titik Lokasi Evakuasi',
         ),
       ),
     );
     if (picked != null) {
-      setState(() {
-        _lat = picked.latitude;
-        _lng = picked.longitude;
-      });
+      _updateCoordinates(picked.latitude, picked.longitude);
       await _lookupAddress(force: true);
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save({String? overrideStatus}) async {
+    if (_saving) return;
     final mgmt = context.read<AdminManagementController>();
     final pub = context.read<PublicDataController>();
     final admin = context.read<AuthController>().session;
 
+    final parsedLat = double.tryParse(_latCtrl.text.trim().replaceAll(',', '.'));
+    final parsedLng = double.tryParse(_lngCtrl.text.trim().replaceAll(',', '.'));
+    if (parsedLat == null || parsedLng == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Latitude dan Longitude wajib berupa angka valid.'),
+        ),
+      );
+      return;
+    }
+
     final error = mgmt.validateShelterInput(
       name: _nameCtrl.text,
       address: _addressCtrl.text,
+      lat: parsedLat,
+      lng: parsedLng,
     );
     if (error != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
       return;
     }
 
-    final isVerifiedActive = _operationalStatus == 'active';
+    final effectiveStatus = overrideStatus ?? _operationalStatus;
+    final isVerifiedActive = effectiveStatus == 'active';
 
     setState(() => _saving = true);
     try {
@@ -494,22 +818,23 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
             'shl_${DateTime.now().millisecondsSinceEpoch}',
         name: _nameCtrl.text.trim(),
         address: _addressCtrl.text.trim(),
+        districtName: _selectedDistrict,
         capacity: widget.initialShelter?.capacity ?? 1,
         currentOccupancy: widget.initialShelter?.currentOccupancy ?? 0,
-        type: _typeCtrl.text.trim().isEmpty ? 'Gedung' : _typeCtrl.text.trim(),
-        lat: _lat,
-        lng: _lng,
+        type: _typeCtrl.text.trim().isEmpty
+            ? 'Gedung Serbaguna'
+            : _typeCtrl.text.trim(),
+        lat: parsedLat,
+        lng: parsedLng,
         phone: _phoneCtrl.text.trim(),
-        facilities: _facilitiesCtrl.text.trim().isEmpty
-            ? null
-            : _facilitiesCtrl.text.trim(),
+        facilities: _buildFacilitiesString(),
         sourceInfo:
             _sourceCtrl.text.trim().isEmpty ? null : _sourceCtrl.text.trim(),
         verifiedAt: isVerifiedActive
             ? DateTime.now()
             : widget.initialShelter?.verifiedAt,
         imageUrl: _existingImageUrl,
-        operationalStatus: _operationalStatus,
+        operationalStatus: effectiveStatus,
         isVerifiedActive: isVerifiedActive,
       );
 
@@ -520,280 +845,798 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
       );
       if (ok) await pub.refreshAll();
       if (!mounted) return;
-      setState(() => _saving = false);
+      setState(() {
+        _saving = false;
+        if (ok) _isDirty = false;
+      });
 
       if (ok) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Data shelter berhasil disimpan.')),
+          SnackBar(
+            content: Text(
+              overrideStatus == 'inactive'
+                  ? 'Lokasi evakuasi diarsipkan.'
+                  : 'Data lokasi evakuasi berhasil disimpan.',
+            ),
+          ),
         );
         Navigator.of(context).pop();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal menyimpan shelter.')),
+          const SnackBar(content: Text('Gagal menyimpan lokasi evakuasi.')),
         );
       }
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menyimpan shelter: $e')),
+        SnackBar(content: Text('Gagal menyimpan lokasi evakuasi: $e')),
       );
+    }
+  }
+
+  Future<void> _confirmArchive() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Arsipkan Lokasi Evakuasi?'),
+        content: const Text(
+          'Lokasi akan diubah menjadi Nonaktif dan tidak ditampilkan sebagai tujuan evakuasi aktif.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Arsipkan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      setState(() => _operationalStatus = 'inactive');
+      await _save(overrideStatus: 'inactive');
+    }
+  }
+
+  Future<void> _confirmDelete() async {
+    final s = widget.initialShelter;
+    if (s == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Lokasi Evakuasi?'),
+        content: Text(
+          'Lokasi "${s.name}" akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.statusBahaya,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _saving = true);
+    final admin = context.read<AuthController>().session;
+    final mgmt = context.read<AdminManagementController>();
+    final pub = context.read<PublicDataController>();
+    final err = await mgmt.deleteShelter(shelter: s, admin: admin);
+    if (!mounted) return;
+    setState(() => _saving = false);
+
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+      return;
+    }
+    await pub.refreshAll();
+    if (!mounted) return;
+    setState(() => _isDirty = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Lokasi evakuasi berhasil dihapus.')),
+    );
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _confirmDiscard() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Buang Perubahan?'),
+        content: const Text(
+          'Perubahan yang belum disimpan akan hilang jika Anda keluar sekarang.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Lanjutkan Mengedit'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.statusBahaya,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Buang'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) {
+      setState(() => _isDirty = false);
+      Navigator.of(context).pop();
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.initialShelter != null;
+    final pub = context.watch<PublicDataController>();
+    final districtNames = pub.districts.map((d) => d.name).toSet().toList()
+      ..sort();
+    if (_selectedDistrict != null &&
+        !districtNames.contains(_selectedDistrict)) {
+      districtNames.insert(0, _selectedDistrict!);
+    }
+
     final hasPreview =
         _pickedImageFile != null ||
         (_existingImageUrl != null && _existingImageUrl!.startsWith('http'));
 
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: AppBar(title: Text(isEdit ? 'Edit Shelter' : 'Tambah Shelter')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          TextField(
-            controller: _nameCtrl,
-            decoration: const InputDecoration(labelText: 'Nama Shelter'),
+    return PopScope(
+      canPop: !_isDirty || _saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isDirty && !_saving) {
+          _confirmDiscard();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.canvasOf(context),
+        resizeToAvoidBottomInset: true,
+        appBar: AppBar(
+          title: Text(
+            isEdit ? 'Edit Lokasi Evakuasi' : 'Tambah Lokasi Evakuasi',
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _saving ? null : _pickCoord,
-                  icon: const Icon(Icons.location_on_outlined),
-                  label: Text(
-                    'Pin: ${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)}',
-                  ),
-                ),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+          children: [
+            // ── 1. Foto Lokasi ────────────────────────────────────────────
+            const _FormSectionHeader(
+              title: 'Foto Lokasi',
+              subtitle: 'Opsional · Dokumentasi tampak depan lokasi evakuasi',
+            ),
+            const SizedBox(height: 8),
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.surfaceElevatedOf(context),
+                borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
+                border: Border.all(color: AppColors.hairlineOf(context)),
               ),
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip: 'Gunakan Lokasi Saya',
-                onPressed: (_saving || _loadingAddress)
-                    ? null
-                    : () async {
-                        final messenger = ScaffoldMessenger.of(context);
-                        final pub = context.read<PublicDataController>();
-                        await pub.refreshGpsAndWeather();
-                        if (!mounted) return;
-                        final pos = pub.gpsPosition;
-                        if (pos != null) {
-                          setState(() {
-                            _lat = pos.latitude;
-                            _lng = pos.longitude;
-                          });
-                          await _lookupAddress(force: true);
-                        } else {
-                          messenger.showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'GPS tidak tersedia atau izin lokasi ditolak.',
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (hasPreview)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox(
+                        height: 176,
+                        child: _pickedImageFile != null
+                            ? Image.file(_pickedImageFile!, fit: BoxFit.cover)
+                            : CachedNetworkImage(
+                                imageUrl: _existingImageUrl!,
+                                fit: BoxFit.cover,
+                                placeholder: (_, __) => const Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                                errorWidget: (_, __, ___) => const Center(
+                                  child: Icon(
+                                    Icons.broken_image_outlined,
+                                    size: 40,
+                                  ),
+                                ),
                               ),
+                      ),
+                    )
+                  else
+                    Container(
+                      height: 112,
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceSubtleOf(context),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppColors.hairlineOf(context),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.add_a_photo_outlined,
+                            color: AppColors.textSecondaryOf(context),
+                            size: 28,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Belum ada foto lokasi (opsional)',
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.textSecondaryOf(context),
                             ),
-                          );
-                        }
-                      },
-                icon: const Icon(Icons.my_location_rounded),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _addressCtrl,
-            maxLines: 2,
-            onChanged: (_) => _userEditedAddress = true,
-            decoration: InputDecoration(
-              labelText: 'Alamat Lengkap',
-              suffixIcon: IconButton(
-                tooltip: 'Cari alamat dari koordinat',
-                onPressed: _loadingAddress ? null : () => _lookupAddress(force: true),
-                icon: const Icon(Icons.my_location_rounded),
-              ),
-            ),
-          ),
-          if (_loadingAddress) ...[
-            const SizedBox(height: 6),
-            const Row(
-              children: [
-                SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                SizedBox(width: 8),
-                Text('Mencari alamat dari koordinat...', style: AppTypography.bodyS),
-              ],
-            ),
-          ] else if (_addressError != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              _addressError!,
-              style: AppTypography.bodyS.copyWith(color: AppColors.statusWaspada),
-            ),
-          ],
-          const SizedBox(height: 12),
-          TextField(
-            controller: _typeCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Tipe Lokasi (mis. GSG, Masjid, Kantor)',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _facilitiesCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Fasilitas (opsional, jika diketahui)',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _phoneCtrl,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(
-              labelText: 'Kontak Pengelola (opsional)',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _sourceCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Sumber Informasi (BPBD / Pemkot / Pengelola)',
-            ),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            value: _operationalStatus,
-            decoration: const InputDecoration(
-              labelText: 'Status Operasional Lokasi Evakuasi',
-            ),
-            items: const [
-              DropdownMenuItem(
-                value: 'active',
-                child: Text('Operasional (terkonfirmasi)'),
-              ),
-              DropdownMenuItem(
-                value: 'situational',
-                child: Text('Belum terkonfirmasi'),
-              ),
-              DropdownMenuItem(
-                value: 'inactive',
-                child: Text('Nonaktif'),
-              ),
-            ],
-            onChanged: (v) {
-              if (v != null) setState(() => _operationalStatus = v);
-            },
-          ),
-          const SizedBox(height: 16),
-          Text('Foto Bangunan Shelter', style: AppTypography.labelM),
-          const SizedBox(height: 8),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.surfaceCard,
-              borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
-              border: Border.all(color: AppColors.outline),
-            ),
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (hasPreview)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: SizedBox(
-                      height: 170,
-                      child: _pickedImageFile != null
-                          ? Image.file(_pickedImageFile!, fit: BoxFit.cover)
-                          : CachedNetworkImage(
-                              imageUrl: _existingImageUrl!,
-                              fit: BoxFit.cover,
-                              placeholder: (_, __) => const Center(
-                                child: CircularProgressIndicator(),
-                              ),
-                              errorWidget: (_, __, ___) => const Center(
-                                child: Icon(Icons.broken_image_outlined, size: 40),
-                              ),
-                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  )
-                else
-                  Container(
-                    height: 110,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                  const SizedBox(height: 10),
+                  if (hasPreview)
+                    Row(
                       children: [
-                        Icon(Icons.add_a_photo_outlined,
-                            color: AppColors.onSurfaceSecondary, size: 30),
-                        SizedBox(height: 6),
-                        Text('Belum ada foto bangunan', style: AppTypography.bodyS),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _saving ? null : _showPhotoSourceSheet,
+                            icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                            label: const Text('Ganti Foto'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.statusBahaya,
+                            side: const BorderSide(
+                              color: AppColors.statusBahaya,
+                            ),
+                          ),
+                          onPressed: _saving
+                              ? null
+                              : () => setState(() {
+                                    _pickedImageFile = null;
+                                    _existingImageUrl = null;
+                                    _isDirty = true;
+                                  }),
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          label: const Text('Hapus'),
+                        ),
+                      ],
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _saving
+                                ? null
+                                : () => _pickImage(ImageSource.camera),
+                            icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                            label: const Text('Kamera'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _saving
+                                ? null
+                                : () => _pickImage(ImageSource.gallery),
+                            icon: const Icon(
+                              Icons.photo_library_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Galeri'),
+                          ),
+                        ),
                       ],
                     ),
-                  ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _saving
-                            ? null
-                            : () => _pickImage(ImageSource.camera),
-                        icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                        label: const Text('Kamera'),
-                      ),
+                  if (_saving && _pickedImageFile != null) ...[
+                    const SizedBox(height: 8),
+                    const LinearProgressIndicator(),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Mengunggah foto ke shelter_images...',
+                      style: AppTypography.bodyS,
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _saving
-                            ? null
-                            : () => _pickImage(ImageSource.gallery),
-                        icon: const Icon(Icons.photo_library_outlined, size: 18),
-                        label: const Text('Galeri'),
-                      ),
-                    ),
-                    if (hasPreview) ...[
-                      const SizedBox(width: 8),
-                      IconButton(
-                        tooltip: 'Hapus Foto',
-                        onPressed: _saving
-                            ? null
-                            : () => setState(() {
-                                  _pickedImageFile = null;
-                                  _existingImageUrl = null;
-                                }),
-                        icon: const Icon(Icons.delete_outline,
-                            color: AppColors.statusBahaya),
-                      ),
-                    ],
                   ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            // ── 2. Informasi Lokasi ───────────────────────────────────────
+            const _FormSectionHeader(
+              title: 'Informasi Lokasi',
+              subtitle: 'Nama resmi, kecamatan, dan alamat lengkap',
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _nameCtrl,
+              onChanged: (_) => _markDirty(),
+              decoration: const InputDecoration(
+                labelText: 'Nama Lokasi Evakuasi',
+                hintText: 'Contoh: GSG Karya Bhakti',
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: _selectedDistrict,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Kecamatan (Bandar Lampung)',
+              ),
+              hint: const Text('Pilih kecamatan'),
+              items: districtNames
+                  .map(
+                    (name) => DropdownMenuItem<String>(
+                      value: name,
+                      child: Text(name, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) {
+                setState(() {
+                  _selectedDistrict = v;
+                  _isDirty = true;
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _addressCtrl,
+              maxLines: 2,
+              onChanged: (_) {
+                _userEditedAddress = true;
+                _markDirty();
+              },
+              decoration: InputDecoration(
+                labelText: 'Alamat Lengkap',
+                suffixIcon: IconButton(
+                  tooltip: 'Isi alamat dari koordinat',
+                  onPressed:
+                      _loadingAddress ? null : () => _lookupAddress(force: true),
+                  icon: const Icon(Icons.my_location_rounded),
                 ),
-                if (_saving && _pickedImageFile != null) ...[
-                  const SizedBox(height: 8),
-                  const LinearProgressIndicator(),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Mengunggah foto ke shelter_images...',
+              ),
+            ),
+            if (_loadingAddress) ...[
+              const SizedBox(height: 6),
+              const Row(
+                children: [
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'Mencari alamat dari koordinat...',
                     style: AppTypography.bodyS,
                   ),
                 ],
+              ),
+            ] else if (_addressError != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _addressError!,
+                style: AppTypography.bodyS.copyWith(
+                  color: AppColors.statusWaspada,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            TextField(
+              controller: _typeCtrl,
+              onChanged: (_) => _markDirty(),
+              decoration: const InputDecoration(
+                labelText: 'Tipe Lokasi (mis. GSG, Masjid, Sekolah)',
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            // ── 3. Titik Lokasi ───────────────────────────────────────────
+            const _FormSectionHeader(
+              title: 'Titik Lokasi',
+              subtitle: 'Pilih titik pada peta atau isi koordinat manual',
+            ),
+            const SizedBox(height: 8),
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.surfaceElevatedOf(context),
+                borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
+                border: Border.all(color: AppColors.hairlineOf(context)),
+              ),
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  GestureDetector(
+                    onTap: _saving ? null : _pickCoord,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox(
+                        height: 148,
+                        child: RepaintBoundary(
+                          child: AbsorbPointer(
+                            child: FlutterMap(
+                              mapController: _miniMapController,
+                              options: MapOptions(
+                                initialCenter: LatLng(_lat, _lng),
+                                initialZoom: 15,
+                                interactionOptions: const InteractionOptions(
+                                  flags: InteractiveFlag.none,
+                                ),
+                              ),
+                              children: [
+                                TileLayer(
+                                  urlTemplate:
+                                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                  userAgentPackageName: 'com.blastsafe.app',
+                                ),
+                                MarkerLayer(
+                                  markers: [
+                                    Marker(
+                                      point: LatLng(_lat, _lng),
+                                      width: 36,
+                                      height: 36,
+                                      child: const Icon(
+                                        Icons.location_pin,
+                                        color: AppColors.statusBahaya,
+                                        size: 36,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _saving ? null : _pickCoord,
+                          icon: const Icon(Icons.map_outlined, size: 18),
+                          label: const Text('Pilih Titik pada Peta'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton.outlined(
+                        tooltip: 'Gunakan GPS Saat Ini',
+                        onPressed: _saving
+                            ? null
+                            : () async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                final pubCtrl =
+                                    context.read<PublicDataController>();
+                                await pubCtrl.refreshGpsAndWeather();
+                                if (!mounted) return;
+                                final pos = pubCtrl.gpsPosition;
+                                if (pos != null) {
+                                  _updateCoordinates(
+                                    pos.latitude,
+                                    pos.longitude,
+                                  );
+                                  await _lookupAddress(force: true);
+                                } else {
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'GPS tidak tersedia atau izin lokasi ditolak.',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                        icon: const Icon(Icons.my_location_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _latCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                            signed: true,
+                          ),
+                          onChanged: (_) => _onManualCoordChanged(),
+                          decoration: const InputDecoration(
+                            labelText: 'Latitude',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _lngCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                            signed: true,
+                          ),
+                          onChanged: (_) => _onManualCoordChanged(),
+                          decoration: const InputDecoration(
+                            labelText: 'Longitude',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_coordError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _coordError!,
+                      style: AppTypography.bodyS.copyWith(
+                        color: AppColors.statusBahaya,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            // ── 4. Status Operasional ─────────────────────────────────────
+            _FormSectionHeader(
+              title: 'Status Operasional',
+              subtitle: widget.initialShelter?.verifiedAt != null
+                  ? 'Terverifikasi ${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(widget.initialShelter!.verifiedAt!.toLocal())} WIB'
+                  : 'Default lokasi baru adalah Belum terkonfirmasi',
+            ),
+            const SizedBox(height: 8),
+            Column(
+              children: [
+                _OperationalStatusOption(
+                  value: 'active',
+                  groupValue: _operationalStatus,
+                  title: 'Operasional',
+                  subtitle: 'Terkonfirmasi siap menerima warga saat banjir',
+                  accentColor: AppColors.statusAman,
+                  softColor: AppColors.amanSoft,
+                  onTap: () => setState(() {
+                    _operationalStatus = 'active';
+                    _isDirty = true;
+                  }),
+                ),
+                const SizedBox(height: 8),
+                _OperationalStatusOption(
+                  value: 'situational',
+                  groupValue: _operationalStatus,
+                  title: 'Belum terkonfirmasi',
+                  subtitle:
+                      'Terdata sebagai lokasi evakuasi, menunggu verifikasi lapangan',
+                  accentColor: AppColors.statusSiaga,
+                  softColor: AppColors.siagaSoft,
+                  onTap: () => setState(() {
+                    _operationalStatus = 'situational';
+                    _isDirty = true;
+                  }),
+                ),
+                const SizedBox(height: 8),
+                _OperationalStatusOption(
+                  value: 'inactive',
+                  groupValue: _operationalStatus,
+                  title: 'Nonaktif',
+                  subtitle: 'Tidak digunakan / diarsipkan sementara',
+                  accentColor: AppColors.outdatedText,
+                  softColor: AppColors.outdatedSoft,
+                  onTap: () => setState(() {
+                    _operationalStatus = 'inactive';
+                    _isDirty = true;
+                  }),
+                ),
               ],
             ),
+
+            const SizedBox(height: 20),
+
+            // ── 5. Fasilitas & Kontak ─────────────────────────────────────
+            const _FormSectionHeader(
+              title: 'Fasilitas & Kontak',
+              subtitle: 'Pilih fasilitas yang tersedia bila sudah diketahui',
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: _standardFacilities.map((facility) {
+                final selected = _selectedFacilities.contains(facility);
+                return FilterChip(
+                  label: Text(facility),
+                  selected: selected,
+                  onSelected: _saving
+                      ? null
+                      : (v) {
+                          setState(() {
+                            if (v) {
+                              _selectedFacilities.add(facility);
+                            } else {
+                              _selectedFacilities.remove(facility);
+                            }
+                            _isDirty = true;
+                          });
+                        },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _otherFacilitiesCtrl,
+              onChanged: (_) => _markDirty(),
+              decoration: const InputDecoration(
+                labelText: 'Fasilitas Lainnya (opsional, pisahkan koma)',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _phoneCtrl,
+              keyboardType: TextInputType.phone,
+              onChanged: (_) => _markDirty(),
+              decoration: const InputDecoration(
+                labelText: 'Kontak Pengelola (opsional)',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _sourceCtrl,
+              onChanged: (_) => _markDirty(),
+              decoration: const InputDecoration(
+                labelText: 'Sumber Informasi / Catatan (BPBD / Pemkot / Pengelola)',
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            // ── 6. Tombol Aksi ────────────────────────────────────────────
+            BlastPrimaryButton(
+              label: isEdit ? 'Simpan Perubahan' : 'Simpan Lokasi Evakuasi',
+              isLoading: _saving,
+              onPressed: _saving ? null : () => _save(),
+            ),
+            if (isEdit) ...[
+              if (_operationalStatus != 'inactive') ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                  onPressed: _saving ? null : _confirmArchive,
+                  icon: const Icon(Icons.archive_outlined),
+                  label: const Text('Arsipkan Lokasi'),
+                ),
+              ],
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.statusBahaya,
+                  side: const BorderSide(color: AppColors.statusBahaya),
+                  minimumSize: const Size(double.infinity, 48),
+                ),
+                onPressed: _saving ? null : _confirmDelete,
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text('Hapus Lokasi'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FormSectionHeader extends StatelessWidget {
+  final String title;
+  final String subtitle;
+
+  const _FormSectionHeader({required this.title, required this.subtitle});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: AppTypography.titleS.copyWith(
+            color: AppColors.textPrimaryOf(context),
           ),
-          const SizedBox(height: 20),
-          BlastPrimaryButton(
-            label: isEdit ? 'Simpan Perubahan' : 'Simpan Shelter Baru',
-            isLoading: _saving,
-            onPressed: _save,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          subtitle,
+          style: AppTypography.bodyS.copyWith(
+            color: AppColors.textSecondaryOf(context),
           ),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+class _OperationalStatusOption extends StatelessWidget {
+  final String value;
+  final String groupValue;
+  final String title;
+  final String subtitle;
+  final Color accentColor;
+  final Color softColor;
+  final VoidCallback onTap;
+
+  const _OperationalStatusOption({
+    required this.value,
+    required this.groupValue,
+    required this.title,
+    required this.subtitle,
+    required this.accentColor,
+    required this.softColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = value == groupValue;
+    return InkWell(
+      borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? softColor.withOpacity(AppColors.isDark(context) ? 0.16 : 0.7)
+              : AppColors.surfaceElevatedOf(context),
+          borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
+          border: Border.all(
+            color: selected ? accentColor : AppColors.hairlineOf(context),
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_off_rounded,
+              color: selected ? accentColor : AppColors.textMutedOf(context),
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: AppTypography.labelM.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1751,8 +2594,16 @@ class _CoordinatePickerScreenState extends State<_CoordinatePickerScreen> {
             mapController: _mapController,
             options: MapOptions(
               initialCenter: _selected,
-              initialZoom: 14,
-              onTap: (_, point) => setState(() => _selected = point),
+              initialZoom: 15,
+              onTap: (_, point) {
+                setState(() => _selected = point);
+                _mapController.move(point, 15);
+              },
+              onPositionChanged: (camera, hasGesture) {
+                if (hasGesture) {
+                  setState(() => _selected = camera.center);
+                }
+              },
             ),
             children: [
               TileLayer(
@@ -1763,17 +2614,40 @@ class _CoordinatePickerScreenState extends State<_CoordinatePickerScreen> {
                 markers: [
                   Marker(
                     point: _selected,
-                    width: 40,
-                    height: 40,
+                    width: 44,
+                    height: 44,
                     child: const Icon(
                       Icons.location_pin,
                       color: AppColors.statusBahaya,
-                      size: 38,
+                      size: 42,
                     ),
                   ),
                 ],
               ),
             ],
+          ),
+          Positioned(
+            top: 12,
+            left: 16,
+            right: 16,
+            child: Material(
+              elevation: 2,
+              borderRadius: BorderRadius.circular(10),
+              color: AppColors.surfaceElevatedOf(context),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Text(
+                  'Ketuk atau geser peta untuk memindahkan pin titik lokasi',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+              ),
+            ),
           ),
           Positioned(
             right: 16,
