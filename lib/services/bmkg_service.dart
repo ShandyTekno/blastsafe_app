@@ -102,7 +102,7 @@ class BmkgService {
       for (var attempt = 0; attempt < 2; attempt++) {
         try {
           final uri = Uri.parse('$_apiBase?adm4=$adm4');
-          final resp = await http.get(uri).timeout(const Duration(seconds: 8));
+          final resp = await http.get(uri).timeout(const Duration(seconds: 6));
 
           if (resp.statusCode == 200) {
             final body = json.decode(resp.body);

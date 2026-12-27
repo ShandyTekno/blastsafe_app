@@ -86,8 +86,8 @@ class PublicDataController extends ChangeNotifier {
   MapLayerFilter _activeMapLayer = MapLayerFilter.all;
   Future<void>? _inFlightRefresh;
   Future<void>? _inFlightGpsWeather;
-  Future<void>? _inFlightWeather;
-  String? _inFlightWeatherAdm4;
+  final Map<String, Future<void>> _inFlightWeatherByAdm4 = {};
+  int _weatherRequestSeq = 0;
 
   PublicDataController({PublicDataRepository? repository})
       : _repo = repository ?? SupabasePublicDataRepository();
@@ -99,8 +99,8 @@ class PublicDataController extends ChangeNotifier {
     if (_districts.isEmpty) {
       return const DistrictInfo(
         id: '18.71.05',
-        name: 'Tanjung Karang Pusat',
-        bmkgAdm4Code: '18.71.05.1001',
+        name: 'Tanjung Karang Timur',
+        bmkgAdm4Code: '18.71.05.1002',
         floodLevel: DistrictFloodLevel.unknown,
       );
     }
@@ -307,7 +307,10 @@ class PublicDataController extends ChangeNotifier {
     notifyListeners();
 
     // Jalankan pemuatan cuaca paralel dengan data publik agar Beranda tidak terjebak "--°".
-    final weatherEarlyFuture = fetchWeatherForSelectedDistrict();
+    final weatherEarlyFuture = fetchWeatherForSelectedDistrict().timeout(
+      const Duration(seconds: 12),
+      onTimeout: () {},
+    );
 
     try {
       final results = await Future.wait([
@@ -317,7 +320,7 @@ class PublicDataController extends ChangeNotifier {
         _repo.fetchPublicReports(),
         _repo.fetchActiveMapReports(),
         _repo.fetchAnnouncements(),
-      ]).timeout(const Duration(seconds: 15));
+      ]).timeout(const Duration(seconds: 12));
 
       _districts = results[0] as List<DistrictInfo>;
       _shelters = results[1] as List<Shelter>;
@@ -337,7 +340,10 @@ class PublicDataController extends ChangeNotifier {
     if (_weather == null &&
         selectedDistrict.bmkgAdm4Code != null &&
         !_weatherLoading) {
-      unawaited(fetchWeatherForSelectedDistrict());
+      await fetchWeatherForSelectedDistrict().timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {},
+      );
     }
     unawaited(refreshGpsAndWeather());
   }
@@ -345,6 +351,7 @@ class PublicDataController extends ChangeNotifier {
   Future<void> refreshGpsAndWeather() {
     if (_inFlightGpsWeather != null) return _inFlightGpsWeather!;
     final f = _refreshGpsAndWeatherInternal()
+        .timeout(const Duration(seconds: 12), onTimeout: () {})
         .whenComplete(() => _inFlightGpsWeather = null);
     _inFlightGpsWeather = f;
     return f;
@@ -388,52 +395,94 @@ class PublicDataController extends ChangeNotifier {
 
   Future<void> fetchWeatherForSelectedDistrict() {
     final adm4 = selectedDistrict.bmkgAdm4Code ?? '';
-    if (_inFlightWeather != null && _inFlightWeatherAdm4 == adm4) {
-      return _inFlightWeather!;
-    }
-    _inFlightWeatherAdm4 = adm4;
-    final f = _fetchWeatherForSelectedDistrictInternal().whenComplete(() {
-      if (_inFlightWeatherAdm4 == adm4) {
-        _inFlightWeather = null;
-        _inFlightWeatherAdm4 = null;
-      }
-    });
-    _inFlightWeather = f;
+    final existing = _inFlightWeatherByAdm4[adm4];
+    if (existing != null) return existing;
+
+    final seq = ++_weatherRequestSeq;
+    late final Future<void> f;
+    f = _fetchWeatherForSelectedDistrictInternal(adm4: adm4, seq: seq)
+        .timeout(
+          const Duration(seconds: 12),
+          onTimeout: () {
+            if (_weatherRequestSeq == seq && _weather == null) {
+              _weatherUnavailable = true;
+              _weatherError = 'Waktu permintaan cuaca habis. Silakan coba lagi.';
+            }
+          },
+        )
+        .whenComplete(() {
+          if (_inFlightWeatherByAdm4[adm4] == f) {
+            _inFlightWeatherByAdm4.remove(adm4);
+          }
+          if (_weatherRequestSeq == seq && _weatherLoading) {
+            _weatherLoading = false;
+            notifyListeners();
+          }
+        });
+    _inFlightWeatherByAdm4[adm4] = f;
     return f;
   }
 
-  Future<void> _fetchWeatherForSelectedDistrictInternal() async {
-    final adm4 = selectedDistrict.bmkgAdm4Code;
+  Future<void> _fetchWeatherForSelectedDistrictInternal({
+    required String adm4,
+    required int seq,
+  }) async {
     _weatherLoading = true;
     notifyListeners();
 
     try {
       final lat = _gpsPosition?.latitude ?? -5.4292;
       final lng = _gpsPosition?.longitude ?? 105.2615;
-      final openMeteoFuture = _repo is SupabasePublicDataRepository
-          ? OpenMeteoService().fetchForecast(lat: lat, lng: lng)
-          : Future<OpenMeteoForecast?>.value(null);
 
-      if (adm4 == null || adm4.trim().isEmpty) {
+      // Jalankan Open-Meteo dan BMKG secara independen agar kegagalan satu API
+      // tidak menghalangi hasil API lainnya.
+      final Future<OpenMeteoForecast?> openMeteoFuture =
+          (_repo is SupabasePublicDataRepository
+                  ? OpenMeteoService().fetchForecast(lat: lat, lng: lng)
+                  : Future<OpenMeteoForecast?>.value(null))
+              .timeout(const Duration(seconds: 9), onTimeout: () => null)
+              .catchError((_) => null);
+
+      if (adm4.trim().isEmpty) {
+        final nextOpenMeteo = await openMeteoFuture;
+        if (_weatherRequestSeq != seq) return;
+        if (nextOpenMeteo != null) {
+          _openMeteo = nextOpenMeteo;
+        }
         if (_weather == null) {
           _weatherFromCache = false;
           _weatherUnavailable = true;
           _weatherError =
               'Kode wilayah ADM4 BMKG untuk ${selectedDistrict.name} belum tersedia.';
         }
-        _openMeteo = await openMeteoFuture ?? _openMeteo;
         return;
       }
 
-      final results = await Future.wait([
-        _repo.fetchWeatherForAdm4(adm4),
-        openMeteoFuture,
-      ]);
+      final Future<WeatherFetchResult> bmkgFuture = _repo
+          .fetchWeatherForAdm4(adm4)
+          .timeout(
+            const Duration(seconds: 10),
+            onTimeout: () => const WeatherFetchResult(
+              isUnavailable: true,
+              errorMessage: 'Permintaan prakiraan BMKG melebihi batas waktu.',
+            ),
+          )
+          .catchError(
+            (_) => const WeatherFetchResult(
+              isUnavailable: true,
+              errorMessage: 'Gagal menghubungi layanan BMKG.',
+            ),
+          );
+
+      final results = await Future.wait<Object?>([bmkgFuture, openMeteoFuture]);
+      if (_weatherRequestSeq != seq) return;
+
       final res = results[0] as WeatherFetchResult;
       final nextOpenMeteo = results[1] as OpenMeteoForecast?;
       if (nextOpenMeteo != null) {
         _openMeteo = nextOpenMeteo;
       }
+
       if (res.weather != null) {
         _weather = res.weather;
         _weatherFromCache = res.isFromCache;
@@ -441,8 +490,8 @@ class PublicDataController extends ChangeNotifier {
         _weatherError = null;
       } else if (_weather == null) {
         _weatherFromCache = false;
-        _weatherUnavailable = res.isUnavailable;
-        _weatherError = res.errorMessage;
+        _weatherUnavailable = true;
+        _weatherError = res.errorMessage ?? 'Data prakiraan BMKG belum tersedia.';
       } else {
         // Pertahankan data valid terakhir ketika pembaruan gagal.
         _weatherFromCache = true;
@@ -450,6 +499,7 @@ class PublicDataController extends ChangeNotifier {
         _weatherError = res.errorMessage;
       }
     } catch (_) {
+      if (_weatherRequestSeq != seq) return;
       if (_weather == null) {
         _weatherUnavailable = true;
         _weatherError = 'Gagal memuat data cuaca saat ini.';
@@ -457,8 +507,10 @@ class PublicDataController extends ChangeNotifier {
         _weatherFromCache = true;
       }
     } finally {
-      _weatherLoading = false;
-      notifyListeners();
+      if (_weatherRequestSeq == seq) {
+        _weatherLoading = false;
+        notifyListeners();
+      }
     }
   }
 

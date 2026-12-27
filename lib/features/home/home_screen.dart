@@ -132,10 +132,14 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
-            await pub.refreshAll();
-            if (mounted && forum != null) {
-              await forum.loadFeed(currentUserId: auth.session.userId);
-            }
+            await Future.wait([
+              pub.refreshAll(),
+              if (forum != null)
+                forum.loadFeed(currentUserId: auth.session.userId),
+            ]).timeout(
+              const Duration(seconds: 15),
+              onTimeout: () => <void>[],
+            );
           },
           child: ListView(
             padding: EdgeInsets.only(
@@ -302,9 +306,11 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                   temperatureText: pub.weather != null
                       ? '${pub.weather!.temperature.round()}°'
                       : '--°',
-                  weatherDescription: pub.weatherUnavailable
-                      ? (pub.weatherError ?? 'Data BMKG belum tersedia')
-                      : (pub.weather?.description ?? 'Memuat cuaca BMKG...'),
+                  weatherDescription: pub.weather != null
+                      ? pub.weather!.description
+                      : (pub.isWeatherLoading && !pub.weatherUnavailable
+                          ? 'Memuat cuaca BMKG...'
+                          : (pub.weatherError ?? 'Data BMKG belum tersedia')),
                   updatedAtText: pub.weather != null
                       ? '${pub.weather!.humidity.toInt()}% RH · ${DateFormat('HH:mm').format(pub.weather!.lastUpdated.toUtc().add(const Duration(hours: 7)))} WIB'
                       : null,
@@ -338,7 +344,8 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                           ),
                         ),
                       ),
-                      if (pub.weatherUnavailable)
+                      if (pub.weatherUnavailable ||
+                          (pub.weather == null && !pub.isWeatherLoading))
                         InkWell(
                           onTap: pub.fetchWeatherForSelectedDistrict,
                           child: Padding(
