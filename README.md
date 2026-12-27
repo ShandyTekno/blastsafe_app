@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/images/logo/icon.png" width="120" alt="BlastSafe 2.0 Logo" />
+
 <h1>BLASTSAFE 2.0</h1>
 
 <h3>Pantau. Siaga. Lindungi.</h3>
