@@ -1,7 +1,7 @@
 -- =============================================================================
 -- BlastSafe 2.0 — Pre-commit Security & Functional Assertions untuk Migrasi 015
--- Dijalankan dalam 1 transaksi bersama 20261227000015_fase_14_road_access_shelters_and_fcm.sql.
--- Seluruh fixture assertion dibersihkan sebelum COMMIT.
+-- Menggunakan tabel kanonik public.report_capture_metadata sesuai skema Cloud aktual.
+-- Seluruh fixture di-rollback otomatis dalam subtransaction sebelum COMMIT.
 -- =============================================================================
 
 DO $$
@@ -47,7 +47,7 @@ BEGIN
     RAISE EXCEPTION 'ASSERTION FAILED: anon must not execute revoke_my_device_tokens';
   END IF;
 
-  -- 3..8. Uji fungsional & RLS dalam subtransaction yang di-rollback otomatis agar audit log tetap append-only & bebas fixture
+  -- 3..7. Uji fungsional & RLS pada public.report_capture_metadata dalam subtransaction
   BEGIN
     INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
     VALUES
@@ -58,11 +58,25 @@ BEGIN
     VALUES (v_admin_uid, 'admin'), (v_citizen_uid, 'citizen')
     ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role;
 
-    INSERT INTO public.laporan (id, user_id, judul, deskripsi, kategori, lokasi, publication_state, road_access_status, created_at, updated_at)
+    INSERT INTO private.rpc_context (tx_id, scope)
+    VALUES (txid_current(), 'report_state_mutation')
+    ON CONFLICT DO NOTHING;
+
+    INSERT INTO public.report_capture_metadata (
+      report_id, author_id, idempotency_key, category, description, location_label,
+      capture_lat, capture_lng, capture_accuracy_m, captured_at,
+      incident_lat, incident_lng, media_object_key, publication_state, road_access_status, created_at
+    )
     VALUES
-      (v_rep_active, v_citizen_uid, 'Banjir', 'Jalan tergenang', 'Banjir', 'Jl. Antasari', 'published', 'disrupted', now() - INTERVAL '2 hours', now()),
-      (v_rep_expired, v_citizen_uid, 'Banjir', 'Jalan tergenang lama', 'Banjir', 'Jl. Sudirman', 'published', 'impassable', now() - INTERVAL '25 hours', now()),
-      (v_rep_pending, v_citizen_uid, 'Banjir', 'Pending', 'Banjir', 'Jl. Kartini', 'pending_admin', 'impassable', now() - INTERVAL '1 hour', now());
+      (v_rep_active, v_citizen_uid, 'idem_' || v_rep_active, 'banjir', 'Jalan tergenang', 'Jl. Antasari', -5.40, 105.27, 10, now(), -5.40, 105.27, v_citizen_uid::TEXT || '/' || v_rep_active || '.jpg', 'published', 'disrupted', now() - INTERVAL '2 hours'),
+      (v_rep_expired, v_citizen_uid, 'idem_' || v_rep_expired, 'banjir', 'Jalan tergenang lama', 'Jl. Sudirman', -5.42, 105.26, 10, now(), -5.42, 105.26, v_citizen_uid::TEXT || '/' || v_rep_expired || '.jpg', 'published', 'impassable', now() - INTERVAL '25 hours'),
+      (v_rep_pending, v_citizen_uid, 'idem_' || v_rep_pending, 'banjir', 'Pending', 'Jl. Kartini', -5.41, 105.25, 10, now(), -5.41, 105.25, v_citizen_uid::TEXT || '/' || v_rep_pending || '.jpg', 'pending_admin', 'impassable', now() - INTERVAL '1 hour');
+
+    UPDATE public.report_capture_metadata
+    SET publication_state = CASE WHEN report_id = v_rep_pending THEN 'pending_admin' ELSE 'published' END
+    WHERE report_id IN (v_rep_active, v_rep_expired, v_rep_pending);
+
+    DELETE FROM private.rpc_context WHERE tx_id = txid_current() AND scope = 'report_state_mutation';
 
     SELECT count(*) INTO v_count
     FROM public.get_active_road_access_reports()
@@ -94,7 +108,7 @@ BEGIN
       RAISE EXCEPTION 'ASSERTION FAILED: Resolved report still appears in active road access list';
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM public.laporan WHERE id = v_rep_active AND publication_state = 'published') THEN
+    IF NOT EXISTS (SELECT 1 FROM public.report_capture_metadata WHERE report_id = v_rep_active AND publication_state = 'published') THEN
       RAISE EXCEPTION 'ASSERTION FAILED: Original forum post was deleted or unpublished after road resolution';
     END IF;
 

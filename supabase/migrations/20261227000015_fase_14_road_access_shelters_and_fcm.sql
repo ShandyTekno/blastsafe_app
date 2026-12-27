@@ -1,7 +1,7 @@
 -- =============================================================================
 -- BlastSafe 2.0 — Fase 14B, 14D, & 14H Migration Draft
--- Status: BELUM DITERAPKAN ke Supabase Cloud (menunggu tahap verifikasi).
--- Non-destruktif, aman untuk data existing, dan menjaga seluruh policy RLS.
+-- Non-destruktif, menggunakan tabel kanonik existing (public.report_capture_metadata),
+-- menjaga keamanan RLS, dan kompatibel dengan laporan legacy (public.laporan).
 -- =============================================================================
 
 -- 1. FASE 14B: Kolom tambahan metadata shelter nyata
@@ -14,19 +14,15 @@ ALTER TABLE public.shelter
   ADD COLUMN IF NOT EXISTS source_reference TEXT NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS is_verified_active BOOLEAN NOT NULL DEFAULT FALSE;
 
--- 2. FASE 14D: Kondisi akses jalan & masa berlaku 24 jam server-side
-ALTER TABLE public.laporan
+-- 2. FASE 14D: Kondisi akses jalan & masa berlaku 24 jam server-side pada tabel kanonik v2
+ALTER TABLE public.report_capture_metadata
   ADD COLUMN IF NOT EXISTS road_access_status TEXT NOT NULL DEFAULT 'unknown'
     CHECK (road_access_status IN ('normal', 'disrupted', 'impassable', 'unknown')),
   ADD COLUMN IF NOT EXISTS road_access_resolved_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS road_access_resolved_by UUID REFERENCES auth.users(id);
 
-ALTER TABLE public.report_capture_metadata
-  ADD COLUMN IF NOT EXISTS road_access_status TEXT NOT NULL DEFAULT 'unknown'
-    CHECK (road_access_status IN ('normal', 'disrupted', 'impassable', 'unknown'));
-
-CREATE INDEX IF NOT EXISTS idx_laporan_road_access_active
-  ON public.laporan (publication_state, road_access_status, created_at DESC)
+CREATE INDEX IF NOT EXISTS idx_rcm_road_access_active
+  ON public.report_capture_metadata (publication_state, road_access_status, created_at DESC)
   WHERE road_access_resolved_at IS NULL;
 
 -- RPC publik: laporan gangguan akses jalan aktif (< 24 jam, published, belum selesai)
@@ -50,32 +46,32 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
   SELECT
-    l.id,
-    l.lokasi,
-    l.deskripsi,
-    l.kategori,
-    l.road_access_status,
+    r.report_id AS id,
+    r.location_label AS lokasi,
+    r.description AS deskripsi,
+    r.category AS kategori,
+    r.road_access_status,
     CASE
-      WHEN (pg_catalog.now() - l.created_at) < INTERVAL '3 hours' THEN 'latest'
+      WHEN (pg_catalog.now() - r.created_at) < INTERVAL '3 hours' THEN 'latest'
       ELSE 'stale'
     END AS freshness_state,
-    l.created_at,
-    l.official_verification,
-    l.lat,
-    l.lng,
-    l.district_id
-  FROM public.laporan l
-  WHERE l.publication_state = 'published'
-    AND l.road_access_status IN ('disrupted', 'impassable')
-    AND l.road_access_resolved_at IS NULL
-    AND (pg_catalog.now() - l.created_at) < INTERVAL '24 hours'
-  ORDER BY l.created_at DESC;
+    r.created_at,
+    r.official_verification,
+    r.incident_lat AS lat,
+    r.incident_lng AS lng,
+    r.district_id
+  FROM public.report_capture_metadata r
+  WHERE r.publication_state = 'published'
+    AND r.road_access_status IN ('disrupted', 'impassable')
+    AND r.road_access_resolved_at IS NULL
+    AND (pg_catalog.now() - r.created_at) < INTERVAL '24 hours'
+  ORDER BY r.created_at DESC;
 $$;
 
 REVOKE ALL ON FUNCTION public.get_active_road_access_reports() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_active_road_access_reports() TO anon, authenticated;
 
--- RPC Admin: konfirmasi akses jalan telah kembali normal (menandai selesai)
+-- RPC Admin: konfirmasi akses jalan telah kembali normal (menandai selesai tanpa menghapus postingan Forum)
 CREATE OR REPLACE FUNCTION public.admin_resolve_road_access(p_report_id TEXT)
 RETURNS BOOLEAN
 LANGUAGE plpgsql
@@ -93,13 +89,13 @@ BEGIN
   VALUES (pg_catalog.txid_current(), 'report_state_mutation')
   ON CONFLICT DO NOTHING;
 
-  UPDATE public.laporan
+  UPDATE public.report_capture_metadata
   SET
     road_access_status = 'normal',
     road_access_resolved_at = pg_catalog.now(),
     road_access_resolved_by = v_admin,
     updated_at = pg_catalog.now()
-  WHERE id = p_report_id;
+  WHERE report_id = p_report_id;
 
   DELETE FROM private.rpc_context
   WHERE tx_id = pg_catalog.txid_current() AND scope = 'report_state_mutation';
@@ -113,7 +109,7 @@ BEGIN
   ) VALUES (
     v_admin,
     'road_access_resolved',
-    'laporan',
+    'report_capture_metadata',
     p_report_id,
     jsonb_build_object('road_access_status', 'normal')
   );
