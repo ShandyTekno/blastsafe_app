@@ -427,20 +427,31 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
   }
 
   static const String _defaultOfficialPortalUrl =
-      'https://seribuwajah.bandarlampungkota.go.id/';
+      'https://seribuwajah.bandarlampungkota.go.id/list';
 
   Future<void> _openOfficialBrowser() async {
     final candidate = widget.camera.officialPortalUrl?.trim() ?? '';
     // Pastikan tidak pernah membuka URL mentah .m3u8/.mp4/stream sebagai portal resmi.
     final isRawStream = candidate.toLowerCase().contains('.m3u8') ||
         candidate.toLowerCase().contains('.mp4');
-    final raw = (candidate.isNotEmpty && !isRawStream)
-        ? candidate
-        : _defaultOfficialPortalUrl;
+    final usesDirectoryFallback = candidate.isEmpty || isRawStream;
+    final raw = usesDirectoryFallback ? _defaultOfficialPortalUrl : candidate;
+    if (usesDirectoryFallback) {
+      await Clipboard.setData(ClipboardData(text: widget.camera.name));
+    }
     final uri = Uri.tryParse(raw);
     if (uri != null &&
         (uri.scheme == 'https' || uri.scheme == 'http') &&
         await canLaunchUrl(uri)) {
+      if (usesDirectoryFallback && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Nama kamera "${widget.camera.name}" disalin untuk pencarian di Daftar Resmi.',
+            ),
+          ),
+        );
+      }
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -486,13 +497,13 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Tayangan CCTV tidak dapat diputar langsung karena dibatasi oleh server penyedia (HTTP 403 / Akses Terbatas). Silakan pantau melalui portal resmi.',
+                    'Tayangan CCTV tidak dapat diputar langsung karena dibatasi oleh server penyedia (HTTP 403 / Akses Terbatas). Portal Seribu Wajah belum menyediakan tautan langsung per kamera; ketuk tombol di bawah untuk menyalin nama kamera dan membuka Daftar Resmi.',
                     style: AppTypography.bodyS,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),
                   BlastPrimaryButton(
-                    label: 'Buka Portal CCTV Resmi',
+                    label: 'Salin Nama & Buka Daftar Resmi',
                     icon: Icons.open_in_browser_rounded,
                     onPressed: _openOfficialBrowser,
                   ),
