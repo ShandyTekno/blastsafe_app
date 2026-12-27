@@ -547,6 +547,7 @@ class PublicDataController extends ChangeNotifier {
       return Future.value();
     }
     final f = _refreshAllDistrictWeatherStatusesInternal()
+        .timeout(const Duration(seconds: 20), onTimeout: () {})
         .whenComplete(() => _inFlightDistrictBatch = null);
     _inFlightDistrictBatch = f;
     return f;

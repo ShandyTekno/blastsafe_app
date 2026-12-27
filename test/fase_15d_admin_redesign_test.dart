@@ -15,6 +15,9 @@ import 'package:blastsafe/app/theme/theme_controller.dart';
 import 'package:blastsafe/core/models/blast_models.dart';
 import 'package:blastsafe/core/widgets/blast_design_widgets.dart';
 import 'package:blastsafe/features/admin/management/admin_management_models.dart';
+import 'package:blastsafe/features/public_data/public_data_controller.dart';
+import 'package:blastsafe/features/public_data/public_data_repository.dart';
+import 'package:blastsafe/models/app_models.dart';
 
 void main() {
   setUp(() {
@@ -22,26 +25,35 @@ void main() {
   });
 
   group('Fase 15D — BMKG Semi-Automatic District Status & Priority', () {
-    test('Maps official BMKG weather codes to Normal / Waspada / Belum Ada Info', () {
-      expect(BmkgDistrictStatusResolver.levelFromBmkgCode('0'),
-          DistrictFloodLevel.aman);
-      expect(BmkgDistrictStatusResolver.levelFromBmkgCode('3'),
-          DistrictFloodLevel.aman);
+    test('Maps ALL official BMKG weather codes to Normal / Waspada / Belum Ada Info', () {
+      for (final code in ['0', '1', '2', '3', '4', '10', '45']) {
+        expect(
+          BmkgDistrictStatusResolver.levelFromBmkgCode(code),
+          DistrictFloodLevel.aman,
+          reason: 'BMKG code $code must map to Normal (aman)',
+        );
+      }
       expect(DistrictFloodLevel.aman.label, 'Normal');
 
-      expect(BmkgDistrictStatusResolver.levelFromBmkgCode('60'),
-          DistrictFloodLevel.waspada);
-      expect(BmkgDistrictStatusResolver.levelFromBmkgCode('63'),
-          DistrictFloodLevel.waspada);
-      expect(BmkgDistrictStatusResolver.levelFromBmkgCode('95'),
-          DistrictFloodLevel.waspada);
+      for (final code in ['17', '60', '61', '63', '65', '95', '96', '99']) {
+        expect(
+          BmkgDistrictStatusResolver.levelFromBmkgCode(code),
+          DistrictFloodLevel.waspada,
+          reason: 'BMKG code $code must map to Waspada',
+        );
+      }
       expect(
         BmkgDistrictStatusResolver.levelFromBmkgCode('0', hasActiveWarning: true),
         DistrictFloodLevel.waspada,
       );
 
-      expect(BmkgDistrictStatusResolver.levelFromBmkgCode(null),
-          DistrictFloodLevel.unknown);
+      for (final code in ['5', '80', '97', '999', '', null]) {
+        expect(
+          BmkgDistrictStatusResolver.levelFromBmkgCode(code),
+          DistrictFloodLevel.unknown,
+          reason: 'Unknown BMKG code $code must map to Belum Ada Informasi',
+        );
+      }
       expect(DistrictFloodLevel.bahaya.label, 'Darurat');
     });
 
@@ -81,6 +93,22 @@ void main() {
       );
       expect(afterFail.floodLevel, DistrictFloodLevel.unknown);
       expect(afterFail.statusSource, DistrictStatusSource.unavailable);
+    });
+
+    test('20-district BMKG batch refresh completes cleanly & respects Siaga/Darurat priority',
+        () async {
+      final repo = _Batch20Repo();
+      final pub = PublicDataController(repository: repo);
+      await pub.refreshAll();
+      await pub.refreshAllDistrictWeatherStatuses(force: true);
+
+      expect(pub.districts.length, 20);
+      expect(pub.districts[0].floodLevel, DistrictFloodLevel.siaga);
+      expect(pub.districts[1].floodLevel, DistrictFloodLevel.waspada);
+      expect(pub.districts[2].floodLevel, DistrictFloodLevel.aman);
+      expect(pub.districts[3].floodLevel, DistrictFloodLevel.unknown);
+      expect(pub.isLoading, isFalse);
+      expect(pub.isWeatherLoading, isFalse);
     });
   });
 
@@ -153,4 +181,56 @@ void main() {
       expect(find.text('Admin Compact UI'), findsOneWidget);
     });
   });
+}
+
+class _Batch20Repo implements PublicDataRepository {
+  @override
+  Future<List<DistrictInfo>> fetchDistricts() async {
+    return List.generate(20, (i) {
+      return DistrictInfo(
+        id: '18.71.${(i + 1).toString().padLeft(2, '0')}',
+        name: 'Kecamatan ${i + 1}',
+        bmkgAdm4Code: '18.71.${(i + 1).toString().padLeft(2, '0')}.1001',
+        floodLevel: i == 0 ? DistrictFloodLevel.siaga : DistrictFloodLevel.unknown,
+        statusSource: i == 0
+            ? DistrictStatusSource.adminManual
+            : DistrictStatusSource.unavailable,
+      );
+    });
+  }
+
+  @override
+  Future<WeatherFetchResult> fetchWeatherForAdm4(String adm4Code) async {
+    if (adm4Code.contains('.04.')) {
+      return const WeatherFetchResult(isUnavailable: true);
+    }
+    final code = adm4Code.contains('.02.') ? '65' : '0';
+    return WeatherFetchResult(
+      weather: BmkgWeather(
+        lokasi: adm4Code,
+        provinsi: 'Lampung',
+        description: code == '65' ? 'Hujan Lebat' : 'Cerah',
+        temperature: 28,
+        humidity: 80,
+        windDirection: 'Timur',
+        windSpeed: 8,
+        lastUpdated: DateTime(2026, 12, 27, 18, 0),
+        weatherCode: code,
+      ),
+    );
+  }
+
+  @override
+  Future<GpsLocationResult> fetchCurrentGps() async =>
+      const GpsLocationResult(permissionDenied: true);
+  @override
+  Future<List<Shelter>> fetchShelters() async => const [];
+  @override
+  Future<List<CctvCamera>> fetchCctvCameras() async => const [];
+  @override
+  Future<List<PublicReportItem>> fetchPublicReports() async => const [];
+  @override
+  Future<List<PublicReportItem>> fetchActiveMapReports() async => const [];
+  @override
+  Future<List<AdminNotification>> fetchAnnouncements() async => const [];
 }

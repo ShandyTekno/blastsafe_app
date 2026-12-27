@@ -667,10 +667,12 @@ class _DistrictTile extends StatelessWidget {
       case '60':
       case '61':
       case '63':
-      case '80':
+      case '65':
         return Icons.grain_rounded;
+      case '17':
       case '95':
-      case '97':
+      case '96':
+      case '99':
         return Icons.thunderstorm_outlined;
       default:
         return Icons.cloud_outlined;

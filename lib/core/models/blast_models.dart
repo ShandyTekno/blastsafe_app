@@ -394,16 +394,17 @@ class BmkgDistrictStatusResolver {
       case '2':
       case '3':
       case '4':
-      case '5':
       case '10':
       case '45':
         return DistrictFloodLevel.aman;
+      case '17':
       case '60':
       case '61':
       case '63':
-      case '80':
+      case '65':
       case '95':
-      case '97':
+      case '96':
+      case '99':
         return DistrictFloodLevel.waspada;
       default:
         return DistrictFloodLevel.unknown;
