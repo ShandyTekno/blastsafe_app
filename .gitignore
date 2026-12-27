@@ -60,4 +60,5 @@ android/app/google-services.json
 # Large design reference exports (kept outside git & app bundle)
 docs/design_reference/
 docs/BlastSafe_2.0/desain_uiux_2.0.zip
+testing/
 

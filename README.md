@@ -239,15 +239,15 @@ flowchart LR
 
 | Splash Screen | Beranda Warga | Peta Interaktif |
 | :---: | :---: | :---: |
-| <img src="testing/showcase/01_splash.jpg" width="240" alt="Splash Screen" /> | <img src="testing/showcase/02_beranda.jpg" width="240" alt="Beranda Warga" /> | <img src="testing/showcase/03_peta.jpg" width="240" alt="Peta Interaktif" /> |
+| <img src="docs/images/01_splash.jpg" width="240" alt="Splash Screen" /> | <img src="docs/images/02_beranda.jpg" width="240" alt="Beranda Warga" /> | <img src="docs/images/03_peta.jpg" width="240" alt="Peta Interaktif" /> |
 
 | Forum Warga | Live CCTV WebView | Pusat Darurat |
 | :---: | :---: | :---: |
-| <img src="testing/showcase/04_forum.jpg" width="240" alt="Forum Warga" /> | <img src="testing/showcase/05_cctv_live.jpg" width="240" alt="Live CCTV WebView" /> | <img src="testing/showcase/06_darurat.jpg" width="240" alt="Pusat Darurat" /> |
+| <img src="docs/images/04_forum.jpg" width="240" alt="Forum Warga" /> | <img src="docs/images/05_cctv_live.jpg" width="240" alt="Live CCTV WebView" /> | <img src="docs/images/06_darurat.jpg" width="240" alt="Pusat Darurat" /> |
 
 | Profil Warga | Pusat Kendali Admin | Kelola Operasional Admin |
 | :---: | :---: | :---: |
-| <img src="testing/showcase/07_profil.jpg" width="240" alt="Profil Warga" /> | <img src="testing/showcase/08_admin_dashboard.jpg" width="240" alt="Pusat Kendali Admin" /> | <img src="testing/showcase/09_admin_kelola.jpg" width="240" alt="Kelola Operasional Admin" /> |
+| <img src="docs/images/07_profil.jpg" width="240" alt="Profil Warga" /> | <img src="docs/images/08_admin_dashboard.jpg" width="240" alt="Pusat Kendali Admin" /> | <img src="docs/images/09_admin_kelola.jpg" width="240" alt="Kelola Operasional Admin" /> |
 
 ---
 
@@ -255,8 +255,6 @@ flowchart LR
 - [Catatan Rilis (`RELEASE_NOTES_2.0.md`)](RELEASE_NOTES_2.0.md)
 - [Panduan Pengguna (`USER_GUIDE.md`)](USER_GUIDE.md)
 - [Panduan Administrator (`ADMIN_GUIDE.md`)](ADMIN_GUIDE.md)
-- [Laporan Fase 15D.1 — Form Lokasi Evakuasi (`testing/fase_15d1_evacuation_form_report.md`)](testing/fase_15d1_evacuation_form_report.md)
-- [Laporan Fase 15E.1 — Otomatisasi Push Notification (`testing/fase_15e1_fcm_automation_report.md`)](testing/fase_15e1_fcm_automation_report.md)
 
 ---
 
