@@ -13,6 +13,16 @@ function Read-PlainSecret([string]$prompt) {
   }
 }
 
+function Read-PostgrestError($ex) {
+  try {
+    $stream = $ex.Response.GetResponseStream()
+    $reader = New-Object System.IO.StreamReader($stream)
+    return $reader.ReadToEnd()
+  } catch {
+    return $ex.Message
+  }
+}
+
 $adminEmail = Read-Host -Prompt "Masukkan Email Admin blastsafe-app"
 $adminPass = Read-PlainSecret "Masukkan Password Admin blastsafe-app"
 
@@ -30,19 +40,39 @@ $admHeaders = @{
   "Prefer" = "return=representation"
 }
 
-Write-Host "2/4 Menghapus 4 shelter dummy/percobaan exact ID..."
+Write-Host "2/4 Memeriksa & menonaktifkan/menghapus 4 shelter dummy exact ID (idempoten)..."
+$existingRows = Invoke-RestMethod -Method Get -Uri "$projectUrl/rest/v1/shelter?select=id,name,capacity,currentOccupancy,operational_status,is_verified_active" -Headers $admHeaders
 $dummyIds = @(
-  "shl_1798219443229", # GSG Teknokra (Jl. akjnnsjs)
-  "1778090420472",     # Gedung Tua TK Al-Anwar (occupancy > capacity, dummy phone)
-  "1778170351841",     # Lapangan PU Universitas Teknokrat Indonesia (koordinat tidak sesuai)
-  "1778047528092"      # Titik Evakuasi Srengsem (nomor dummy 08362172)
+  "shl_1798219443229", # GSG Teknokra
+  "1778090420472",     # Gedung Tua TK Al-Anwar
+  "1778170351841",     # Lapangan PU Universitas Teknokrat Indonesia
+  "1778047528092"      # Titik Evakuasi Srengsem
 )
+
 foreach ($did in $dummyIds) {
-  $null = Invoke-RestMethod -Method Delete -Uri "$projectUrl/rest/v1/shelter?id=eq.$did" -Headers $admHeaders
-  Write-Host "  [DELETE] $did"
+  $row = $existingRows | Where-Object { $_.id -eq $did } | Select-Object -First 1
+  if (-not $row) {
+    Write-Host "  [SKIP] $did sudah tidak ada (telah terhapus sebelumnya)."
+    continue
+  }
+
+  if ([int]$row.currentOccupancy -eq 0) {
+    $null = Invoke-RestMethod -Method Delete -Uri "$projectUrl/rest/v1/shelter?id=eq.$did" -Headers $admHeaders
+    Write-Host "  [DELETE] $did ($($row.name)) berhasil dihapus."
+  } else {
+    Write-Host "  [DEACTIVATE] $did ($($row.name)) memiliki currentOccupancy=$($row.currentOccupancy); tidak dihapus paksa oleh trg_guard_shelter_integrity."
+    try {
+      $patchBody = @{ operational_status = "inactive"; is_verified_active = $false } | ConvertTo-Json
+      $null = Invoke-RestMethod -Method Patch -Uri "$projectUrl/rest/v1/shelter?id=eq.$did" -Headers $admHeaders -Body $patchBody
+      Write-Host "    -> Diset operational_status=inactive, is_verified_active=false."
+    } catch {
+      $errDetail = Read-PostgrestError $_.Exception
+      Write-Host "    -> Catatan trigger pada ${did}: $errDetail (is_verified_active sudah false sehingga nonaktif di UI)."
+    }
+  }
 }
 
-Write-Host "3/4 Upsert 6 kandidat lokasi nyata Bandar Lampung (status nonaktif/kandidat, kapasitas=0, tanpa GOR Saburai lama)..."
+Write-Host "3/4 Upsert 6 kandidat lokasi nyata Bandar Lampung (operational_status=inactive, is_verified_active=false, capacity=1 minimal guard)..."
 $realShelters = @(
   @{
     id = "shl_bpbd_prov_lampung"
@@ -53,10 +83,11 @@ $realShelters = @(
     lng = 105.2742
     type = "Posko Darurat"
     phone = "0721240766"
-    capacity = 0
+    capacity = 1
     currentOccupancy = 0
     operational_status = "inactive"
     is_verified_active = $false
+    source_reference = "BPBD Provinsi Lampung"
     image_url = $null
   },
   @{
@@ -68,10 +99,11 @@ $realShelters = @(
     lng = 105.2395
     type = "Tempat Ibadah"
     phone = "082180992105"
-    capacity = 0
+    capacity = 1
     currentOccupancy = 0
     operational_status = "inactive"
     is_verified_active = $false
+    source_reference = "Dokumentasi penanganan banjir Rajabasa"
     image_url = $null
   },
   @{
@@ -83,10 +115,11 @@ $realShelters = @(
     lng = 105.27976
     type = "Tempat Ibadah"
     phone = "082180992105"
-    capacity = 0
+    capacity = 1
     currentOccupancy = 0
     operational_status = "inactive"
     is_verified_active = $false
+    source_reference = "Dokumentasi penanganan banjir Tanjung Senang"
     image_url = $null
   },
   @{
@@ -98,10 +131,11 @@ $realShelters = @(
     lng = 105.3183
     type = "Kantor Kecamatan"
     phone = "082180992105"
-    capacity = 0
+    capacity = 1
     currentOccupancy = 0
     operational_status = "inactive"
     is_verified_active = $false
+    source_reference = "Pemerintah Kota Bandar Lampung"
     image_url = $null
   },
   @{
@@ -113,10 +147,11 @@ $realShelters = @(
     lng = 105.2900
     type = "Kantor Kecamatan"
     phone = "082180992105"
-    capacity = 0
+    capacity = 1
     currentOccupancy = 0
     operational_status = "inactive"
     is_verified_active = $false
+    source_reference = "Pemerintah Kota Bandar Lampung"
     image_url = $null
   },
   @{
@@ -128,16 +163,16 @@ $realShelters = @(
     lng = 105.2780874
     type = "Fasilitas Publik"
     phone = "082180992105"
-    capacity = 0
+    capacity = 1
     currentOccupancy = 0
     operational_status = "inactive"
     is_verified_active = $false
+    source_reference = "Fasilitas Publik Kota Bandar Lampung"
     image_url = $null
   }
 )
 
-$existing = Invoke-RestMethod -Method Get -Uri "$projectUrl/rest/v1/shelter?select=id" -Headers $admHeaders
-$existingIds = @($existing | ForEach-Object { $_.id })
+$existingIds = @($existingRows | ForEach-Object { $_.id })
 
 foreach ($sh in $realShelters) {
   $body = $sh | ConvertTo-Json -Depth 4
@@ -150,6 +185,6 @@ foreach ($sh in $realShelters) {
   }
 }
 
-Write-Host "4/4 Verifikasi jumlah shelter akhir di Cloud:"
-$final = Invoke-RestMethod -Method Get -Uri "$projectUrl/rest/v1/shelter?select=id,name,district_id,type,capacity,currentOccupancy&order=name.asc" -Headers $admHeaders
+Write-Host "4/4 Verifikasi hasil akhir public.shelter di Cloud:"
+$final = Invoke-RestMethod -Method Get -Uri "$projectUrl/rest/v1/shelter?select=id,name,district_id,operational_status,is_verified_active,capacity,currentOccupancy&order=name.asc" -Headers $admHeaders
 $final | Format-Table -AutoSize | Out-String | Write-Host

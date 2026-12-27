@@ -139,14 +139,18 @@ class PublicDataController extends ChangeNotifier {
     _focusedReport = null;
   }
 
-  // Canonical Shelter KPIs (konsisten di Home, Peta, Daftar Shelter, & Admin)
-  int get totalShelters => _shelters.length;
+  // Canonical Shelter KPIs (hanya menghitung shelter operasional terverifikasi)
+  int get totalShelters => _shelters.where((s) => s.isOperational).length;
   int get availableShelters => _shelters.where((s) => s.isAvailable).length;
-  int get totalShelterCapacity =>
-      _shelters.fold<int>(0, (sum, s) => sum + s.capacity);
-  int get totalShelterOccupancy =>
-      _shelters.fold<int>(0, (sum, s) => sum + s.currentOccupancy);
-  int get remainingShelterCapacity => _shelters.fold<int>(
+  int get totalShelterCapacity => _shelters
+      .where((s) => s.isOperational)
+      .fold<int>(0, (sum, s) => sum + s.capacity);
+  int get totalShelterOccupancy => _shelters
+      .where((s) => s.isOperational)
+      .fold<int>(0, (sum, s) => sum + s.currentOccupancy);
+  int get remainingShelterCapacity => _shelters
+      .where((s) => s.isOperational)
+      .fold<int>(
         0,
         (sum, s) => sum + (s.capacity - s.currentOccupancy).clamp(0, 999999),
       );
