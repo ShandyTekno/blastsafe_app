@@ -2,16 +2,36 @@
 
 > **By Shandy Tekno** · Aplikasi Informasi Banjir, Cuaca Resmi BMKG, Lokasi Evakuasi, CCTV Jalan, & Pelaporan Warga Kota Bandar Lampung
 
+---
+
+## Teknologi yang Digunakan
+
+| Komponen | Teknologi / Layanan |
+| :--- | :--- |
+| **Framework Mobile** | Flutter (`Dart`, Android `arm64-v8a`) |
+| **State Management** | `Provider` (`ChangeNotifier`) |
+| **Database & Backend** | Supabase Cloud (`PostgreSQL`, `Auth`, `Row Level Security`, `Storage`, `Edge Functions` Deno/TypeScript, `pg_cron`, `pg_net`) |
+| **Push Notification** | Firebase Cloud Messaging (`FCM HTTP v1`) + `flutter_local_notifications` |
+| **Cuaca & Peringatan** | BMKG Open Data (`/publik/cuaca/{adm4}`) & Open-Meteo Forecast API |
+| **Peta & Navigasi** | OpenStreetMap (`flutter_map`, `latlong2`) & OpenRouteService (`route-directions`) |
+| **CCTV & Media** | WebView Portal Resmi Seribu Wajah Pemkot, `video_player`, `image_picker`, `cached_network_image` |
+| **Desain & Prototyping** | Google Stitch (`Plus Jakarta Sans`, Material 3, Light & Dark Mode) |
+
+---
+
+## Deskripsi Aplikasi
+
 **BlastSafe 2.0** (`v2.0.0+3`) adalah aplikasi mobile Android berbasis **Flutter** dan **Supabase Cloud** untuk pemantauan banjir, prakiraan cuaca resmi **BMKG** dan **Open-Meteo**, pemetaan **lokasi evakuasi**, pemantauan **CCTV jalan kota**, **pusat kontak darurat**, serta **Forum Warga & pelaporan kondisi lapangan** di wilayah **Kota Bandar Lampung**.
 
 ---
 
-## Identitas Pengembang
+## Identitas & Tautan Acuan
 
 - **Dikembangkan oleh:** **Shandy Tekno**
-- **Repository:** [ShandyTekno/blastsafe_app](https://github.com/ShandyTekno/blastsafe_app.git)
+- **Prototype UI/UX (Google Stitch):** [Stitch Project — BlastSafe](https://stitch.google.com/projects/1576184048557095763)
+- **Acuan BlastSafe v1:** [Alvin-azrian/blastsafe](https://github.com/Alvin-azrian/blastsafe.git)
+- **Repository BlastSafe 2.0:** [ShandyTekno/blastsafe_app](https://github.com/ShandyTekno/blastsafe_app.git)
 - **Platform:** Android (`arm64-v8a`, Signed Release APK)
-- **Stack Utama:** Flutter, Provider, Supabase (Auth, PostgREST, Storage, Edge Functions, `pg_cron`, `pg_net`), Firebase Cloud Messaging (HTTP v1), BMKG Open Data, Open-Meteo, OpenStreetMap & OpenRouteService.
 
 ---
 
@@ -184,13 +204,17 @@ flowchart LR
 
 ## Tampilan Aplikasi
 
-| Splash & Identitas | Beranda (Light Mode) | Peta Interaktif |
+| Splash & Identitas | Gerbang Masuk | Beranda (Light Mode) |
 | :---: | :---: | :---: |
-| <img src="testing/ss_10c_splash.png" width="240" alt="Splash Screen" /> | <img src="testing/fase_12e1_home_light.png" width="240" alt="Beranda Light Mode" /> | <img src="testing/fase_12d_peta_light.png" width="240" alt="Peta Interaktif" /> |
+| <img src="testing/ss_10c_splash.png" width="240" alt="Splash Screen" /> | <img src="testing/ss_10c_login_brand.png" width="240" alt="Gerbang Masuk" /> | <img src="testing/fase_12e1_home_light.png" width="240" alt="Beranda Light Mode" /> |
 
-| Forum Warga | Pusat Darurat (Mode Tamu) | Profil (Dark Mode) |
+| Beranda (Dark Mode) | Peta Interaktif | Forum Warga |
 | :---: | :---: | :---: |
-| <img src="testing/fase_12d_forum_light.png" width="240" alt="Forum Warga" /> | <img src="testing/fase_12d_darurat_light.png" width="240" alt="Pusat Darurat" /> | <img src="testing/ss_10b3_profil_dark.png" width="240" alt="Profil Dark Mode" /> |
+| <img src="testing/ss_10b4_1_home_dark.png" width="240" alt="Beranda Dark Mode" /> | <img src="testing/fase_12d_peta_light.png" width="240" alt="Peta Interaktif" /> | <img src="testing/fase_12d_forum_light.png" width="240" alt="Forum Warga" /> |
+
+| Pantauan CCTV | Pusat Darurat (Mode Tamu) | Profil (Dark Mode) |
+| :---: | :---: | :---: |
+| <img src="testing/ss_10b4_cctv_light.png" width="240" alt="Pantauan CCTV" /> | <img src="testing/fase_12d_darurat_light.png" width="240" alt="Pusat Darurat" /> | <img src="testing/ss_10b3_profil_dark.png" width="240" alt="Profil Dark Mode" /> |
 
 ---
 
