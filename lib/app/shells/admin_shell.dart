@@ -3,6 +3,7 @@
 // Dashboard — Monitoring — Laporan — Kelola — Profil.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 
@@ -75,78 +76,128 @@ class AdminShellState extends State<AdminShell> {
     setState(() => _currentIndex = index);
   }
 
+  Future<void> _confirmExitApp() async {
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar dari BlastSafe?'),
+        content: const Text(
+          'Anda akan keluar dari aplikasi. Anda dapat membukanya kembali kapan saja.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+    if (shouldExit == true) {
+      await SystemNavigator.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
-    return Scaffold(
-      backgroundColor: AppColors.canvasOf(context),
-      body: IndexedStack(
-        index: _currentIndex,
-        children: widget.pages,
-      ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: AppColors.canvasOf(context),
-          border: Border(
-            top: BorderSide(color: AppColors.hairlineOf(context), width: 0.75),
-          ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_currentIndex != 0) {
+          switchTab(0);
+          return;
+        }
+        _confirmExitApp();
+      },
+      child: Scaffold(
+        extendBody: true,
+        backgroundColor: AppColors.canvasOf(context),
+        body: IndexedStack(
+          index: _currentIndex,
+          children: widget.pages,
         ),
-        child: SafeArea(
+        bottomNavigationBar: SafeArea(
           top: false,
-          child: SizedBox(
-            height: 64,
-            child: Row(
-              children: List.generate(AdminShell.items.length, (index) {
-                final item = AdminShell.items[index];
-                final isActive = index == _currentIndex;
-                return Expanded(
-                  child: InkWell(
-                    onTap: () => switchTab(index),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 120),
-                          curve: Curves.easeOut,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isActive
-                                ? (isDark
-                                    ? AppColors.primaryDarkMode.withOpacity(0.2)
-                                    : AppColors.primaryContainer)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Icon(
-                            isActive ? item.activeIcon : item.icon,
-                            size: 22,
-                            color: isActive
-                                ? AppColors.primaryOf(context)
-                                : AppColors.textSecondaryOf(context),
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.labelS.copyWith(
-                            fontSize: 11,
-                            fontWeight:
-                                isActive ? FontWeight.w700 : FontWeight.w500,
-                            color: isActive
-                                ? AppColors.primaryOf(context)
-                                : AppColors.textSecondaryOf(context),
-                          ),
-                        ),
-                      ],
-                    ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Container(
+              height: 64,
+              decoration: BoxDecoration(
+                color: (isDark ? AppColors.surfaceDark : Colors.white)
+                    .withOpacity(0.95),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: AppColors.hairlineOf(context),
+                  width: 0.9,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(isDark ? 0.34 : 0.09),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
                   ),
-                );
-              }),
+                ],
+              ),
+              child: Row(
+                children: List.generate(AdminShell.items.length, (index) {
+                  final item = AdminShell.items[index];
+                  final isActive = index == _currentIndex;
+                  return Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => switchTab(index),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            curve: Curves.easeOutCubic,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isActive
+                                  ? (isDark
+                                      ? AppColors.primaryDarkMode
+                                          .withOpacity(0.22)
+                                      : AppColors.primaryContainer)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Icon(
+                              isActive ? item.activeIcon : item.icon,
+                              size: 22,
+                              color: isActive
+                                  ? AppColors.primaryOf(context)
+                                  : AppColors.textSecondaryOf(context),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.labelS.copyWith(
+                              fontSize: 11,
+                              fontWeight:
+                                  isActive ? FontWeight.w700 : FontWeight.w500,
+                              color: isActive
+                                  ? AppColors.primaryOf(context)
+                                  : AppColors.textSecondaryOf(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ),
             ),
           ),
         ),

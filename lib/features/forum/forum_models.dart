@@ -28,6 +28,8 @@ class ForumPost {
   final bool isLikedByMe;
   final bool isBookmarkedByMe;
   final String? rejectionReason;
+  final RoadAccessStatus roadAccessStatus;
+  final DateTime? roadAccessResolvedAt;
 
   const ForumPost({
     required this.id,
@@ -53,9 +55,23 @@ class ForumPost {
     this.isLikedByMe = false,
     this.isBookmarkedByMe = false,
     this.rejectionReason,
+    this.roadAccessStatus = RoadAccessStatus.unknown,
+    this.roadAccessResolvedAt,
   });
 
   bool get isPublic => publicationState.isPublic;
+
+  bool get isActiveRoadDisruption {
+    if (!isPublic || !roadAccessStatus.isDisruption) return false;
+    if (roadAccessResolvedAt != null) return false;
+    return DateTime.now().difference(createdAt).inHours < 24;
+  }
+
+  RoadAccessFreshness get roadAccessFreshness => RoadAccessFreshness.evaluate(
+        status: roadAccessStatus,
+        createdAt: createdAt,
+        resolvedAt: roadAccessResolvedAt,
+      );
 
   ForumPost copyWith({
     int? likeCount,
@@ -65,6 +81,8 @@ class ForumPost {
     PublicationState? publicationState,
     PublicationSource? publicationSource,
     OfficialVerification? officialVerification,
+    RoadAccessStatus? roadAccessStatus,
+    DateTime? roadAccessResolvedAt,
   }) {
     return ForumPost(
       id: id,
@@ -90,6 +108,8 @@ class ForumPost {
       isLikedByMe: isLikedByMe ?? this.isLikedByMe,
       isBookmarkedByMe: isBookmarkedByMe ?? this.isBookmarkedByMe,
       rejectionReason: rejectionReason,
+      roadAccessStatus: roadAccessStatus ?? this.roadAccessStatus,
+      roadAccessResolvedAt: roadAccessResolvedAt ?? this.roadAccessResolvedAt,
     );
   }
 
@@ -115,10 +135,12 @@ class ForumPost {
       publicationSource: r.publicationSource,
       officialVerification: r.officialVerification,
       mediaUrl: r.mediaUrl,
-      isVideo: isVid,
+      isVideo: isVideo,
       lat: r.lat,
       lng: r.lng,
       districtId: r.districtId,
+      roadAccessStatus: r.roadAccessStatus,
+      roadAccessResolvedAt: r.roadAccessResolvedAt,
     );
   }
 }
@@ -161,6 +183,7 @@ class ReportSubmissionDraft {
   final double incidentLat;
   final double incidentLng;
   final bool isPinAdjusted;
+  final RoadAccessStatus roadAccessStatus;
 
   const ReportSubmissionDraft({
     required this.idempotencyKey,
@@ -176,6 +199,7 @@ class ReportSubmissionDraft {
     required this.incidentLat,
     required this.incidentLng,
     this.isPinAdjusted = false,
+    this.roadAccessStatus = RoadAccessStatus.unknown,
   });
 }
 

@@ -7,7 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum BlastThemePreference {
   light,
-  dark;
+  dark,
+  system;
 
   String get label {
     switch (this) {
@@ -15,6 +16,8 @@ enum BlastThemePreference {
         return 'Mode Terang';
       case BlastThemePreference.dark:
         return 'Mode Gelap';
+      case BlastThemePreference.system:
+        return 'Mengikuti Sistem';
     }
   }
 
@@ -24,6 +27,8 @@ enum BlastThemePreference {
         return ThemeMode.light;
       case BlastThemePreference.dark:
         return ThemeMode.dark;
+      case BlastThemePreference.system:
+        return ThemeMode.system;
     }
   }
 }
@@ -43,10 +48,11 @@ class ThemeController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString(_prefKey);
-      // Jika preferensi lama adalah 'system' atau belum ada, gunakan Mode Terang.
-      _preference = saved == 'dark'
-          ? BlastThemePreference.dark
-          : BlastThemePreference.light;
+      _preference = switch (saved) {
+        'dark' => BlastThemePreference.dark,
+        'system' => BlastThemePreference.system,
+        _ => BlastThemePreference.light,
+      };
     } catch (_) {
       _preference = BlastThemePreference.light;
     } finally {

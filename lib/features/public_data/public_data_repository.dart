@@ -30,6 +30,8 @@ class PublicReportItem {
   final double? lat;
   final double? lng;
   final String? districtId;
+  final RoadAccessStatus roadAccessStatus;
+  final DateTime? roadAccessResolvedAt;
 
   const PublicReportItem({
     required this.id,
@@ -48,9 +50,23 @@ class PublicReportItem {
     this.lat,
     this.lng,
     this.districtId,
+    this.roadAccessStatus = RoadAccessStatus.unknown,
+    this.roadAccessResolvedAt,
   });
 
   bool get isPublic => publicationState.isPublic;
+
+  bool get isActiveRoadDisruption {
+    if (!isPublic || !roadAccessStatus.isDisruption) return false;
+    if (roadAccessResolvedAt != null) return false;
+    return DateTime.now().difference(createdAt).inHours < 24;
+  }
+
+  RoadAccessFreshness get roadAccessFreshness => RoadAccessFreshness.evaluate(
+        status: roadAccessStatus,
+        createdAt: createdAt,
+        resolvedAt: roadAccessResolvedAt,
+      );
 
   bool get isWeatherObservation =>
       category == ReportCategory.hujan ||

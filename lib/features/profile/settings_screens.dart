@@ -5,6 +5,8 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/configuration/app_config.dart';
 import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
@@ -12,6 +14,7 @@ import '../../app/theme/theme_controller.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
+import '../../core/widgets/blast_brand_logo.dart';
 import '../../core/widgets/blast_design_widgets.dart';
 import '../../core/widgets/status_badges.dart';
 import '../admin/management/admin_management_controller.dart';
@@ -23,6 +26,41 @@ import '../notifications/notification_controller.dart';
 /// Pusat Pengaturan bergaya Meta Settings (flat, terkelompok, tanpa card bertumpuk).
 class SettingsHubScreen extends StatelessWidget {
   const SettingsHubScreen({super.key});
+
+  void _showThemePicker(BuildContext context, ThemeController themeCtrl) {
+    showBlastBottomSheet<void>(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Pilih Tampilan',
+              style: AppTypography.titleL.copyWith(
+                color: AppColors.textPrimaryOf(ctx),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ...BlastThemePreference.values.map((pref) {
+              return RadioListTile<BlastThemePreference>(
+                value: pref,
+                groupValue: themeCtrl.preference,
+                title: Text(pref.label),
+                onChanged: (val) {
+                  if (val != null) {
+                    themeCtrl.setPreference(val);
+                  }
+                  Navigator.of(ctx).pop();
+                },
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -85,16 +123,14 @@ class SettingsHubScreen extends StatelessWidget {
                     .pushNamed(AppRoutes.profileNotificationSettings),
               ),
               BlastSettingsTile(
-                icon: themeCtrl.isDark
-                    ? Icons.dark_mode_outlined
-                    : Icons.light_mode_outlined,
+                icon: themeCtrl.preference == BlastThemePreference.system
+                    ? Icons.brightness_auto_outlined
+                    : (themeCtrl.isDark
+                        ? Icons.dark_mode_outlined
+                        : Icons.light_mode_outlined),
                 title: 'Tampilan',
                 subtitle: themeCtrl.preference.label,
-                trailing: Switch(
-                  value: themeCtrl.isDark,
-                  onChanged: (v) => themeCtrl.toggleDarkMode(v),
-                ),
-                onTap: () => themeCtrl.toggleDarkMode(!themeCtrl.isDark),
+                onTap: () => _showThemePicker(context, themeCtrl),
               ),
               BlastSettingsTile(
                 icon: Icons.location_on_outlined,
@@ -113,10 +149,15 @@ class SettingsHubScreen extends StatelessWidget {
                 subtitle: 'Langkah sebelum, saat, dan setelah banjir',
                 onTap: () => Navigator.of(context).pushNamed(AppRoutes.guides),
               ),
-              const BlastSettingsTile(
+              BlastSettingsTile(
                 icon: Icons.info_outline_rounded,
                 title: 'Tentang BlastSafe',
-                subtitle: 'BlastSafe 2.0 · Bandar Lampung',
+                subtitle: 'BlastSafe 2.0.0+2 · Bandar Lampung',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AboutBlastSafeScreen(),
+                  ),
+                ),
               ),
             ],
           ),
@@ -356,9 +397,57 @@ class NotificationSettingsScreen extends StatefulWidget {
 
 class _NotificationSettingsScreenState
     extends State<NotificationSettingsScreen> {
-  bool _officialAlerts = true;
+  static const _kPrefPrefix = 'blastsafe_notif_pref_';
+
+  bool _floodAlerts = true;
   bool _nearbyIncidents = true;
-  bool _socialActivity = true;
+  bool _officialAnnouncements = true;
+  bool _reportActivity = true;
+  bool _forumInteractions = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreferences();
+  }
+
+  Future<void> _loadPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _floodAlerts = prefs.getBool('${_kPrefPrefix}flood_alerts') ?? true;
+      _nearbyIncidents =
+          prefs.getBool('${_kPrefPrefix}nearby_incidents') ?? true;
+      _officialAnnouncements =
+          prefs.getBool('${_kPrefPrefix}official_announcements') ?? true;
+      _reportActivity =
+          prefs.getBool('${_kPrefPrefix}report_activity') ?? true;
+      _forumInteractions =
+          prefs.getBool('${_kPrefPrefix}forum_interactions') ?? true;
+    });
+  }
+
+  Future<void> _savePreference(String key, bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('$_kPrefPrefix$key', value);
+    try {
+      final client = Supabase.instance.client;
+      final uid = client.auth.currentUser?.id;
+      if (uid != null && uid.isNotEmpty) {
+        await client.from('user_notification_preferences').upsert({
+          'user_id': uid,
+          'official_alerts': _floodAlerts || _officialAnnouncements,
+          'flood_alerts': _floodAlerts,
+          'nearby_incidents': _nearbyIncidents,
+          'official_announcements': _officialAnnouncements,
+          'report_activity': _reportActivity,
+          'forum_interactions': _forumInteractions,
+          'social_activity': _reportActivity || _forumInteractions,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -377,22 +466,25 @@ class _NotificationSettingsScreenState
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  'Push notification latar belakang (FCM) belum dikonfigurasi. Notifikasi saat ini berjalan melalui inbox in-app dan notifikasi lokal saat aplikasi aktif.',
+                  'Push notification latar belakang (FCM) belum diaktifkan di konfigurasi server. Preferensi Anda tetap disimpan untuk inbox in-app dan kesiapan FCM.',
                   style: AppTypography.bodyS.copyWith(color: AppColors.infoText),
                 ),
               ),
             ),
           SwitchListTile(
-            value: _officialAlerts,
-            onChanged: (v) => setState(() => _officialAlerts = v),
+            value: _floodAlerts,
+            onChanged: (v) {
+              setState(() => _floodAlerts = v);
+              _savePreference('flood_alerts', v);
+            },
             title: Text(
-              'Peringatan Resmi & Status Banjir',
+              'Peringatan Banjir',
               style: AppTypography.titleS.copyWith(
                 color: AppColors.textPrimaryOf(context),
               ),
             ),
             subtitle: Text(
-              'Pengumuman admin dan perubahan status kecamatan',
+              'Peringatan resmi banjir dan perubahan status siaga wilayah',
               style: AppTypography.bodyS.copyWith(
                 color: AppColors.textSecondaryOf(context),
               ),
@@ -401,7 +493,10 @@ class _NotificationSettingsScreenState
           const BlastHairlineDivider(indent: 16),
           SwitchListTile(
             value: _nearbyIncidents,
-            onChanged: (v) => setState(() => _nearbyIncidents = v),
+            onChanged: (v) {
+              setState(() => _nearbyIncidents = v);
+              _savePreference('nearby_incidents', v);
+            },
             title: Text(
               'Kejadian Sekitar',
               style: AppTypography.titleS.copyWith(
@@ -409,9 +504,7 @@ class _NotificationSettingsScreenState
               ),
             ),
             subtitle: Text(
-              AppConfig.pushFcmEnabled
-                  ? 'Laporan publik dalam radius tetap ${AppConfig.nearbyNotificationRadiusKm.toInt()} km dari lokasi GPS Anda'
-                  : 'Radius tetap ${AppConfig.nearbyNotificationRadiusKm.toInt()} km (notifikasi push latar belakang belum aktif)',
+              'Laporan publik dalam radius tetap ${AppConfig.nearbyNotificationRadiusKm.toInt()} km dari lokasi GPS Anda',
               style: AppTypography.bodyS.copyWith(
                 color: AppColors.textSecondaryOf(context),
               ),
@@ -419,16 +512,59 @@ class _NotificationSettingsScreenState
           ),
           const BlastHairlineDivider(indent: 16),
           SwitchListTile(
-            value: _socialActivity,
-            onChanged: (v) => setState(() => _socialActivity = v),
+            value: _officialAnnouncements,
+            onChanged: (v) {
+              setState(() => _officialAnnouncements = v);
+              _savePreference('official_announcements', v);
+            },
             title: Text(
-              'Aktivitas & Moderasi',
+              'Pengumuman Resmi',
               style: AppTypography.titleS.copyWith(
                 color: AppColors.textPrimaryOf(context),
               ),
             ),
             subtitle: Text(
-              'Suka, komentar, balasan, dan hasil pemeriksaan laporan Anda',
+              'Informasi resmi dari pengelola wilayah & BPBD',
+              style: AppTypography.bodyS.copyWith(
+                color: AppColors.textSecondaryOf(context),
+              ),
+            ),
+          ),
+          const BlastHairlineDivider(indent: 16),
+          SwitchListTile(
+            value: _reportActivity,
+            onChanged: (v) {
+              setState(() => _reportActivity = v);
+              _savePreference('report_activity', v);
+            },
+            title: Text(
+              'Aktivitas Laporan',
+              style: AppTypography.titleS.copyWith(
+                color: AppColors.textPrimaryOf(context),
+              ),
+            ),
+            subtitle: Text(
+              'Status moderasi, publikasi, dan verifikasi resmi laporan Anda',
+              style: AppTypography.bodyS.copyWith(
+                color: AppColors.textSecondaryOf(context),
+              ),
+            ),
+          ),
+          const BlastHairlineDivider(indent: 16),
+          SwitchListTile(
+            value: _forumInteractions,
+            onChanged: (v) {
+              setState(() => _forumInteractions = v);
+              _savePreference('forum_interactions', v);
+            },
+            title: Text(
+              'Interaksi Forum',
+              style: AppTypography.titleS.copyWith(
+                color: AppColors.textPrimaryOf(context),
+              ),
+            ),
+            subtitle: Text(
+              'Komentar, balasan, dan suka pada laporan Anda',
               style: AppTypography.bodyS.copyWith(
                 color: AppColors.textSecondaryOf(context),
               ),
@@ -522,6 +658,95 @@ class PrivacySettingsScreen extends StatelessWidget {
             onTap: openAppSettings,
           ),
           const BlastHairlineDivider(),
+        ],
+      ),
+    );
+  }
+}
+
+class AboutBlastSafeScreen extends StatelessWidget {
+  const AboutBlastSafeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.canvasOf(context),
+      appBar: const BlastAppBar(title: 'Tentang BlastSafe'),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Center(
+            child: Column(
+              children: [
+                const BlastBrandLogo(size: 72),
+                const SizedBox(height: 12),
+                Text(
+                  'BlastSafe',
+                  style: AppTypography.headlineM.copyWith(
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Versi 2.0.0+2 · Bandar Lampung',
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.textSecondaryOf(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          _aboutBlock(
+            context,
+            'Deskripsi Aplikasi',
+            'BlastSafe adalah aplikasi informasi kebencanaan, pemantauan kondisi banjir, akses jalan, shelter evakuasi, CCTV publik, dan kesiapsiagaan warga untuk wilayah Kota Bandar Lampung.',
+          ),
+          _aboutBlock(
+            context,
+            'Sumber Data & Atribusi',
+            '• Prakiraan cuaca resmi: BMKG (api.bmkg.go.id)\n'
+                '• Peluang hujan & prakiraan 3 hari: Open-Meteo (paket nonkomersial)\n'
+                '• Peta & rute: OpenStreetMap & OpenRouteService\n'
+                '• Direktori CCTV jalan: Portal Seribu Wajah Diskominfo Bandar Lampung',
+          ),
+          _aboutBlock(
+            context,
+            'Teknologi',
+            'Dibangun menggunakan Flutter, Supabase (Auth, Postgres RLS, Storage, Edge Functions), dan Firebase Cloud Messaging.',
+          ),
+          _aboutBlock(
+            context,
+            'Privasi & Keterbatasan Aplikasi',
+            '• BlastSafe tidak mengirim tim penyelamat atau meneruskan pengaduan pemerintah secara otomatis.\n'
+                '• Laporan warga dipisahkan secara tegas dari status wilayah resmi Admin dan prakiraan BMKG.\n'
+                '• Ketersediaan fitur tertentu bergantung pada koneksi internet, izin GPS, dan status layanan penyedia eksternal.',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _aboutBlock(BuildContext context, String title, String body) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: AppTypography.titleS.copyWith(
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            body,
+            style: AppTypography.bodyS.copyWith(
+              color: AppColors.textSecondaryOf(context),
+              height: 1.5,
+            ),
+          ),
         ],
       ),
     );

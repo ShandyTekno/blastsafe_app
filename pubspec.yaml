@@ -25,8 +25,10 @@ dependencies:
   video_player: ^2.11.1
   cached_network_image: ^3.4.1
 
-  # Push notification lokal
+  # Push notification lokal & FCM (khusus messaging, tanpa Analytics/Auth)
   flutter_local_notifications: ^17.2.2
+  firebase_core: ^3.12.1
+  firebase_messaging: ^15.2.4
 
   # HTTP request API
   http: ^1.2.1

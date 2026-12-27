@@ -97,26 +97,29 @@ class BlastFeedPost extends StatelessWidget {
                           Expanded(
                             child: GestureDetector(
                               onTap: onTapAuthor,
-                              child: Text.rich(
-                                TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: authorName,
-                                      style: AppTypography.titleS.copyWith(
-                                        color: AppColors.textPrimaryOf(context),
-                                      ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    authorName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.titleS.copyWith(
+                                      color: AppColors.textPrimaryOf(context),
+                                      fontWeight: FontWeight.w700,
                                     ),
-                                    TextSpan(
-                                      text:
-                                          '  @$authorUsername · $relativeTime',
-                                      style: AppTypography.bodyS.copyWith(
-                                        color: AppColors.textMutedOf(context),
-                                      ),
+                                  ),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    '@$authorUsername · $relativeTime',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.caption.copyWith(
+                                      color: AppColors.textSecondaryOf(context),
                                     ),
-                                  ],
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
                               ),
                             ),
                           ),

@@ -3,6 +3,7 @@
 // dan b1_panduan_setelah_banjir (tersedia tanpa login & tanpa GPS).
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
@@ -21,12 +22,75 @@ class GuidesScreenV2 extends StatefulWidget {
 }
 
 class _GuidesScreenV2State extends State<GuidesScreenV2> {
+  static const String _tasSiagaPrefsKey = 'blastsafe_tas_siaga_checklist_v1';
+
+  static const List<({String id, String title, String detail})> _tasSiagaItems =
+      [
+    (
+      id: 'dokumen',
+      title: 'Dokumen Penting Kedap Air',
+      detail: 'KTP, KK, akta, ijazah, dan kartu BPJS dalam map plastik tertutup.',
+    ),
+    (
+      id: 'air_makanan',
+      title: 'Air Minum & Makanan Siap Santap',
+      detail: 'Minimal persediaan air bersih & makanan tahan lama untuk 3 hari.',
+    ),
+    (
+      id: 'p3k_obat',
+      title: 'Kotak P3K & Obat Pribadi',
+      detail: 'Obat rutin keluarga, antiseptik, perban, dan masker.',
+    ),
+    (
+      id: 'senter_daya',
+      title: 'Senter, Baterai & Powerbank',
+      detail: 'Lampu darurat dan pengisi daya ponsel terisi penuh.',
+    ),
+    (
+      id: 'pakaian',
+      title: 'Pakaian Ganti, Selimut & Jas Hujan',
+      detail: 'Perlengkapan hangat dan alas kaki yang kuat untuk evakuasi.',
+    ),
+    (
+      id: 'uang_peluit',
+      title: 'Uang Tunai, Peluit & Nomor Darurat',
+      detail: 'Uang tunai secukupnya, peluit sinyal, serta catatan kontak darurat.',
+    ),
+  ];
+
   late int _tabIndex;
+  Set<String> _checkedTasSiaga = {};
 
   @override
   void initState() {
     super.initState();
-    _tabIndex = widget.initialTab.clamp(0, 2);
+    _tabIndex = widget.initialTab.clamp(0, 3);
+    _loadTasSiagaChecklist();
+  }
+
+  Future<void> _loadTasSiagaChecklist() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(_tasSiagaPrefsKey) ?? const [];
+    if (!mounted) return;
+    setState(() => _checkedTasSiaga = saved.toSet());
+  }
+
+  Future<void> _toggleTasSiagaItem(String id) async {
+    final next = Set<String>.from(_checkedTasSiaga);
+    if (next.contains(id)) {
+      next.remove(id);
+    } else {
+      next.add(id);
+    }
+    setState(() => _checkedTasSiaga = next);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_tasSiagaPrefsKey, next.toList());
+  }
+
+  Future<void> _resetTasSiaga() async {
+    setState(() => _checkedTasSiaga = {});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_tasSiagaPrefsKey);
   }
 
   @override
@@ -46,7 +110,7 @@ class _GuidesScreenV2State extends State<GuidesScreenV2> {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  'Tahap ${_tabIndex + 1} dari 3',
+                  'Bagian ${_tabIndex + 1} dari 4 · Offline',
                   style: AppTypography.labelM.copyWith(
                     color: AppColors.siagaText,
                   ),
@@ -87,6 +151,12 @@ class _GuidesScreenV2State extends State<GuidesScreenV2> {
                     activeColor: AppColors.statusAman,
                     onTap: () => setState(() => _tabIndex = 2),
                   ),
+                  _SegmentButton(
+                    label: 'Tas Siaga',
+                    selected: _tabIndex == 3,
+                    activeColor: AppColors.primaryOf(context),
+                    onTap: () => setState(() => _tabIndex = 3),
+                  ),
                 ],
               ),
             ),
@@ -99,6 +169,7 @@ class _GuidesScreenV2State extends State<GuidesScreenV2> {
                 if (_tabIndex == 0) ..._buildBeforeFlood(context),
                 if (_tabIndex == 1) ..._buildDuringFlood(context),
                 if (_tabIndex == 2) ..._buildAfterFlood(context),
+                if (_tabIndex == 3) ..._buildTasSiaga(context),
                 const SizedBox(height: 16),
                 BlastPrimaryButton(
                   label: 'Akses Shelter Terdekat',
@@ -164,6 +235,27 @@ class _GuidesScreenV2State extends State<GuidesScreenV2> {
         description:
             'Pastikan daya ponsel dan powerbank selalu terisi saat curah hujan tinggi berlangsung.',
       ),
+      const _GuideStepCard(
+        step: 4,
+        accent: AppColors.primary,
+        title: 'Menghadapi Selokan & Drainase Tersumbat',
+        description:
+            'Bersihkan daun, lumpur, dan hambatan di mulut got sekitar rumah secara berkala sebelum hujan lebat turun.',
+      ),
+      const _GuideStepCard(
+        step: 5,
+        accent: AppColors.primary,
+        title: 'Sampah yang Menyumbat Saluran Air',
+        description:
+            'Jangan membuang sampah ke selokan atau sungai. Kumpulkan sampah yang menyumbat saluran ke tempat pembuangan sementara agar aliran air lancar.',
+      ),
+      const _GuideStepCard(
+        step: 6,
+        accent: AppColors.primary,
+        title: 'Pengaduan Kerusakan Infrastruktur',
+        description:
+            'Jika menemukan drainase rusak berat, gorong-gorong jebol, atau tumpukan sampah besar, laporkan melalui kanal resmi Dinas PU, DLH, atau SP4N-LAPOR! di menu Pusat Darurat.',
+      ),
     ];
   }
 
@@ -195,9 +287,23 @@ class _GuidesScreenV2State extends State<GuidesScreenV2> {
       const _GuideStepCard(
         step: 3,
         accent: AppColors.statusSiaga,
-        title: 'Evakuasi dengan Aman',
+        title: 'Evakuasi dengan Aman Menuju Shelter',
         description:
-            'Bawa tas siaga darurat dan ikuti arahan petugas BPBD. Jangan masuk ke area tergenang hanya untuk mengambil foto laporan.',
+            'Bawa tas siaga darurat dan ikuti arahan petugas BPBD menuju shelter terdekat atau dataran tinggi yang aman.',
+      ),
+      const _GuideStepCard(
+        step: 4,
+        accent: AppColors.statusSiaga,
+        title: 'Menghadapi Jalan Terendam',
+        description:
+            'Hindari melintasi jalan yang tergenang arus deras atau air di atas lutut orang dewasa karena risiko lubang terbuka dan kendaraan mogok.',
+      ),
+      const _GuideStepCard(
+        step: 5,
+        accent: AppColors.statusSiaga,
+        title: 'Air Meluap ke Permukiman',
+        description:
+            'Pindahkan barang berharga ke tempat tinggi, tutup lubang saluran balik jika aman, dan segera keluar rumah sebelum akses jalan terputus.',
       ),
       const SizedBox(height: 6),
       Container(
@@ -274,6 +380,94 @@ class _GuidesScreenV2State extends State<GuidesScreenV2> {
         description:
             'Gunakan air matang/kemasan untuk minum dan segera periksakan ke fasilitas kesehatan jika muncul gejala demam atau infeksi kulit.',
       ),
+    ];
+  }
+
+  List<Widget> _buildTasSiaga(BuildContext context) {
+    final total = _tasSiagaItems.length;
+    final done = _checkedTasSiaga.length;
+    final progress = total == 0 ? 0.0 : done / total;
+    return [
+      _StageBanner(
+        icon: Icons.checklist_rounded,
+        title: 'Checklist Tas Siaga Bencana',
+        description:
+            'Tersimpan otomatis secara lokal di perangkat (dapat diakses offline). Siapkan sebelum keadaan darurat terjadi.',
+        bgColor: AppColors.infoSoft,
+        accentColor: AppColors.infoText,
+      ),
+      const SizedBox(height: 14),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceSubtleOf(context),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.hairlineOf(context)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Progres Kesiapan: $done dari $total item',
+                    style: AppTypography.titleS.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                ),
+                if (done > 0)
+                  TextButton(
+                    onPressed: _resetTasSiaga,
+                    child: const Text('Reset'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 8,
+                backgroundColor: AppColors.outlineOf(context),
+                color: done == total
+                    ? AppColors.statusAman
+                    : AppColors.primaryOf(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      ..._tasSiagaItems.map((item) {
+        final checked = _checkedTasSiaga.contains(item.id);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CheckboxListTile(
+              value: checked,
+              onChanged: (_) => _toggleTasSiagaItem(item.id),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(
+                item.title,
+                style: AppTypography.titleS.copyWith(
+                  color: AppColors.textPrimaryOf(context),
+                  decoration: checked ? TextDecoration.lineThrough : null,
+                ),
+              ),
+              subtitle: Text(
+                item.detail,
+                style: AppTypography.bodyS.copyWith(
+                  color: AppColors.textSecondaryOf(context),
+                ),
+              ),
+            ),
+            const BlastHairlineDivider(indent: 40),
+          ],
+        );
+      }),
     ];
   }
 }

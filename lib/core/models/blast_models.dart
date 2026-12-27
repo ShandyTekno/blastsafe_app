@@ -151,6 +151,92 @@ enum OfficialVerification {
   verified,
 }
 
+/// Kondisi akses jalan pada laporan banjir / potensi banjir (Fase 14D).
+enum RoadAccessStatus {
+  normal,
+  disrupted,
+  impassable,
+  unknown;
+
+  String get label {
+    switch (this) {
+      case RoadAccessStatus.normal:
+        return 'Normal';
+      case RoadAccessStatus.disrupted:
+        return 'Terganggu';
+      case RoadAccessStatus.impassable:
+        return 'Tidak dapat dilalui';
+      case RoadAccessStatus.unknown:
+        return 'Tidak diketahui';
+    }
+  }
+
+  String get dbValue {
+    switch (this) {
+      case RoadAccessStatus.normal:
+        return 'normal';
+      case RoadAccessStatus.disrupted:
+        return 'disrupted';
+      case RoadAccessStatus.impassable:
+        return 'impassable';
+      case RoadAccessStatus.unknown:
+        return 'unknown';
+    }
+  }
+
+  bool get isDisruption =>
+      this == RoadAccessStatus.disrupted ||
+      this == RoadAccessStatus.impassable;
+
+  static RoadAccessStatus fromDb(String? raw) {
+    switch ((raw ?? '').trim().toLowerCase()) {
+      case 'normal':
+        return RoadAccessStatus.normal;
+      case 'disrupted':
+        return RoadAccessStatus.disrupted;
+      case 'impassable':
+        return RoadAccessStatus.impassable;
+      default:
+        return RoadAccessStatus.unknown;
+    }
+  }
+}
+
+enum RoadAccessFreshness {
+  latest,
+  stale,
+  expired,
+  resolved;
+
+  String get label {
+    switch (this) {
+      case RoadAccessFreshness.latest:
+        return 'Laporan terbaru';
+      case RoadAccessFreshness.stale:
+        return 'Belum diperbarui';
+      case RoadAccessFreshness.expired:
+        return 'Kedaluwarsa';
+      case RoadAccessFreshness.resolved:
+        return 'Selesai';
+    }
+  }
+
+  static RoadAccessFreshness evaluate({
+    required RoadAccessStatus status,
+    required DateTime createdAt,
+    DateTime? resolvedAt,
+    DateTime? now,
+  }) {
+    if (resolvedAt != null || status == RoadAccessStatus.normal) {
+      return RoadAccessFreshness.resolved;
+    }
+    final age = (now ?? DateTime.now()).difference(createdAt);
+    if (age.inHours >= 24) return RoadAccessFreshness.expired;
+    if (age.inHours >= 3) return RoadAccessFreshness.stale;
+    return RoadAccessFreshness.latest;
+  }
+}
+
 enum CctvStreamStatus {
   live,
   snapshot,

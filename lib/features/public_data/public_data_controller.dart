@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import '../../core/models/blast_models.dart';
 import '../../models/app_models.dart';
 import '../../services/location_service.dart';
+import '../../services/open_meteo_service.dart';
 import '../../services/reverse_geocoding_service.dart';
 import 'public_data_repository.dart';
 
@@ -60,6 +61,8 @@ class PublicDataController extends ChangeNotifier {
   PublicReportItem? _focusedReport;
 
   BmkgWeather? _weather;
+  OpenMeteoForecast? _openMeteo;
+  bool _weatherLoading = false;
   bool _weatherFromCache = false;
   bool _weatherUnavailable = false;
   String? _weatherError;
@@ -100,11 +103,16 @@ class PublicDataController extends ChangeNotifier {
   List<Shelter> get shelters => List.unmodifiable(_shelters);
   List<CctvCamera> get cctvCameras => List.unmodifiable(_cctvCameras);
   List<PublicReportItem> get publicReports => List.unmodifiable(_publicReports);
+  List<PublicReportItem> get activeRoadDisruptions => List.unmodifiable(
+        _publicReports.where((r) => r.isActiveRoadDisruption),
+      );
   List<PublicReportItem> get activeMapReports =>
       List.unmodifiable(_activeMapReports);
   List<AdminNotification> get announcements => List.unmodifiable(_announcements);
 
   BmkgWeather? get weather => _weather;
+  OpenMeteoForecast? get openMeteo => _openMeteo;
+  bool get isWeatherLoading => _weatherLoading;
   bool get weatherFromCache => _weatherFromCache;
   bool get weatherUnavailable => _weatherUnavailable;
   String? get weatherError => _weatherError;
@@ -225,7 +233,8 @@ class PublicDataController extends ChangeNotifier {
       notifyListeners();
     }
 
-    // Pisahkan loading GPS, reverse geocoding, dan BMKG agar tidak memblokir Beranda/Peta.
+    // Segera muat cuaca untuk wilayah terpilih agar Beranda tidak menunggu GPS selesai.
+    unawaited(fetchWeatherForSelectedDistrict());
     unawaited(refreshGpsAndWeather());
   }
 
@@ -238,6 +247,7 @@ class PublicDataController extends ChangeNotifier {
   }
 
   Future<void> _refreshGpsAndWeatherInternal() async {
+    final previousDistrictId = _selectedDistrictId;
     final gps = await _repo.fetchCurrentGps();
     _gpsPosition = gps.position;
     _gpsPermissionDenied = gps.permissionDenied;
@@ -254,7 +264,11 @@ class PublicDataController extends ChangeNotifier {
       _recalculateShelterDistances();
     }
 
-    await fetchWeatherForSelectedDistrict();
+    if (_weather == null || _selectedDistrictId != previousDistrictId) {
+      await fetchWeatherForSelectedDistrict();
+    } else {
+      notifyListeners();
+    }
   }
 
   Future<void> selectDistrict(String districtId) async {
@@ -266,21 +280,42 @@ class PublicDataController extends ChangeNotifier {
 
   Future<void> fetchWeatherForSelectedDistrict() async {
     final adm4 = selectedDistrict.bmkgAdm4Code;
-    if (adm4 == null || adm4.trim().isEmpty) {
-      _weather = null;
-      _weatherFromCache = false;
-      _weatherUnavailable = true;
-      _weatherError =
-          'Kode wilayah ADM4 BMKG untuk ${selectedDistrict.name} belum tersedia.';
-      notifyListeners();
-      return;
-    }
-    final res = await _repo.fetchWeatherForAdm4(adm4);
-    _weather = res.weather;
-    _weatherFromCache = res.isFromCache;
-    _weatherUnavailable = res.isUnavailable;
-    _weatherError = res.errorMessage;
+    _weatherLoading = true;
     notifyListeners();
+
+    try {
+      final lat = _gpsPosition?.latitude ?? -5.4292;
+      final lng = _gpsPosition?.longitude ?? 105.2615;
+      final openMeteoFuture =
+          OpenMeteoService().fetchForecast(lat: lat, lng: lng);
+
+      if (adm4 == null || adm4.trim().isEmpty) {
+        _weather = null;
+        _weatherFromCache = false;
+        _weatherUnavailable = true;
+        _weatherError =
+            'Kode wilayah ADM4 BMKG untuk ${selectedDistrict.name} belum tersedia.';
+        _openMeteo = await openMeteoFuture;
+        return;
+      }
+
+      final results = await Future.wait([
+        _repo.fetchWeatherForAdm4(adm4),
+        openMeteoFuture,
+      ]);
+      final res = results[0] as WeatherFetchResult;
+      _openMeteo = results[1] as OpenMeteoForecast?;
+      _weather = res.weather;
+      _weatherFromCache = res.isFromCache;
+      _weatherUnavailable = res.isUnavailable;
+      _weatherError = res.errorMessage;
+    } catch (_) {
+      _weatherUnavailable = _weather == null;
+      _weatherError = 'Gagal memuat data cuaca saat ini.';
+    } finally {
+      _weatherLoading = false;
+      notifyListeners();
+    }
   }
 
   void setMapLayer(MapLayerFilter layer) {

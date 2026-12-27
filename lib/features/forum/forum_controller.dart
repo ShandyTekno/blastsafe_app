@@ -36,6 +36,7 @@ class ForumController extends ChangeNotifier {
   String _searchQuery = '';
   ReportCategory? _selectedCategory;
   ForumStatusFilter _statusFilter = ForumStatusFilter.all;
+  bool _roadAccessOnly = false;
 
   final Map<String, List<ForumComment>> _commentsByReport = {};
   Future<void>? _inFlightFeed;
@@ -61,6 +62,11 @@ class ForumController extends ChangeNotifier {
           p.officialVerification != OfficialVerification.verified) {
         return false;
       }
+      if (_roadAccessOnly &&
+          !p.roadAccessStatus.isDisruption &&
+          p.category != ReportCategory.gangguanJalan) {
+        return false;
+      }
       if (q.isNotEmpty) {
         final matchText = p.description.toLowerCase().contains(q) ||
             p.location.toLowerCase().contains(q) ||
@@ -78,6 +84,12 @@ class ForumController extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   ReportCategory? get selectedCategory => _selectedCategory;
   ForumStatusFilter get statusFilter => _statusFilter;
+  bool get roadAccessOnly => _roadAccessOnly;
+
+  void toggleRoadAccessFilter() {
+    _roadAccessOnly = !_roadAccessOnly;
+    notifyListeners();
+  }
 
   List<ForumComment> commentsFor(String reportId) =>
       List.unmodifiable(_commentsByReport[reportId] ?? const []);

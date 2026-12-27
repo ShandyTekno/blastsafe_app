@@ -3,6 +3,7 @@
 // Beranda — Peta — Forum (tengah) — Darurat — Profil.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 
@@ -79,11 +80,51 @@ class WargaShellState extends State<WargaShell> {
     setState(() => _currentIndex = index);
   }
 
+  Future<void> _confirmExitApp() async {
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar dari BlastSafe?'),
+        content: const Text(
+          'Anda akan keluar dari aplikasi. Anda dapat membukanya kembali kapan saja.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+    if (shouldExit == true) {
+      await SystemNavigator.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.canvasOf(context),
-      body: Column(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_currentIndex != 0) {
+          switchTab(0);
+          return;
+        }
+        if (widget.isAdminPreview && widget.onExitAdminPreview != null) {
+          widget.onExitAdminPreview!();
+          return;
+        }
+        _confirmExitApp();
+      },
+      child: Scaffold(
+        extendBody: true,
+        backgroundColor: AppColors.canvasOf(context),
+        body: Column(
         children: [
           if (widget.isAdminPreview)
             Material(
@@ -140,6 +181,7 @@ class WargaShellState extends State<WargaShell> {
         currentIndex: _currentIndex,
         onTap: switchTab,
       ),
+    ),
     );
   }
 }
@@ -156,17 +198,28 @@ class _WargaBottomNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.canvasOf(context),
-        border: Border(
-          top: BorderSide(color: AppColors.hairlineOf(context), width: 0.75),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Container(
           height: 64,
+          decoration: BoxDecoration(
+            color: (isDark ? AppColors.surfaceDark : Colors.white)
+                .withOpacity(0.95),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: AppColors.hairlineOf(context),
+              width: 0.9,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(isDark ? 0.34 : 0.09),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
           child: Row(
             children: List.generate(WargaShell.items.length, (index) {
               final item = WargaShell.items[index];
@@ -177,21 +230,22 @@ class _WargaBottomNavBar extends StatelessWidget {
                   : AppColors.primaryOf(context);
               final activeBg = isEmergency
                   ? (isDark
-                      ? AppColors.statusBahaya.withOpacity(0.2)
+                      ? AppColors.statusBahaya.withOpacity(0.22)
                       : AppColors.bahayaSoft)
                   : (isDark
-                      ? AppColors.primaryDarkMode.withOpacity(0.2)
+                      ? AppColors.primaryDarkMode.withOpacity(0.22)
                       : AppColors.primaryContainer);
 
               return Expanded(
                 child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
                   onTap: () => onTap(index),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       AnimatedContainer(
-                        duration: const Duration(milliseconds: 120),
-                        curve: Curves.easeOut,
+                        duration: const Duration(milliseconds: 160),
+                        curve: Curves.easeOutCubic,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 4,

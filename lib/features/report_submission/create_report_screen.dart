@@ -39,6 +39,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   final _locationLabelCtrl = TextEditingController();
 
   ReportCategory _category = ReportCategory.banjir;
+  RoadAccessStatus _roadAccessStatus = RoadAccessStatus.unknown;
   CapturedMediaResult? _capturedMedia;
 
   double? _captureLat;
@@ -280,6 +281,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       incidentLat: _incidentLat!,
       incidentLng: _incidentLng!,
       isPinAdjusted: _isPinAdjusted,
+      roadAccessStatus: (_category == ReportCategory.banjir ||
+              _category == ReportCategory.potensiBanjir)
+          ? _roadAccessStatus
+          : RoadAccessStatus.unknown,
     );
 
     final res = await forum.submitNewReport(
@@ -396,6 +401,41 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
+                  if (_category == ReportCategory.banjir ||
+                      _category == ReportCategory.potensiBanjir) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Kondisi Akses Jalan (Opsional)',
+                            style: AppTypography.labelM.copyWith(
+                              color: AppColors.textSecondaryOf(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      height: 38,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        children: RoadAccessStatus.values.map((s) {
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: BlastFilterChip(
+                              label: s.label,
+                              selected: _roadAccessStatus == s,
+                              onTap: () =>
+                                  setState(() => _roadAccessStatus = s),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
 
                   // ── DESKRIPSI COMPOSER ──────────────────────────────────
                   Padding(

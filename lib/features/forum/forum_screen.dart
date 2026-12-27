@@ -247,6 +247,13 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                           selected: forum.selectedCategory != null,
                           onTap: () => _openCategorySheet(forum),
                         ),
+                        const SizedBox(width: 8),
+                        BlastFilterChip(
+                          label: 'Akses Jalan',
+                          icon: Icons.alt_route_rounded,
+                          selected: forum.roadAccessOnly,
+                          onTap: forum.toggleRoadAccessFilter,
+                        ),
                       ],
                     ),
                   ),

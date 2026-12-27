@@ -367,60 +367,7 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                 ),
               ],
 
-              // ── AKSES CEPAT (IKON KONSISTEN & >=48DP) ─────────────────────
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                child: Row(
-                  children: [
-                    _QuickShortcutCircle(
-                      icon: Icons.home_work_outlined,
-                      label: 'Shelter',
-                      badge: '${pub.availableShelters}',
-                      color: AppColors.statusAman,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const ShelterListScreen(),
-                        ),
-                      ),
-                    ),
-                    _QuickShortcutCircle(
-                      icon: Icons.videocam_outlined,
-                      label: 'CCTV',
-                      badge: pub.activeCctvCount > 0
-                          ? '${pub.activeCctvCount}'
-                          : null,
-                      color: AppColors.cctv,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const CctvListScreen(),
-                        ),
-                      ),
-                    ),
-                    _QuickShortcutCircle(
-                      icon: Icons.menu_book_outlined,
-                      label: 'Panduan',
-                      color: AppColors.primaryOf(context),
-                      onTap: () =>
-                          Navigator.of(context).pushNamed(AppRoutes.guides),
-                    ),
-                    _QuickShortcutCircle(
-                      icon: Icons.emergency_outlined,
-                      label: 'Darurat',
-                      color: AppColors.statusBahaya,
-                      onTap: () {
-                        if (widget.onSwitchTab != null) {
-                          widget.onSwitchTab!(3);
-                        } else {
-                          Navigator.of(context)
-                              .pushNamed(AppRoutes.wargaDarurat);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-
-              // ── PENGUMUMAN RESMI & PERINGATAN ────────────────────────────
+              // ── PERINGATAN RESMI BMKG & PENGUMUMAN PENTING ADMIN ───────────
               if (pub.announcements.isNotEmpty) ...[
                 const BlastHairlineDivider(),
                 InkWell(
@@ -475,10 +422,59 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                 ),
               ],
 
-              // ── RINGKASAN SITUASI WILAYAH ────────────────────────────────
+              // ── MENU AKSES CEPAT (4 IKON, TANPA BADGE ANGKA) ───────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                child: Row(
+                  children: [
+                    _QuickShortcutCircle(
+                      icon: Icons.home_work_outlined,
+                      label: 'Shelter',
+                      color: AppColors.statusAman,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ShelterListScreen(),
+                        ),
+                      ),
+                    ),
+                    _QuickShortcutCircle(
+                      icon: Icons.videocam_outlined,
+                      label: 'CCTV',
+                      color: AppColors.cctv,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const CctvListScreen(),
+                        ),
+                      ),
+                    ),
+                    _QuickShortcutCircle(
+                      icon: Icons.menu_book_outlined,
+                      label: 'Panduan',
+                      color: AppColors.primaryOf(context),
+                      onTap: () =>
+                          Navigator.of(context).pushNamed(AppRoutes.guides),
+                    ),
+                    _QuickShortcutCircle(
+                      icon: Icons.emergency_outlined,
+                      label: 'Darurat',
+                      color: AppColors.statusBahaya,
+                      onTap: () {
+                        if (widget.onSwitchTab != null) {
+                          widget.onSwitchTab!(3);
+                        } else {
+                          Navigator.of(context)
+                              .pushNamed(AppRoutes.wargaDarurat);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+
+              // ── RINGKASAN SITUASI WILAYAH (UNIFIED 2×2 CARD) ───────────────
               const BlastHairlineDivider(),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -497,32 +493,17 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                   ],
                 ),
               ),
-              BlastStatStrip(
-                items: [
-                  BlastStatItem(
-                    label: 'Laporan Aktif',
-                    value: '${pub.activeMapReports.length}',
-                    valueColor: AppColors.statusSiaga,
-                  ),
-                  BlastStatItem(
-                    label: 'Shelter Siap',
-                    value: '${pub.availableShelters}',
-                    valueColor: AppColors.statusAman,
-                  ),
-                  BlastStatItem(
-                    label: 'Sisa Kapasitas',
-                    value: '${pub.remainingShelterCapacity}',
-                    valueColor: AppColors.primaryOf(context),
-                  ),
-                  BlastStatItem(
-                    label: 'CCTV Terdaftar',
-                    value: '${pub.activeCctvCount}/${pub.cctvCameras.length}',
-                    valueColor: AppColors.cctv,
-                  ),
-                ],
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _HomeUnifiedSummaryCard(
+                  activeReportsCount: pub.activeMapReports.length,
+                  disruptedRoadCount: pub.activeRoadDisruptions.length,
+                  availableSheltersCount: pub.availableShelters,
+                  registeredCctvCount: pub.activeCctvCount,
+                ),
               ),
 
-              // ── MINI MAP INTERAKTIF ──────────────────────────────────────
+              // ── PETA SITUASI SEKITAR ──────────────────────────────────────
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Row(
@@ -559,6 +540,130 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                   }
                 },
               ),
+
+              // ── KONDISI AKSES JALAN ───────────────────────────────────────
+              const SizedBox(height: 16),
+              const BlastHairlineDivider(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Kondisi Akses Jalan',
+                            style: AppTypography.titleM.copyWith(
+                              color: AppColors.textPrimaryOf(context),
+                            ),
+                          ),
+                          Text(
+                            'Gangguan lalu lintas terkait banjir (maks. 24 jam)',
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.textSecondaryOf(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (pub.activeRoadDisruptions.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceSubtleOf(context),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.hairlineOf(context)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline_rounded,
+                          color: AppColors.statusAman,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Belum ada laporan gangguan akses jalan.',
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.textSecondaryOf(context),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                ...pub.activeRoadDisruptions.take(3).map(
+                      (r) => _HomeRoadDisruptionTile(
+                        report: r,
+                        relativeTime: _formatRelative(r.createdAt),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ReportDetailScreen(
+                              post: ForumPost.fromPublicReport(r),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+              // ── PANTAUAN CCTV (TANPA AUTOPLAY) ────────────────────────────
+              if (pub.cctvCameras.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const BlastHairlineDivider(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Pantauan CCTV',
+                              style: AppTypography.titleM.copyWith(
+                                color: AppColors.textPrimaryOf(context),
+                              ),
+                            ),
+                            Text(
+                              'Kamera jalan resmi · Ketuk untuk membuka tayangan',
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.textSecondaryOf(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const CctvListScreen(),
+                          ),
+                        ),
+                        child: const Text('Semua CCTV'),
+                      ),
+                    ],
+                  ),
+                ),
+                ...pub.cctvCameras.where((c) => c.isActive).take(3).map(
+                      (cam) => _HomeCctvQuickTile(
+                        camera: cam,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CctvDetailScreen(camera: cam),
+                          ),
+                        ),
+                      ),
+                    ),
+              ],
 
               // ── SHELTER TERDEKAT YANG TERSEDIA ───────────────────────────
               if (nearestShelter != null) ...[
@@ -741,6 +846,7 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                   );
                 },
               ),
+              const SizedBox(height: 108),
             ],
           ),
         ),
@@ -831,6 +937,7 @@ class _QuickShortcutCircle extends StatelessWidget {
                   color: AppColors.textPrimaryOf(context),
                 ),
               ),
+              const SizedBox(height: 108),
             ],
           ),
         ),
@@ -1086,6 +1193,7 @@ class _HomeMiniMapPreview extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: 108),
             ],
           ),
         ),
@@ -1374,6 +1482,343 @@ class _RelevantPreparednessTile extends StatelessWidget {
             Icon(
               Icons.chevron_right_rounded,
               color: AppColors.textMutedOf(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeUnifiedSummaryCard extends StatelessWidget {
+  final int activeReportsCount;
+  final int disruptedRoadCount;
+  final int availableSheltersCount;
+  final int registeredCctvCount;
+
+  const _HomeUnifiedSummaryCard({
+    required this.activeReportsCount,
+    required this.disruptedRoadCount,
+    required this.availableSheltersCount,
+    required this.registeredCctvCount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSubtleOf(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.hairlineOf(context)),
+      ),
+      child: Column(
+        children: [
+          IntrinsicHeight(
+            child: Row(
+              children: [
+                Expanded(
+                  child: _SummaryQuadCell(
+                    icon: Icons.warning_amber_rounded,
+                    accent: AppColors.statusSiaga,
+                    value: '$activeReportsCount',
+                    title: 'Laporan Aktif',
+                    subtitle: 'Laporan warga terkini',
+                  ),
+                ),
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: AppColors.hairlineOf(context),
+                ),
+                Expanded(
+                  child: _SummaryQuadCell(
+                    icon: Icons.alt_route_rounded,
+                    accent: AppColors.statusBahaya,
+                    value: '$disruptedRoadCount',
+                    title: 'Akses Terganggu',
+                    subtitle: '24 jam terakhir',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const BlastHairlineDivider(),
+          IntrinsicHeight(
+            child: Row(
+              children: [
+                Expanded(
+                  child: _SummaryQuadCell(
+                    icon: Icons.home_work_outlined,
+                    accent: AppColors.statusAman,
+                    value: '$availableSheltersCount',
+                    title: 'Shelter Tersedia',
+                    subtitle: 'Lokasi operasional',
+                  ),
+                ),
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: AppColors.hairlineOf(context),
+                ),
+                Expanded(
+                  child: _SummaryQuadCell(
+                    icon: Icons.videocam_outlined,
+                    accent: AppColors.cctv,
+                    value: '$registeredCctvCount',
+                    title: 'CCTV Terdaftar',
+                    subtitle: 'Pantauan jalan publik',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryQuadCell extends StatelessWidget {
+  final IconData icon;
+  final Color accent;
+  final String value;
+  final String title;
+  final String subtitle;
+
+  const _SummaryQuadCell({
+    required this.icon,
+    required this.accent,
+    required this.value,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: accent.withOpacity(0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, size: 17, color: accent),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                value,
+                style: AppTypography.headlineM.copyWith(
+                  color: AppColors.textPrimaryOf(context),
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.titleS.copyWith(
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.caption.copyWith(
+              color: AppColors.textSecondaryOf(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeRoadDisruptionTile extends StatelessWidget {
+  final PublicReportItem report;
+  final String relativeTime;
+  final VoidCallback onTap;
+
+  const _HomeRoadDisruptionTile({
+    required this.report,
+    required this.relativeTime,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isImpassable =
+        report.roadAccessStatus == RoadAccessStatus.impassable;
+    final badgeColor =
+        isImpassable ? AppColors.statusBahaya : AppColors.statusSiaga;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: badgeColor.withOpacity(0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.alt_route_rounded,
+                size: 20,
+                color: badgeColor,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          report.location,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.titleS.copyWith(
+                            color: AppColors.textPrimaryOf(context),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeColor.withOpacity(0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          report.roadAccessStatus.label,
+                          style: AppTypography.caption.copyWith(
+                            color: badgeColor,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    report.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '$relativeTime · ${report.roadAccessFreshness.label}',
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.textMutedOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeCctvQuickTile extends StatelessWidget {
+  final CctvCamera camera;
+  final VoidCallback onTap;
+
+  const _HomeCctvQuickTile({
+    required this.camera,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isLive = camera.healthStatus == CctvStreamStatus.live;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppColors.cctv.withOpacity(0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.videocam_outlined,
+                color: AppColors.cctv,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    camera.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.titleS.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                  Text(
+                    camera.address.isNotEmpty
+                        ? camera.address
+                        : camera.providerName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: isLive
+                    ? AppColors.amanSoft
+                    : AppColors.surfaceSubtleOf(context),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                isLive ? 'LIVE' : 'Portal Resmi',
+                style: AppTypography.caption.copyWith(
+                  color: isLive
+                      ? AppColors.amanText
+                      : AppColors.textSecondaryOf(context),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ],
         ),

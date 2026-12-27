@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -131,86 +132,123 @@ class EmergencyScreenV2 extends StatelessWidget {
       return;
     }
 
-    final shareText =
-        'Lokasi darurat saya via BlastSafe:\n'
-        'Koordinat: ${pos.latitude.toStringAsFixed(6)}, ${pos.longitude.toStringAsFixed(6)}\n'
-        'Akurasi: ±${pos.accuracy.toInt()} m\n'
-        'Peta: https://www.google.com/maps/search/?api=1&query=${pos.latitude},${pos.longitude}';
+    final capturedAt = DateFormat('dd MMM yyyy, HH:mm', 'id_ID')
+        .format(DateTime.now());
+    final noteController = TextEditingController(
+      text: 'Mohon bantuan darurat di lokasi saya saat ini.',
+    );
+
+    String buildShareMessage() {
+      final note = noteController.text.trim();
+      final prefix = note.isNotEmpty ? '$note\n\n' : '';
+      return '${prefix}Lokasi darurat via BlastSafe:\n'
+          'Koordinat: ${pos.latitude.toStringAsFixed(6)}, ${pos.longitude.toStringAsFixed(6)}\n'
+          'Akurasi: ±${pos.accuracy.toInt()} m\n'
+          'Waktu pengambilan: $capturedAt WIB\n'
+          'Peta: https://www.google.com/maps/search/?api=1&query=${pos.latitude},${pos.longitude}';
+    }
 
     await showBlastBottomSheet<void>(
       context: context,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Bagikan Lokasi Saat Ini',
-              style: AppTypography.titleL.copyWith(
-                color: AppColors.textPrimaryOf(ctx),
-              ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final preview = buildShareMessage();
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              4,
+              20,
+              24 + MediaQuery.of(ctx).viewInsets.bottom,
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Koordinat di bawah ini hanya dibagikan jika Anda memilih tombol Bagikan atau Salin.',
-              style: AppTypography.bodyS.copyWith(
-                color: AppColors.textSecondaryOf(ctx),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceSubtleOf(ctx),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.hairlineOf(ctx)),
-              ),
-              child: Text(
-                shareText,
-                style: AppTypography.bodyS.copyWith(
-                  color: AppColors.textPrimaryOf(ctx),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: BlastSecondaryButton(
-                    label: 'Salin',
-                    icon: Icons.copy_rounded,
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: shareText));
-                      if (ctx.mounted) Navigator.of(ctx).pop();
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Koordinat lokasi disalin.'),
-                          ),
-                        );
-                      }
-                    },
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Konfirmasi Bagikan Lokasi Darurat',
+                    style: AppTypography.titleL.copyWith(
+                      color: AppColors.textPrimaryOf(ctx),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: BlastPrimaryButton(
-                    label: 'Bagikan',
-                    icon: Icons.share_outlined,
-                    onPressed: () async {
-                      Navigator.of(ctx).pop();
-                      await Share.share(shareText);
-                    },
+                  const SizedBox(height: 6),
+                  Text(
+                    'Periksa atau ubah pesan bantuan sebelum dibagikan. Koordinat hanya dikirim jika Anda menekan Bagikan atau Salin.',
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(ctx),
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: noteController,
+                    maxLines: 2,
+                    onChanged: (_) => setSheetState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Pesan Permintaan Bantuan',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceSubtleOf(ctx),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.hairlineOf(ctx)),
+                    ),
+                    child: Text(
+                      preview,
+                      style: AppTypography.bodyS.copyWith(
+                        color: AppColors.textPrimaryOf(ctx),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: BlastSecondaryButton(
+                          label: 'Salin',
+                          icon: Icons.copy_rounded,
+                          onPressed: () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: preview),
+                            );
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Pesan & koordinat lokasi disalin.',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: BlastPrimaryButton(
+                          label: 'Bagikan',
+                          icon: Icons.share_outlined,
+                          onPressed: () async {
+                            Navigator.of(ctx).pop();
+                            await Share.share(preview);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
+    noteController.dispose();
   }
 
   @override
@@ -439,6 +477,87 @@ class EmergencyScreenV2 extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
+            // ── PENGADUAN INFRASTRUKTUR & LINGKUNGAN (NON-DARURAT) ─────────
+            const BlastSectionHeader(
+              title: 'Pengaduan Infrastruktur & Lingkungan',
+              subtitle: 'Layanan non-darurat · Terpisah dari SOS 112',
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceSubtleOf(context),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.hairlineOf(context)),
+              ),
+              child: Text(
+                'BlastSafe membantu membuka kanal resmi pemerintah daerah/SP4N-LAPOR! dan tidak mengirim petugas atau meneruskan pengaduan secara otomatis.',
+                style: AppTypography.bodyS.copyWith(
+                  color: AppColors.textSecondaryOf(context),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _InfrastructureComplaintTile(
+              icon: Icons.engineering_outlined,
+              title: 'Dinas Pekerjaan Umum Bandar Lampung',
+              scope: 'Drainase tersumbat, saluran rusak, kerusakan jalan',
+              address: 'Jl. Pulau Sebesi No. 68, Sukarame',
+              actionLabel: '(0721) 7620300',
+              onTap: () => _confirmCall(
+                context,
+                name: 'Dinas PU Kota Bandar Lampung',
+                phone: '07217620300',
+                description:
+                    'Pengaduan drainase tersumbat, saluran rusak, & jalan',
+              ),
+            ),
+            const BlastHairlineDivider(indent: 56),
+            _InfrastructureComplaintTile(
+              icon: Icons.delete_sweep_outlined,
+              title: 'Dinas Lingkungan Hidup Bandar Lampung',
+              scope: 'Penumpukan sampah & penyumbatan saluran air',
+              address: 'Jl. Pulau Sebesi No. 89, Sukarame',
+              actionLabel: '(0721) 7620289',
+              onTap: () => _confirmCall(
+                context,
+                name: 'Dinas Lingkungan Hidup Bandar Lampung',
+                phone: '07217620289',
+                description:
+                    'Pengaduan sampah & penyumbatan saluran lingkungan',
+              ),
+            ),
+            const BlastHairlineDivider(indent: 56),
+            _InfrastructureComplaintTile(
+              icon: Icons.flood_outlined,
+              title: 'BPBD Kota Bandar Lampung',
+              scope: 'Keadaan darurat banjir, evakuasi & bantuan bencana',
+              address: 'Call Center Nasional 117 / Pusdalops Kota',
+              actionLabel: '0821-8099-2105',
+              onTap: () => _confirmCall(
+                context,
+                name: 'BPBD Kota Bandar Lampung',
+                phone: '082180992105',
+                description: 'Keadaan darurat banjir & evakuasi',
+              ),
+            ),
+            const BlastHairlineDivider(indent: 56),
+            _InfrastructureComplaintTile(
+              icon: Icons.public_outlined,
+              title: 'SP4N-LAPOR!',
+              scope: 'Kanal resmi pengaduan pelayanan publik pemerintah',
+              address: 'https://www.lapor.go.id',
+              actionLabel: 'Buka Portal',
+              isExternalLink: true,
+              onTap: () async {
+                final uri = Uri.parse('https://www.lapor.go.id');
+                if (await canLaunchUrl(uri)) {
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
+            ),
+            const SizedBox(height: 18),
+
             // ── SHORTCUT SHELTER & PANDUAN ─────────────────────────────────
             Row(
               children: [
@@ -469,6 +588,106 @@ class EmergencyScreenV2 extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InfrastructureComplaintTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String scope;
+  final String address;
+  final String actionLabel;
+  final bool isExternalLink;
+  final VoidCallback onTap;
+
+  const _InfrastructureComplaintTile({
+    required this.icon,
+    required this.title,
+    required this.scope,
+    required this.address,
+    required this.actionLabel,
+    this.isExternalLink = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.infoSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: AppColors.infoText, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: AppTypography.titleS.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    scope,
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    address,
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.textMutedOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceSubtleOf(context),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.hairlineOf(context)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isExternalLink
+                        ? Icons.open_in_new_rounded
+                        : Icons.phone_outlined,
+                    size: 13,
+                    color: AppColors.primaryOf(context),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    actionLabel,
+                    style: AppTypography.labelS.copyWith(
+                      color: AppColors.primaryOf(context),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -548,6 +767,106 @@ class _EmergencyContactTile extends StatelessWidget {
                   Text(
                     contact.phone,
                     style: AppTypography.labelM.copyWith(
+                      color: AppColors.primaryOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InfrastructureComplaintTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String scope;
+  final String address;
+  final String actionLabel;
+  final bool isExternalLink;
+  final VoidCallback onTap;
+
+  const _InfrastructureComplaintTile({
+    required this.icon,
+    required this.title,
+    required this.scope,
+    required this.address,
+    required this.actionLabel,
+    this.isExternalLink = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.infoSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: AppColors.infoText, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: AppTypography.titleS.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    scope,
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    address,
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.textMutedOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceSubtleOf(context),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.hairlineOf(context)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isExternalLink
+                        ? Icons.open_in_new_rounded
+                        : Icons.phone_outlined,
+                    size: 13,
+                    color: AppColors.primaryOf(context),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    actionLabel,
+                    style: AppTypography.labelS.copyWith(
                       color: AppColors.primaryOf(context),
                     ),
                   ),
