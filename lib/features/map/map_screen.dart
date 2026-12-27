@@ -10,6 +10,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../app/shells/warga_shell.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
@@ -137,14 +138,14 @@ class _MapScreenV2State extends State<MapScreenV2>
           children: [
             Row(
               children: [
-                BlastStatusBadge(
+                BlastBadge(
                   label: z.status.label,
-                  color: isConfirmedActive
-                      ? AppColors.statusBahaya
-                      : AppColors.statusSiaga,
-                  softColor: isConfirmedActive
+                  backgroundColor: isConfirmedActive
                       ? AppColors.bahayaSoft
                       : AppColors.siagaSoft,
+                  foregroundColor: isConfirmedActive
+                      ? AppColors.statusBahaya
+                      : AppColors.statusSiaga,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -664,7 +665,8 @@ class _MapScreenV2State extends State<MapScreenV2>
     }
 
     if (showShelters) {
-      for (final s in pub.shelters.where((s) => s.isOperational)) {
+      for (final s
+          in pub.shelters.where((s) => s.isOperational || s.isUnconfirmed)) {
         if (s.lat.isNaN ||
             s.lng.isNaN ||
             (s.lat.abs() < 0.001 && s.lng.abs() < 0.001)) {
@@ -679,7 +681,7 @@ class _MapScreenV2State extends State<MapScreenV2>
             ? AppColors.statusAman
             : s.isUnconfirmed
                 ? AppColors.statusWaspada
-                : AppColors.textMuted;
+                : AppColors.textMutedOf(context);
         markers.add(
           Marker(
             point: deconflictPoint(s.lat, s.lng),

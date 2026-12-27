@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/blast_models.dart';
+import '../../core/widgets/blast_brand_logo.dart';
 import '../../core/widgets/state_views.dart';
 import '../../features/admin/dashboard/admin_dashboard_screen.dart';
 import '../../features/admin/management/admin_manage_screen.dart';
@@ -418,7 +419,7 @@ class _AuthCallbackLoadingScreenState
     }
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -426,38 +427,26 @@ class _AuthCallbackLoadingScreenState
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: const Icon(
-                    Icons.shield_rounded,
-                    color: Colors.white,
-                    size: 34,
-                  ),
-                ),
+                const BlastBrandLogo(size: 72),
                 const SizedBox(height: 20),
                 const CircularProgressIndicator(),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Sedang masuk ke akun Anda...',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.onSurface,
+                    color: AppColors.textPrimaryOf(context),
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Memvalidasi sesi dan profil dari server BlastSafe.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13,
-                    color: AppColors.onSurfaceSecondary,
+                    color: AppColors.textSecondaryOf(context),
                   ),
                 ),
               ],

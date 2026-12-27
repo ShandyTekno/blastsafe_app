@@ -547,7 +547,7 @@ class PublicDataController extends ChangeNotifier {
       return Future.value();
     }
     final f = _refreshAllDistrictWeatherStatusesInternal()
-        .timeout(const Duration(seconds: 20), onTimeout: () {})
+        .timeout(const Duration(seconds: 35), onTimeout: () {})
         .whenComplete(() => _inFlightDistrictBatch = null);
     _inFlightDistrictBatch = f;
     return f;
@@ -595,9 +595,10 @@ class PublicDataController extends ChangeNotifier {
           }
         }),
       );
+      _districts = _districts.map((d) => updated[d.id] ?? d).toList();
+      notifyListeners();
     }
 
-    _districts = _districts.map((d) => updated[d.id] ?? d).toList();
     _lastDistrictBatchAt = DateTime.now();
     notifyListeners();
   }

@@ -454,7 +454,39 @@ class EmergencyScreenV2 extends StatelessWidget {
             // ── NOMOR DARURAT RESMI ────────────────────────────────────────
             const BlastSectionHeader(
               title: 'Nomor Darurat Resmi',
-              subtitle: 'Ketuk untuk konfirmasi panggilan',
+              subtitle: 'Pilih sesuai kondisi yang Anda hadapi',
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.infoSoft.withOpacity(
+                  AppColors.isDark(context) ? 0.16 : 0.7,
+                ),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.primaryOf(context).withOpacity(0.25),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.help_outline_rounded,
+                    size: 18,
+                    color: AppColors.primaryOf(context),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Bingung harus telepon ke siapa? Untuk darurat umum tekan SOS 112, warga terjebak banjir hubungi BASARNAS, butuh ambulans hubungi PSC 119.',
+                      style: AppTypography.bodyS.copyWith(
+                        color: AppColors.textPrimaryOf(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 10),
             ...contacts.map(
@@ -697,24 +729,85 @@ class _EmergencyContactTile extends StatelessWidget {
     required this.onTap,
   });
 
+  ({IconData icon, Color color, Color softColor, String situationGuide})
+      _guideFor(BuildContext context) {
+    final lower = contact.name.toLowerCase();
+    if (lower.contains('bpbd')) {
+      return (
+        icon: Icons.flood_rounded,
+        color: AppColors.primaryOf(context),
+        softColor: AppColors.infoSoft,
+        situationGuide:
+            'Rumah tergenang banjir, pohon tumbang, atau butuh bantuan logistik bencana',
+      );
+    }
+    if (lower.contains('basarnas') || lower.contains('sar')) {
+      return (
+        icon: Icons.health_and_safety_rounded,
+        color: AppColors.statusSiaga,
+        softColor: AppColors.siagaSoft,
+        situationGuide:
+            'Warga terjebak banjir, terseret arus, atau butuh evakuasi perahu karet',
+      );
+    }
+    if (lower.contains('119') || lower.contains('medis')) {
+      return (
+        icon: Icons.medical_services_rounded,
+        color: AppColors.statusAman,
+        softColor: AppColors.amanSoft,
+        situationGuide:
+            'Korban luka, pingsan, sesak napas, atau butuh ambulans gawat darurat 24 jam',
+      );
+    }
+    if (lower.contains('pemadam') || lower.contains('113')) {
+      return (
+        icon: Icons.local_fire_department_rounded,
+        color: AppColors.statusBahaya,
+        softColor: AppColors.bahayaSoft,
+        situationGuide:
+            'Kebakaran, korsleting listrik akibat air banjir, atau evakuasi warga terjebak',
+      );
+    }
+    if (lower.contains('polres') || lower.contains('polisi') || lower.contains('110')) {
+      return (
+        icon: Icons.local_police_rounded,
+        color: AppColors.cctv,
+        softColor: AppColors.purpleSoft,
+        situationGuide:
+            'Gangguan keamanan, kecelakaan lalu lintas, atau penutupan jalan darurat',
+      );
+    }
+    return (
+      icon: Icons.support_agent_rounded,
+      color: AppColors.primaryOf(context),
+      softColor: AppColors.infoSoft,
+      situationGuide: contact.description,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final guide = _guideFor(context);
+    final isDark = AppColors.isDark(context);
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: AppColors.primaryOf(context).withOpacity(0.14),
+                color: isDark
+                    ? guide.color.withOpacity(0.18)
+                    : guide.softColor,
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                Icons.support_agent_rounded,
-                color: AppColors.primaryOf(context),
+                guide.icon,
+                color: guide.color,
                 size: 22,
               ),
             ),
@@ -729,10 +822,9 @@ class _EmergencyContactTile extends StatelessWidget {
                       color: AppColors.textPrimaryOf(context),
                     ),
                   ),
+                  const SizedBox(height: 2),
                   Text(
-                    contact.description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    guide.situationGuide,
                     style: AppTypography.bodyS.copyWith(
                       color: AppColors.textSecondaryOf(context),
                     ),
@@ -744,7 +836,7 @@ class _EmergencyContactTile extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: AppColors.primaryOf(context).withOpacity(0.12),
+                color: guide.color.withOpacity(0.12),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Row(
@@ -753,13 +845,13 @@ class _EmergencyContactTile extends StatelessWidget {
                   Icon(
                     Icons.phone_outlined,
                     size: 14,
-                    color: AppColors.primaryOf(context),
+                    color: guide.color,
                   ),
                   const SizedBox(width: 5),
                   Text(
                     contact.phone,
                     style: AppTypography.labelM.copyWith(
-                      color: AppColors.primaryOf(context),
+                      color: guide.color,
                     ),
                   ),
                 ],

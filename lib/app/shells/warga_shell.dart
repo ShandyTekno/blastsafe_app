@@ -6,6 +6,9 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import '../../features/auth/auth_controller.dart';
+import '../../features/notifications/notification_controller.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 
@@ -85,6 +88,13 @@ class WargaShellState extends State<WargaShell> {
     super.initState();
     assert(widget.pages.length == 5, 'WargaShell membutuhkan tepat 5 halaman tab');
     _currentIndex = widget.initialIndex.clamp(0, 4);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final session = context.read<AuthController>().session;
+      if (!session.isGuest && session.userId != null) {
+        context.read<NotificationController>().initializeForSession(session);
+      }
+    });
   }
 
   void switchTab(int index) {

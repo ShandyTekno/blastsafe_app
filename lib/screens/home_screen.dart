@@ -71,11 +71,11 @@ class _HomeScreenState extends State<HomeScreen> {
   String _getAdm4(double lat, double lng) {
     // Sukarame
     if (lat > -5.40 && lng > 105.28) {
-      return '18.71.11.1001';
+      return '18.71.02.1003';
     }
     // Tanjungkarang Timur
     if (lat > -5.42 && lat < -5.40 && lng > 105.26) {
-      return '18.71.04.1001';
+      return '18.71.05.1002';
     }
     // Rajabasa
     if (lat > -5.37 && lng > 105.24 && lng < 105.26) {
@@ -83,11 +83,11 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     // Way Halim
     if (lat > -5.39 && lng > 105.26 && lng < 105.28) {
-      return '18.71.13.1001';
+      return '18.71.15.1001';
     }
     // Tanjungkarang Pusat
     if (lat > -5.41 && lng > 105.25 && lng < 105.26) {
-      return '18.71.05.1001';
+      return '18.71.06.1001';
     }
 
     return '18.71.03.1001'; // Default Tanjungkarang Barat

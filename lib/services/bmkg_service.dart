@@ -6,41 +6,38 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
 
 class BmkgService {
-  static const _apiBase = 'https://api.bmkg.go.id/publik/prakiraan-cuaca';
+  static const _apiBase = 'https://www.bmkg.go.id/publik/cuaca';
   static const Duration _memoryTtl = Duration(minutes: 5);
   static final Map<String, ({BmkgWeather weather, DateTime fetchedAt})>
       _memoryCache = {};
   static final Map<String, Future<BmkgWeather>> _inFlight = {};
 
   // ✅ Daftar kode ADM4 Kota Bandar Lampung (18 = Lampung, 71 = Kota Bandar Lampung)
-  // Format: 18.71.[kode_kecamatan].[kode_kelurahan]
-  // Disusun dari yang paling central → fallback ke wilayah lain
-  // Hapus underscore (_) agar menjadi public
+  // Format: 18.71.[kode_kecamatan].[kode_kelurahan] (terverifikasi 200 OK)
   static const adm4List = [
-    '18.71.05.1001', // Tanjungkarang Pusat
-    '18.71.03.1001', // Tanjungkarang Barat
-    '18.71.04.1001', // Tanjungkarang Timur
-    '18.71.08.1001', // Kedaton
+    '18.71.05.1002', // Tanjung Karang Timur
+    '18.71.06.1001', // Tanjung Karang Pusat
+    '18.71.03.1001', // Tanjung Karang Barat
+    '18.71.01.1003', // Kedaton
     '18.71.10.1001', // Rajabasa
-    '18.71.11.1001', // Sukarame
-    '18.71.13.1001', // Way Halim
-    '18.71.01.1001', // Telukbetung Selatan
-    '18.71.09.1001', // Telukbetung Utara
-    '18.71.12.1001', // Panjang
+    '18.71.02.1003', // Sukarame
+    '18.71.15.1001', // Way Halim
+    '18.71.07.1001', // Teluk Betung Selatan
+    '18.71.09.1001', // Teluk Betung Utara
+    '18.71.04.1001', // Panjang
   ];
 
-  // 1. TAMBAHKAN MAP NAMA WILAYAH INI
   static const adm4Names = {
-    '18.71.05.1001': 'Tanjung Karang Pusat',
+    '18.71.05.1002': 'Tanjung Karang Timur',
+    '18.71.06.1001': 'Tanjung Karang Pusat',
     '18.71.03.1001': 'Tanjung Karang Barat',
-    '18.71.04.1001': 'Tanjung Karang Timur',
-    '18.71.08.1001': 'Kedaton',
+    '18.71.01.1003': 'Kedaton',
     '18.71.10.1001': 'Rajabasa',
-    '18.71.11.1001': 'Sukarame',
-    '18.71.13.1001': 'Way Halim',
-    '18.71.01.1001': 'Teluk Betung Selatan',
+    '18.71.02.1003': 'Sukarame',
+    '18.71.15.1001': 'Way Halim',
+    '18.71.07.1001': 'Teluk Betung Selatan',
     '18.71.09.1001': 'Teluk Betung Utara',
-    '18.71.12.1001': 'Panjang',
+    '18.71.04.1001': 'Panjang',
   };
 
   //Penerjemah cuaca
@@ -101,7 +98,7 @@ class BmkgService {
     if (adm4 != null) {
       for (var attempt = 0; attempt < 2; attempt++) {
         try {
-          final uri = Uri.parse('$_apiBase?adm4=$adm4');
+          final uri = Uri.parse('$_apiBase/$adm4');
           final resp = await http.get(uri).timeout(const Duration(seconds: 6));
 
           if (resp.statusCode == 200) {
@@ -134,7 +131,7 @@ class BmkgService {
     // Fallback cepat (maksimal 2 endpoint agar tidak menggantung saat offline)
     for (final kode in adm4List.take(2)) {
       try {
-        final uri = Uri.parse('$_apiBase?adm4=$kode');
+        final uri = Uri.parse('$_apiBase/$kode');
         final resp = await http.get(uri).timeout(const Duration(seconds: 5));
 
         if (resp.statusCode == 200) {

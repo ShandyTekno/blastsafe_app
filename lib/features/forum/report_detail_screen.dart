@@ -228,7 +228,9 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(14),
                             child: Stack(
-                              alignment: Alignment.bottomRight,
+                              alignment: currentPost.isVideo
+                                  ? Alignment.bottomLeft
+                                  : Alignment.bottomRight,
                               children: [
                                 AspectRatio(
                                   aspectRatio: 16 / 9,

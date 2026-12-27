@@ -15,6 +15,7 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  void Function(String? payload)? onTapNotification;
 
   /// Inisialisasi — panggil sekali di main() sebelum runApp
   Future<void> initialize() async {
@@ -36,7 +37,12 @@ class NotificationService {
       iOS: darwinSettings,
     );
 
-    await _plugin.initialize(initSettings);
+    await _plugin.initialize(
+      initSettings,
+      onDidReceiveNotificationResponse: (resp) {
+        onTapNotification?.call(resp.payload);
+      },
+    );
 
     // Minta izin notifikasi (Android 13+)
     await _plugin
@@ -89,6 +95,47 @@ class NotificationService {
       notif.message,
       details,
     );
+  }
+
+  /// Tampilkan notifikasi lokal saat push FCM diterima di foreground.
+  Future<void> showFcmForegroundNotification({
+    required String title,
+    required String body,
+    String? payloadData,
+  }) async {
+    try {
+      await initialize();
+      final androidDetails = AndroidNotificationDetails(
+        'blastsafe_fcm_alerts',
+        'Peringatan & Info BlastSafe',
+        channelDescription:
+            'Notifikasi darurat, peringatan dini, dan pembaruan laporan',
+        importance: Importance.max,
+        priority: Priority.high,
+        icon: '@mipmap/ic_launcher',
+        color: const Color(0xFF2563EB),
+        playSound: true,
+        enableVibration: true,
+        styleInformation: BigTextStyleInformation(body),
+      );
+      const iosDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      );
+      final details = NotificationDetails(
+        android: androidDetails,
+        iOS: iosDetails,
+      );
+      final notifId = '$title|$body|$payloadData'.hashCode.abs() % 2147483647;
+      await _plugin.show(
+        notifId,
+        title,
+        body,
+        details,
+        payload: payloadData,
+      );
+    } catch (_) {}
   }
 
   /// Batalkan semua notifikasi

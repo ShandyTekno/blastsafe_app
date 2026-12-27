@@ -171,7 +171,11 @@ class SupabaseNotificationRepository implements NotificationRepository {
           .select()
           .eq('user_id', userId)
           .maybeSingle();
-      if (row == null) return const NotificationPreferences();
+      if (row == null) {
+        const defaults = NotificationPreferences();
+        await savePreferences(userId, defaults);
+        return defaults;
+      }
       return NotificationPreferences(
         officialAlerts: row['official_alerts'] != false,
         nearbyIncidents: row['nearby_incidents'] != false,

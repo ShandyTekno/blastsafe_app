@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
+import '../../widgets/video_player_widget.dart';
 import '../models/blast_models.dart';
 import 'blast_design_widgets.dart';
 import 'status_badges.dart';
@@ -158,16 +159,7 @@ class BlastFeedPost extends StatelessWidget {
                           child: AspectRatio(
                             aspectRatio: 16 / 9,
                             child: isVideo
-                                ? Container(
-                                    color: AppColors.primaryDark,
-                                    child: const Center(
-                                      child: Icon(
-                                        Icons.play_circle_fill_rounded,
-                                        color: Colors.white,
-                                        size: 46,
-                                      ),
-                                    ),
-                                  )
+                                ? VideoThumbnailWidget(url: mediaUrl!)
                                 : CachedNetworkImage(
                                     imageUrl: mediaUrl!,
                                     fit: BoxFit.cover,

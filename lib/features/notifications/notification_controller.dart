@@ -2,10 +2,13 @@
 // Controller Pusat Notifikasi Warga, Mesin Kejadian Terdekat (radius tetap 5 km),
 // Notifikasi Aktivitas & Moderasi, Broadcast Admin, serta adapter FCM.
 
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../app/configuration/app_config.dart';
+import '../../app/router/app_router.dart';
 import '../../core/models/blast_models.dart';
+import '../../services/notification_service.dart';
 import '../public_data/public_data_repository.dart';
 import 'fcm_push_service.dart';
 import 'notification_models.dart';
@@ -69,12 +72,164 @@ class NotificationController extends ChangeNotifier {
   int unreadCount(UserSession session) =>
       visibleNotifications(session).where((n) => !n.isRead).length;
 
-  Future<void> initializeForSession(UserSession session) async {
-    _fcmState = await _pushGateway.initializeForUser(session.userId);
+  String? _initializedUserId;
+
+  Future<void> initializeForSession(
+    UserSession session, {
+    bool force = false,
+  }) async {
+    if (!force &&
+        _initializedUserId != null &&
+        _initializedUserId == session.userId &&
+        _fcmState.isConfigured) {
+      return;
+    }
+    _initializedUserId = session.userId;
+
+    NotificationService().onTapNotification = handleLocalNotificationTap;
+
+    _fcmState = await _pushGateway.initializeForUser(
+      session.userId,
+      onForegroundMessage: (payload) =>
+          _handleForegroundPush(session, payload),
+      onNotificationOpened: handlePushDeepLink,
+    );
     if (!session.isGuest && session.userId != null) {
       _preferences = await _repo.fetchPreferences(session.userId!);
     }
     await loadInbox(session);
+  }
+
+  void _handleForegroundPush(
+    UserSession session,
+    IncomingPushPayload payload,
+  ) {
+    final dedupeKey =
+        'fcm|${payload.deepLinkType.name}|${payload.deepLinkTargetId ?? ''}|${payload.title}|${payload.body}';
+    if (_seenDedupeKeys.contains(dedupeKey)) return;
+    _seenDedupeKeys.add(dedupeKey);
+
+    if (!preferencesAllowsDeepLink(payload.deepLinkType)) return;
+
+    final alreadyInInbox = _notifications.any((n) {
+      final sameTarget = payload.deepLinkTargetId != null &&
+          payload.deepLinkTargetId!.isNotEmpty &&
+          n.deepLinkTargetId == payload.deepLinkTargetId &&
+          n.title == payload.title;
+      final sameRecentText = n.title == payload.title &&
+          n.body == payload.body &&
+          DateTime.now().difference(n.createdAt).inMinutes < 10;
+      return sameTarget || sameRecentText;
+    });
+    if (alreadyInInbox) {
+      NotificationService().showFcmForegroundNotification(
+        title: payload.title,
+        body: payload.body,
+        payloadData: jsonEncode({
+          'deep_link_type': payload.deepLinkType.name,
+          'deep_link_target_id': payload.deepLinkTargetId ?? '',
+        }),
+      );
+      return;
+    }
+
+    final category = switch (payload.deepLinkType) {
+      NotificationDeepLinkType.announcement => NotificationCategory.peringatan,
+      NotificationDeepLinkType.district => NotificationCategory.peringatan,
+      NotificationDeepLinkType.report => NotificationCategory.aktivitas,
+      NotificationDeepLinkType.comment => NotificationCategory.aktivitas,
+      NotificationDeepLinkType.shelter => NotificationCategory.kejadianSekitar,
+    };
+
+    _notifications = [
+      BlastNotificationItem(
+        id: 'fcm_${DateTime.now().millisecondsSinceEpoch}',
+        title: payload.title,
+        body: payload.body,
+        category: category,
+        priority: payload.deepLinkType == NotificationDeepLinkType.announcement
+            ? 'penting'
+            : 'normal',
+        createdAt: DateTime.now(),
+        recipientUserId: session.userId,
+        isPublicBroadcast: payload.deepLinkType == NotificationDeepLinkType.announcement,
+        deepLinkType: payload.deepLinkType,
+        deepLinkTargetId: payload.deepLinkTargetId,
+        dedupeKey: dedupeKey,
+      ),
+      ..._notifications,
+    ];
+    notifyListeners();
+
+    NotificationService().showFcmForegroundNotification(
+      title: payload.title,
+      body: payload.body,
+      payloadData: jsonEncode({
+        'deep_link_type': payload.deepLinkType.name,
+        'deep_link_target_id': payload.deepLinkTargetId ?? '',
+      }),
+    );
+  }
+
+  bool preferencesAllowsDeepLink(NotificationDeepLinkType type) {
+    switch (type) {
+      case NotificationDeepLinkType.announcement:
+      case NotificationDeepLinkType.district:
+        return _preferences.officialAlerts;
+      case NotificationDeepLinkType.shelter:
+        return _preferences.nearbyIncidents;
+      case NotificationDeepLinkType.report:
+      case NotificationDeepLinkType.comment:
+        return _preferences.socialActivity;
+    }
+  }
+
+  void handleLocalNotificationTap(String? rawPayload) {
+    if (rawPayload == null || rawPayload.trim().isEmpty) {
+      handlePushDeepLink(
+        const IncomingPushPayload(
+          title: '',
+          body: '',
+          deepLinkType: NotificationDeepLinkType.announcement,
+        ),
+      );
+      return;
+    }
+    try {
+      final decoded = jsonDecode(rawPayload) as Map<String, dynamic>;
+      final rawType = decoded['deep_link_type']?.toString() ?? '';
+      final type = NotificationDeepLinkType.values.firstWhere(
+        (t) => t.name == rawType,
+        orElse: () => NotificationDeepLinkType.announcement,
+      );
+      handlePushDeepLink(
+        IncomingPushPayload(
+          title: '',
+          body: '',
+          deepLinkType: type,
+          deepLinkTargetId: decoded['deep_link_target_id']?.toString(),
+          fromBackground: true,
+        ),
+      );
+    } catch (_) {}
+  }
+
+  void handlePushDeepLink(IncomingPushPayload payload) {
+    final nav = AppRouter.navigatorKey.currentState;
+    if (nav == null) return;
+    switch (payload.deepLinkType) {
+      case NotificationDeepLinkType.shelter:
+        nav.pushNamed(AppRoutes.wargaPeta);
+        break;
+      case NotificationDeepLinkType.report:
+      case NotificationDeepLinkType.comment:
+        nav.pushNamed(AppRoutes.notifications);
+        break;
+      case NotificationDeepLinkType.announcement:
+      case NotificationDeepLinkType.district:
+        nav.pushNamed(AppRoutes.notifications);
+        break;
+    }
   }
 
   Future<void> loadInbox(UserSession session, {bool simulateOffline = false}) async {
@@ -152,6 +307,7 @@ class NotificationController extends ChangeNotifier {
 
   Future<void> onLogout(UserSession session) async {
     await _pushGateway.clearTokenOnLogout(session.userId);
+    _initializedUserId = null;
     _notifications.removeWhere(
       (n) => n.category == NotificationCategory.aktivitas,
     );
