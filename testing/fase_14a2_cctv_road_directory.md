@@ -2,7 +2,8 @@
 
 **Tanggal:** 27 Desember 2026  
 **Branch:** `feat/blastsafe-2.0`  
-**Status Pengujian:** `NOT TESTED` (background task `flutter analyze`/`flutter test` dan `dart analyze` macet di sandbox sehingga dihentikan; eksekusi upsert Cloud & verifikasi perangkat menunggu dijalankan oleh pengguna).
+**Status Fase 14A.2:** **Selesai dari sisi implementasi & penambahan direktori Cloud** (total **16** kamera aktif di `public.cctv_cameras`: 1 existing + 15 baru).  
+**Status Pengujian Aplikasi:** `NOT TESTED` (verifikasi Flutter analyze/test, daftar CCTV, filter, pencarian, marker peta, dan CRUD Admin pada aplikasi dicatat untuk verifikasi final nanti).
 
 ---
 
@@ -61,10 +62,26 @@ Seluruh data menggunakan nama resmi, koordinat, kelurahan, kecamatan (`district_
 
 ---
 
-## 4. Skrip Upsert Idempoten & Status Verifikasi
+## 4. Hasil Aktual Upsert Cloud & Status Verifikasi
 
-- Skrip upsert idempoten disiapkan di [`supabase/cloud/upsert_cctv_road_directory_14a2.ps1`](../supabase/cloud/upsert_cctv_road_directory_14a2.ps1) (menggunakan login Admin + REST `PATCH`/`POST` berdasarkan pencocokan `stream_url` atau `name` agar bebas duplikasi).
-- **Status Verifikasi (`NOT TESTED`):**
-  - `flutter analyze` / `flutter test` / `dart analyze` di sandbox: **`NOT TESTED`** (proses macet dan dihentikan sesuai instruksi).
-  - Eksekusi `upsert_cctv_road_directory_14a2.ps1` ke Supabase Cloud: **`NOT TESTED`** (menunggu dijalankan oleh pengguna dengan kredensial Admin).
-  - Verifikasi daftar CCTV, filter, pencarian, marker peta, dan CRUD Admin di aplikasi: **`NOT TESTED`**.
+- Skrip [`supabase/cloud/upsert_cctv_road_directory_14a2.ps1`](../supabase/cloud/upsert_cctv_road_directory_14a2.ps1) (dengan perbaikan encoding UTF-8 BOM, `Parser errors: 0`) telah dijalankan ke Supabase Cloud `blastsafe-app`:
+  - **Existing dipertahankan:** `Jembatan Millenial` (`18.71.05`, `health_status = offline`, `is_active = True`).
+  - **Hasil upsert:** **`15 INSERT, 0 UPDATE`**, total **`16` kamera** aktif di `public.cctv_cameras`:
+    - `190` (`FLYOVER MALL BOEMI KEDATON`) -> `a8d8eb4f-6873-442e-8ed1-456c8468634d` (`18.71.01`, `error`)
+    - `271` (`JEMBATAN MASUK PULAU PASARAN`) -> `71fff1e1-b2e4-4893-a707-07a84d730acb` (`18.71.19`, `error`)
+    - `237` (`PERTIGAAN YOS SUDARSO - MOCHAMMAD SALIM`) -> `a1d65f71-b59c-4c96-ad95-60ff00ae86c6` (`18.71.04`, `error`)
+    - `301` (`PERTIGAAN KIMAJA URIP (PTZ)`) -> `e34bb065-1e30-4f98-a849-6198002bc034` (`18.71.15`, `error`)
+    - `300` (`JL PANGERAN ANTASARI 2`) -> `2c33f028-f9e4-464e-81a7-be06d50025db` (`18.71.18`, `error`)
+    - `333` (`Pertigaan RS Abdoel Moeloek`) -> `477db002-5df4-4c89-b267-831799b26b56` (`18.71.06`, `error`)
+    - `282` (`PEREMPATAN JL. JENDRAL SUDIRMAN`) -> `ee504b5a-e63c-46bb-8b9d-c929081dd38a` (`18.71.17`, `error`)
+    - `247` (`PERTIGAAN SISINGAMANGARAJA`) -> `cb10871e-ad7f-4fa6-a1f3-a983cd746ee6` (`18.71.03`, `error`)
+    - `324` (`PERTIGAAN RADEN IMBA KUSUMA (ARAH SULTAN BADARUDIN)`) -> `d54cc92d-6952-4580-ac8c-9dfa0cd2ce70` (`18.71.13`, `error`)
+    - `299` (`JL PANGERAN ANTASARI 1`) -> `23ed0b42-defc-4a48-a4a7-41d7ab4a52c3` (`18.71.18`, `error`)
+    - `340` (`JL. SULTAN AGUNG - PKOR WAYHALIM`) -> `0398fc40-4f57-40d5-82c9-9faf78bc8c2e` (`18.71.15`, `error`)
+    - `31` (`TUGU ADIPURA 1 (PTZ)`) -> `5dd721d4-ef01-4056-9360-3b405f188f07` (`18.71.06`, `error`)
+    - `295` (`TUGU JUANG LAMPU MERAH  (PTZ)`) -> `9c8e1059-d52f-4d74-a2e9-3ffae8622c45` (`18.71.06`, `error`)
+    - `239` (`JL LINTAS SUMATRA 1`) -> `e395dc0f-4959-43f5-9cff-2253772fb38f` (`18.71.04`, `error`)
+    - `323` (`PERTIGAAN R.E MARTADINATA`) -> `b0b6f09d-eb30-46fb-b162-0cc55d54f2e9` (`18.71.19`, `error`)
+- **Status Pengujian Aplikasi (`NOT TESTED`):**
+  - `flutter analyze` / `flutter test` terbaru: **`NOT TESTED`** (akan diverifikasi pada tahap final nanti).
+  - Verifikasi tampilan daftar CCTV, filter, pencarian, marker peta, pesan jujur `HTTP 525`, dan CRUD Admin di aplikasi: **`NOT TESTED`**.
