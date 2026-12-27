@@ -165,7 +165,7 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
                                         ),
                                       ),
                                       Text(
-                                        '${s.address} · ${s.currentOccupancy}/${s.capacity} (${s.capacity > 0 ? ((s.currentOccupancy / s.capacity) * 100).round() : 0}%)',
+                                        '${s.address} · ${s.capacityDisplayLabel}',
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: AppTypography.bodyS.copyWith(
@@ -179,15 +179,21 @@ class _AdminShelterListScreenState extends State<AdminShelterListScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 BlastBadge(
-                                  label: s.currentOccupancy > s.capacity
-                                      ? 'Kelebihan ${s.currentOccupancy - s.capacity}'
-                                      : s.statusLabel,
-                                  backgroundColor: s.currentOccupancy >= s.capacity
-                                      ? AppColors.bahayaSoft
-                                      : AppColors.amanSoft,
-                                  foregroundColor: s.currentOccupancy >= s.capacity
-                                      ? AppColors.statusBahaya
-                                      : AppColors.statusAman,
+                                  label: !s.isOperational
+                                      ? 'Kapasitas belum diketahui'
+                                      : (s.currentOccupancy > s.capacity
+                                          ? 'Kelebihan ${s.currentOccupancy - s.capacity}'
+                                          : s.statusLabel),
+                                  backgroundColor: !s.isOperational
+                                      ? AppColors.outdatedSoft
+                                      : (s.currentOccupancy >= s.capacity
+                                          ? AppColors.bahayaSoft
+                                          : AppColors.amanSoft),
+                                  foregroundColor: !s.isOperational
+                                      ? AppColors.outdatedText
+                                      : (s.currentOccupancy >= s.capacity
+                                          ? AppColors.statusBahaya
+                                          : AppColors.statusAman),
                                 ),
                               ],
                             ),
@@ -374,6 +380,7 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
   bool _loadingAddress = false;
   String? _addressError;
   bool _userEditedAddress = false;
+  bool _isVerifiedActive = true;
 
   @override
   void initState() {
@@ -382,10 +389,15 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
     _nameCtrl = TextEditingController(text: s?.name ?? '');
     _addressCtrl = TextEditingController(text: s?.address ?? '');
     _typeCtrl = TextEditingController(text: s?.type ?? 'Gedung Serbaguna');
-    _capCtrl = TextEditingController(text: s != null ? '${s.capacity}' : '100');
+    _capCtrl = TextEditingController(
+      text: s != null
+          ? ((!s.isOperational && s.capacity <= 1) ? '' : '${s.capacity}')
+          : '100',
+    );
     _occCtrl = TextEditingController(
       text: s != null ? '${s.currentOccupancy}' : '0',
     );
+    _isVerifiedActive = s?.isOperational ?? true;
     _phoneCtrl = TextEditingController(text: s?.phone ?? '');
     _existingImageUrl = s?.imageUrl;
     _lat = s?.lat ?? -5.4294;
@@ -481,6 +493,17 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
       return;
     }
 
+    if (_isVerifiedActive && cap <= 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Masukkan kapasitas nyata (> 1) sebelum mengaktifkan shelter operasional.',
+          ),
+        ),
+      );
+      return;
+    }
+
     setState(() => _saving = true);
     try {
       final shelter = Shelter(
@@ -495,6 +518,8 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
         lng: _lng,
         phone: _phoneCtrl.text.trim(),
         imageUrl: _existingImageUrl,
+        operationalStatus: _isVerifiedActive ? 'active' : 'inactive',
+        isVerifiedActive: _isVerifiedActive,
       );
 
       final ok = await mgmt.saveShelter(
@@ -653,6 +678,16 @@ class _AdminShelterFormScreenState extends State<AdminShelterFormScreen> {
             controller: _phoneCtrl,
             keyboardType: TextInputType.phone,
             decoration: const InputDecoration(labelText: 'Narahubung / Telepon'),
+          ),
+          const SizedBox(height: 12),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _isVerifiedActive,
+            onChanged: (v) => setState(() => _isVerifiedActive = v),
+            title: const Text('Terverifikasi sebagai Shelter Operasional Aktif'),
+            subtitle: const Text(
+              'Jika nonaktif, kapasitas belum ditampilkan ke warga dan tidak direkomendasikan untuk evakuasi.',
+            ),
           ),
           const SizedBox(height: 16),
           Text('Foto Bangunan Shelter', style: AppTypography.labelM),

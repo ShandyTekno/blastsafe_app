@@ -174,8 +174,14 @@ class Shelter {
     };
   }
 
+  String get capacityDisplayLabel {
+    if (!isOperational) return 'Kapasitas belum diketahui';
+    final pct = capacity > 0 ? ((currentOccupancy / capacity) * 100).round() : 0;
+    return '$currentOccupancy/$capacity ($pct%)';
+  }
+
   String get statusLabel {
-    if (!isOperational) return 'Nonaktif (Kandidat)';
+    if (!isOperational) return 'Nonaktif · Kapasitas belum diketahui';
     if (capacity <= 0) return 'Kapasitas Belum Terverifikasi';
     if (currentOccupancy >= capacity) return 'Penuh';
     if (currentOccupancy >= capacity * 0.8) return 'Hampir Penuh';
