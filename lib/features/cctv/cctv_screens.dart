@@ -21,6 +21,7 @@ import '../../core/widgets/blast_design_widgets.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
 import '../public_data/public_data_controller.dart';
+import 'cctv_portal_webview_screen.dart';
 
 class CctvListScreen extends StatefulWidget {
   const CctvListScreen({super.key});
@@ -460,6 +461,34 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
     }
   }
 
+  void _openPortalWebView() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CctvPortalWebViewScreen(camera: widget.camera),
+      ),
+    );
+  }
+
+  bool _hasOfficialPortal(CctvCamera cam) {
+    final portal = (cam.officialPortalUrl ?? '').toLowerCase();
+    final stream = (cam.streamUrl ?? '').toLowerCase();
+    return portal.contains('seribuwajah') || stream.contains('seribuwajah');
+  }
+
+  String _connectionStatusLabel(CctvCamera cam, CctvStreamStatus effective) {
+    if (effective == CctvStreamStatus.live) return 'LIVE';
+    if (effective == CctvStreamStatus.restricted) {
+      return 'Akses Langsung Terbatas';
+    }
+    if ((effective == CctvStreamStatus.error ||
+            effective == CctvStreamStatus.offline ||
+            effective == CctvStreamStatus.unsupported) &&
+        _hasOfficialPortal(cam)) {
+      return 'Tersedia via Portal';
+    }
+    return effective.label;
+  }
+
   @override
   Widget build(BuildContext context) {
     final cam = widget.camera;
@@ -478,59 +507,17 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (_effectiveStatus == CctvStreamStatus.restricted)
-            BlastCard(
-              color: AppColors.waspadaSoft.withOpacity(0.5),
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  const Icon(
-                    Icons.lock_outline_rounded,
-                    size: 44,
-                    color: AppColors.waspadaText,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Akses Terbatas oleh Server Penyedia',
-                    style: AppTypography.titleM,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Tayangan CCTV tidak dapat diputar langsung karena dibatasi oleh server penyedia (HTTP 403 / Akses Terbatas). Portal Seribu Wajah belum menyediakan tautan langsung per kamera; ketuk tombol di bawah untuk menyalin nama kamera dan membuka Daftar Resmi.',
-                    style: AppTypography.bodyS,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  BlastPrimaryButton(
-                    label: 'Salin Nama & Buka Daftar Resmi',
-                    icon: Icons.open_in_browser_rounded,
-                    onPressed: _openOfficialBrowser,
-                  ),
-                  const SizedBox(height: 8),
-                  BlastSecondaryButton(
-                    label: 'Coba Periksa Ulang',
-                    icon: Icons.refresh_rounded,
-                    onPressed: _initStream,
-                  ),
-                ],
-              ),
-            )
-          else if (_effectiveStatus == CctvStreamStatus.unsupported)
-            _BrowserFallbackCard(
-              camera: cam,
-              onOpenBrowser: _openOfficialBrowser,
-              onRetryInApp: _initStream,
-            )
-          else if (_playbackError ||
+          if (_effectiveStatus == CctvStreamStatus.restricted ||
+              _effectiveStatus == CctvStreamStatus.unsupported ||
+              _playbackError ||
               _effectiveStatus == CctvStreamStatus.offline ||
               _effectiveStatus == CctvStreamStatus.error ||
               _effectiveStatus == CctvStreamStatus.inactive)
             _OfflineCctvCard(
               camera: cam,
               effectiveStatus: _effectiveStatus,
+              onOpenWebView: _openPortalWebView,
               onRetry: _initStream,
-              onOpenBrowser: _openOfficialBrowser,
             )
           else
             ClipRRect(
@@ -608,7 +595,10 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
                                 color: AppColors.textSecondaryOf(context),
                               ),
                             ),
-                            Text(_effectiveStatus.label, style: AppTypography.titleS),
+                            Text(
+                              _connectionStatusLabel(cam, _effectiveStatus),
+                              style: AppTypography.titleS,
+                            ),
                           ],
                         ),
                       ),
@@ -648,15 +638,6 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
               ],
             ),
           ),
-          if (cam.officialPortalUrl != null &&
-              cam.officialPortalUrl!.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            BlastSecondaryButton(
-              label: 'Buka di Browser Eksternal (Cadangan)',
-              icon: Icons.open_in_browser_outlined,
-              onPressed: _openOfficialBrowser,
-            ),
-          ],
         ],
       ),
     );
@@ -725,23 +706,23 @@ class _BrowserFallbackCard extends StatelessWidget {
   }
 }
 
-/// Layar state b2_cctv_offline_gagal
+/// Layar state b2_cctv_offline_gagal — disederhanakan dengan 2 aksi utama.
 class _OfflineCctvCard extends StatelessWidget {
   final CctvCamera camera;
   final CctvStreamStatus effectiveStatus;
+  final VoidCallback onOpenWebView;
   final VoidCallback onRetry;
-  final VoidCallback onOpenBrowser;
 
   const _OfflineCctvCard({
     required this.camera,
     required this.effectiveStatus,
+    required this.onOpenWebView,
     required this.onRetry,
-    required this.onOpenBrowser,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isStreamError = effectiveStatus == CctvStreamStatus.error;
+    final isRestricted = effectiveStatus == CctvStreamStatus.restricted;
     return BlastCard(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -749,51 +730,64 @@ class _OfflineCctvCard extends StatelessWidget {
           Container(
             width: 56,
             height: 56,
-            decoration: const BoxDecoration(
-              color: AppColors.bahayaSoft,
+            decoration: BoxDecoration(
+              color: isRestricted
+                  ? AppColors.waspadaSoft
+                  : AppColors.bahayaSoft,
               shape: BoxShape.circle,
             ),
             child: Icon(
-              isStreamError
-                  ? Icons.error_outline_rounded
+              isRestricted
+                  ? Icons.lock_outline_rounded
                   : Icons.videocam_off_outlined,
-              color: AppColors.statusBahaya,
+              color: isRestricted
+                  ? AppColors.waspadaText
+                  : AppColors.statusBahaya,
               size: 28,
             ),
           ),
           const SizedBox(height: 14),
-          Text(
-            isStreamError
-                ? 'Akses Stream CCTV Mengalami Gangguan'
-                : 'Kamera CCTV Sedang Offline / Nonaktif',
+          const Text(
+            'Tayangan CCTV Belum Tersedia',
             textAlign: TextAlign.center,
             style: AppTypography.titleL,
           ),
           const SizedBox(height: 8),
           Text(
-            isStreamError
-                ? 'Koneksi ke server stream penyedia gagal (misalnya kendala SSL/TLS atau akses langsung dibatasi). Kondisi ini bukan bukti kamera fisik mati. Buka portal resmi untuk melihat tayangan.'
-                : 'Aliran video tidak merespons saat ini. Periksa koneksi Anda atau buka portal resmi penyedia jika tersedia.',
+            'Video tidak dapat diputar langsung melalui pemutar BlastSafe. Coba muat ulang atau gunakan portal resmi tanpa keluar dari aplikasi.',
             textAlign: TextAlign.center,
             style: AppTypography.bodyM.copyWith(
-              color: AppColors.onSurfaceSecondary,
+              color: AppColors.textSecondaryOf(context),
             ),
           ),
           const SizedBox(height: 18),
           BlastPrimaryButton(
+            label: 'Buka di WebView',
+            icon: Icons.videocam_outlined,
+            onPressed: onOpenWebView,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Tonton melalui portal resmi di dalam BlastSafe.',
+            textAlign: TextAlign.center,
+            style: AppTypography.caption.copyWith(
+              color: AppColors.textSecondaryOf(context),
+            ),
+          ),
+          const SizedBox(height: 12),
+          BlastSecondaryButton(
             label: 'Coba Lagi',
             icon: Icons.refresh_rounded,
             onPressed: onRetry,
           ),
-          if (camera.officialPortalUrl != null &&
-              camera.officialPortalUrl!.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            BlastSecondaryButton(
-              label: 'Buka Portal Resmi',
-              icon: Icons.open_in_browser_outlined,
-              onPressed: onOpenBrowser,
+          const SizedBox(height: 4),
+          Text(
+            'Muat ulang pemutar video langsung.',
+            textAlign: TextAlign.center,
+            style: AppTypography.caption.copyWith(
+              color: AppColors.textSecondaryOf(context),
             ),
-          ],
+          ),
         ],
       ),
     );
