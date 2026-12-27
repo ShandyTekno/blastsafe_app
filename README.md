@@ -237,17 +237,17 @@ flowchart LR
 
 ## Tampilan Aplikasi
 
-| Splash & Identitas | Masuk Akun | Beranda (Light Mode) |
+| Splash Screen | Beranda Warga | Peta Interaktif |
 | :---: | :---: | :---: |
-| <img src="testing/ss_10c_splash.png" width="240" alt="Splash Screen" /> | <img src="testing/ss_10b3_login_light.png" width="240" alt="Masuk Akun" /> | <img src="testing/fase_12e1_home_light.png" width="240" alt="Beranda Light Mode" /> |
+| <img src="testing/showcase/01_splash.jpg" width="240" alt="Splash Screen" /> | <img src="testing/showcase/02_beranda.jpg" width="240" alt="Beranda Warga" /> | <img src="testing/showcase/03_peta.jpg" width="240" alt="Peta Interaktif" /> |
 
-| Peta Interaktif | Forum Warga (Light Mode) | Forum Warga (Dark Mode) |
+| Forum Warga | Live CCTV WebView | Pusat Darurat |
 | :---: | :---: | :---: |
-| <img src="testing/fase_12d_peta_light.png" width="240" alt="Peta Interaktif" /> | <img src="testing/fase_12d_forum_light.png" width="240" alt="Forum Warga Light Mode" /> | <img src="testing/ss_10b3_forum_dark.png" width="240" alt="Forum Warga Dark Mode" /> |
+| <img src="testing/showcase/04_forum.jpg" width="240" alt="Forum Warga" /> | <img src="testing/showcase/05_cctv_live.jpg" width="240" alt="Live CCTV WebView" /> | <img src="testing/showcase/06_darurat.jpg" width="240" alt="Pusat Darurat" /> |
 
-| Pantauan CCTV | Pusat Darurat (Mode Tamu) | Profil (Dark Mode) |
+| Profil Warga | Pusat Kendali Admin | Kelola Operasional Admin |
 | :---: | :---: | :---: |
-| <img src="testing/ss_10b4_cctv_light.png" width="240" alt="Pantauan CCTV" /> | <img src="testing/fase_12d_darurat_light.png" width="240" alt="Pusat Darurat" /> | <img src="testing/ss_10b3_profil_dark.png" width="240" alt="Profil Dark Mode" /> |
+| <img src="testing/showcase/07_profil.jpg" width="240" alt="Profil Warga" /> | <img src="testing/showcase/08_admin_dashboard.jpg" width="240" alt="Pusat Kendali Admin" /> | <img src="testing/showcase/09_admin_kelola.jpg" width="240" alt="Kelola Operasional Admin" /> |
 
 ---
 
