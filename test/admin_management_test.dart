@@ -393,7 +393,7 @@ void main() {
   );
 
   test(
-    'ADM-02: Validasi kapasitas shelter & blokir penghapusan shelter yang masih ada pengungsi',
+    'ADM-02: Validasi nama/alamat lokasi evakuasi & penghapusan oleh Admin tanpa blokir okupansi',
     () async {
       final pubRepo = _MockPublicRepo();
       final mgmtCtrl =
@@ -401,23 +401,28 @@ void main() {
 
       expect(
         mgmtCtrl.validateShelterInput(
-          name: 'GOR',
+          name: 'GO',
           address: 'Jl. A',
-          capacity: 50,
-          occupancy: 70,
         ),
-        contains('melebihi kapasitas'),
+        contains('minimal 3 karakter'),
+      );
+      expect(
+        mgmtCtrl.validateShelterInput(
+          name: 'GOR Saburai',
+          address: 'Jl.',
+        ),
+        contains('Alamat lengkap'),
       );
 
-      final blockedErr = await mgmtCtrl.deleteShelter(
-        shelter: pubRepo.sheltersData.first, // occupancy 40
-        admin: adminSession,
+      final nonAdminErr = await mgmtCtrl.deleteShelter(
+        shelter: pubRepo.sheltersData.first,
+        admin: const UserSession(role: AccessRole.citizen, userId: 'u_1'),
       );
-      expect(blockedErr, contains('40 pengungsi'));
+      expect(nonAdminErr, contains('Hanya administrator'));
       expect(pubRepo.sheltersData.length, 2);
 
       final okErr = await mgmtCtrl.deleteShelter(
-        shelter: pubRepo.sheltersData.last, // occupancy 0
+        shelter: pubRepo.sheltersData.last,
         admin: adminSession,
       );
       expect(okErr, isNull);

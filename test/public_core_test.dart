@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:blastsafe/app/theme/app_theme.dart';
 import 'package:blastsafe/core/models/blast_models.dart';
 import 'package:blastsafe/features/auth/auth_controller.dart';
@@ -213,6 +214,10 @@ class _SilentAuthRepo implements AuthRepository {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   group('PublicDataController canonical behavior', () {
     test('unknown status does not default to Aman and stale weather is flagged',
         () async {
@@ -273,11 +278,11 @@ void main() {
       expect(find.text('Belum Ada Informasi'), findsOneWidget);
       expect(find.textContaining('Prakiraan BMKG Resmi'), findsOneWidget);
       expect(find.text('Shelter'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Update Warga Terbaru'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      expect(find.text('Lokasi Evakuasi'), findsOneWidget);
+      for (var i = 0; i < 12 && find.text('Update Warga Terbaru').evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ListView).first, const Offset(0, -350));
+        await tester.pump();
+      }
       expect(find.text('Update Warga Terbaru'), findsOneWidget);
     });
 
@@ -364,7 +369,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Tidak Ada Shelter'), findsOneWidget);
+      expect(find.text('Belum Ada Shelter Operasional'), findsOneWidget);
     });
   });
 }

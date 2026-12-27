@@ -85,6 +85,12 @@ class Shelter {
       (operationalStatus == 'active' && !isVerifiedActive);
   bool get isAvailable => isOperational;
 
+  @Deprecated('Legacy compatibility only; UI tidak menampilkan keterisian')
+  double get occupancyPercent {
+    if (capacity <= 0) return 0;
+    return (currentOccupancy / capacity).clamp(0.0, 1.0);
+  }
+
   Shelter({
     required this.id,
     required this.name,
@@ -161,7 +167,12 @@ class Shelter {
       imageUrl: m['image_url']?.toString(),
       distance: double.tryParse(m['distance']?.toString() ?? '0.0') ?? 0.0,
       phone: m['phone']?.toString() ?? '-',
-      facilities: m['facilities']?.toString(),
+      facilities: m['facilities'] is List
+          ? (m['facilities'] as List)
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .join(', ')
+          : m['facilities']?.toString(),
       sourceInfo: m['source_info']?.toString(),
       verifiedAt: m['verified_at'] != null
           ? DateTime.tryParse(m['verified_at'].toString())
@@ -187,7 +198,12 @@ class Shelter {
       'lng': lng,
       'image_url': imageUrl,
       'phone': phone,
-      if (facilities != null) 'facilities': facilities,
+      if (facilities != null && facilities!.trim().isNotEmpty)
+        'facilities': facilities!
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList(),
       if (sourceInfo != null) 'source_info': sourceInfo,
       if (verifiedAt != null) 'verified_at': verifiedAt!.toIso8601String(),
       'distance': distance,
