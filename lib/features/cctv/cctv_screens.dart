@@ -528,6 +528,7 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
               _effectiveStatus == CctvStreamStatus.inactive)
             _OfflineCctvCard(
               camera: cam,
+              effectiveStatus: _effectiveStatus,
               onRetry: _initStream,
               onOpenBrowser: _openOfficialBrowser,
             )
@@ -727,17 +728,20 @@ class _BrowserFallbackCard extends StatelessWidget {
 /// Layar state b2_cctv_offline_gagal
 class _OfflineCctvCard extends StatelessWidget {
   final CctvCamera camera;
+  final CctvStreamStatus effectiveStatus;
   final VoidCallback onRetry;
   final VoidCallback onOpenBrowser;
 
   const _OfflineCctvCard({
     required this.camera,
+    required this.effectiveStatus,
     required this.onRetry,
     required this.onOpenBrowser,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isStreamError = effectiveStatus == CctvStreamStatus.error;
     return BlastCard(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -749,21 +753,27 @@ class _OfflineCctvCard extends StatelessWidget {
               color: AppColors.bahayaSoft,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.videocam_off_outlined,
+            child: Icon(
+              isStreamError
+                  ? Icons.error_outline_rounded
+                  : Icons.videocam_off_outlined,
               color: AppColors.statusBahaya,
               size: 28,
             ),
           ),
           const SizedBox(height: 14),
-          const Text(
-            'Kamera CCTV Sedang Offline / Gagal Memuat',
+          Text(
+            isStreamError
+                ? 'Akses Stream CCTV Mengalami Gangguan'
+                : 'Kamera CCTV Sedang Offline / Nonaktif',
             textAlign: TextAlign.center,
             style: AppTypography.titleL,
           ),
           const SizedBox(height: 8),
           Text(
-            'Aliran video tidak merespons saat ini. Periksa koneksi Anda atau buka portal resmi penyedia jika tersedia.',
+            isStreamError
+                ? 'Koneksi ke server stream penyedia gagal (misalnya kendala SSL/TLS atau akses langsung dibatasi). Kondisi ini bukan bukti kamera fisik mati. Buka portal resmi untuk melihat tayangan.'
+                : 'Aliran video tidak merespons saat ini. Periksa koneksi Anda atau buka portal resmi penyedia jika tersedia.',
             textAlign: TextAlign.center,
             style: AppTypography.bodyM.copyWith(
               color: AppColors.onSurfaceSecondary,
