@@ -241,7 +241,7 @@ class SettingsHubScreen extends StatelessWidget {
               BlastSettingsTile(
                 icon: Icons.info_outline_rounded,
                 title: 'Tentang BlastSafe',
-                subtitle: 'Versi 2.0.0+2 · Bandar Lampung',
+                subtitle: 'Versi 2.0.0+3 · Bandar Lampung',
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => const AboutBlastSafeScreen(),
@@ -777,7 +777,7 @@ class AboutBlastSafeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Versi 2.0.0+2 · Bandar Lampung',
+                  'Versi 2.0.0+3 · Bandar Lampung',
                   style: AppTypography.bodyS.copyWith(
                     color: AppColors.textSecondaryOf(context),
                   ),
@@ -874,10 +874,10 @@ class DisplayAccessibilityScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const BlastStatusBadge(
+                      const BlastBadge(
                         label: 'PRATINJAU',
-                        color: AppColors.primary,
-                        softColor: AppColors.primaryContainer,
+                        backgroundColor: AppColors.primaryContainer,
+                        foregroundColor: AppColors.primary,
                       ),
                       const SizedBox(width: 8),
                       Expanded(

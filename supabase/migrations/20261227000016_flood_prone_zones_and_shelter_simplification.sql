@@ -161,3 +161,30 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+-- Bersihkan 3 baris dummy legacy exact ID secara aman & set 6 lokasi nyata ke Belum terkonfirmasi
+DO $$
+BEGIN
+  IF to_regclass('public.shelter') IS NOT NULL THEN
+    DELETE FROM public.shelter
+    WHERE id IN (
+      '1778047528092',
+      '1778090420472',
+      '1778170351841'
+    );
+
+    UPDATE public.shelter
+    SET operational_status = 'situational',
+        is_verified_active = FALSE,
+        image_url = NULL
+    WHERE id IN (
+      'shl_bpbd_prov_lampung',
+      'shl_kec_panjang',
+      'shl_kec_sukarame',
+      'shl_masjid_baiturrahman_ts',
+      'shl_masjid_nurussalam_rajabasa',
+      'shl_pkor_wayhalim'
+    )
+      AND is_verified_active = FALSE;
+  END IF;
+END $$;

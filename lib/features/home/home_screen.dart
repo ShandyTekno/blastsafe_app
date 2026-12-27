@@ -516,7 +516,7 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                 child: _HomeUnifiedSummaryCard(
                   activeReportsCount: pub.activeMapReports.length,
                   disruptedRoadCount: pub.activeRoadDisruptions.length,
-                  availableSheltersCount: pub.availableShelters,
+                  availableSheltersCount: pub.totalShelters,
                   registeredCctvCount: pub.activeCctvCount,
                 ),
               ),
@@ -935,14 +935,14 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
           children: [
             Row(
               children: [
-                BlastStatusBadge(
+                BlastBadge(
                   label: z.status.label,
-                  color: isConfirmedActive
-                      ? AppColors.statusBahaya
-                      : AppColors.statusSiaga,
-                  softColor: isConfirmedActive
+                  backgroundColor: isConfirmedActive
                       ? AppColors.bahayaSoft
                       : AppColors.siagaSoft,
+                  foregroundColor: isConfirmedActive
+                      ? AppColors.statusBahaya
+                      : AppColors.statusSiaga,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -1245,10 +1245,10 @@ class _HomeFloodProneTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            BlastStatusBadge(
+            BlastBadge(
               label: isActive ? 'Aktif' : 'Riwayat',
-              color: badgeColor,
-              softColor: softColor,
+              backgroundColor: softColor,
+              foregroundColor: badgeColor,
             ),
           ],
         ),
@@ -1340,7 +1340,7 @@ class _HomeHourlyForecastStrip extends StatelessWidget {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceOf(ctx),
+                      color: AppColors.surfaceElevatedOf(ctx),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: AppColors.hairlineOf(ctx)),
                     ),
@@ -1408,7 +1408,8 @@ class _HomeMiniMapPreview extends StatelessWidget {
 
     final markers = <Marker>[
       ...pub.shelters
-          .where((s) => s.isOperational && s.lat != 0 && s.lng != 0)
+          .where((s) =>
+              (s.isOperational || s.isUnconfirmed) && s.lat != 0 && s.lng != 0)
           .take(8)
           .map(
             (s) => Marker(
@@ -1417,9 +1418,9 @@ class _HomeMiniMapPreview extends StatelessWidget {
               height: 24,
               child: Container(
                 decoration: BoxDecoration(
-                  color: s.isAvailable
+                  color: s.isOperational
                       ? AppColors.statusAman
-                      : AppColors.statusBahaya,
+                      : AppColors.statusWaspada,
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.white, width: 1.5),
                 ),
@@ -1906,7 +1907,7 @@ class _HomeUnifiedSummaryCard extends StatelessWidget {
                     accent: AppColors.statusAman,
                     value: '$availableSheltersCount',
                     title: 'Lokasi Evakuasi',
-                    subtitle: 'Status operasional terkonfirmasi',
+                    subtitle: 'Lokasi evakuasi tercatat',
                   ),
                 ),
                 VerticalDivider(
