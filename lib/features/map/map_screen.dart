@@ -584,7 +584,7 @@ class _MapScreenV2State extends State<MapScreenV2>
     }
 
     if (showShelters) {
-      for (final s in pub.shelters) {
+      for (final s in pub.shelters.where((s) => s.isOperational)) {
         if (s.lat.isNaN ||
             s.lng.isNaN ||
             (s.lat.abs() < 0.001 && s.lng.abs() < 0.001)) {

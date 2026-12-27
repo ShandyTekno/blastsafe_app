@@ -42,7 +42,7 @@ foreach ($did in $dummyIds) {
   Write-Host "  [DELETE] $did"
 }
 
-Write-Host "3/4 Upsert 7 kandidat lokasi nyata Bandar Lampung (tanpa kapasitas karangan & tanpa foto dummy)..."
+Write-Host "3/4 Upsert 6 kandidat lokasi nyata Bandar Lampung (status nonaktif/kandidat, kapasitas=0, tanpa GOR Saburai lama)..."
 $realShelters = @(
   @{
     id = "shl_bpbd_prov_lampung"
@@ -55,6 +55,8 @@ $realShelters = @(
     phone = "0721240766"
     capacity = 0
     currentOccupancy = 0
+    operational_status = "inactive"
+    is_verified_active = $false
     image_url = $null
   },
   @{
@@ -68,6 +70,8 @@ $realShelters = @(
     phone = "082180992105"
     capacity = 0
     currentOccupancy = 0
+    operational_status = "inactive"
+    is_verified_active = $false
     image_url = $null
   },
   @{
@@ -81,6 +85,8 @@ $realShelters = @(
     phone = "082180992105"
     capacity = 0
     currentOccupancy = 0
+    operational_status = "inactive"
+    is_verified_active = $false
     image_url = $null
   },
   @{
@@ -94,6 +100,8 @@ $realShelters = @(
     phone = "082180992105"
     capacity = 0
     currentOccupancy = 0
+    operational_status = "inactive"
+    is_verified_active = $false
     image_url = $null
   },
   @{
@@ -107,6 +115,8 @@ $realShelters = @(
     phone = "082180992105"
     capacity = 0
     currentOccupancy = 0
+    operational_status = "inactive"
+    is_verified_active = $false
     image_url = $null
   },
   @{
@@ -120,19 +130,8 @@ $realShelters = @(
     phone = "082180992105"
     capacity = 0
     currentOccupancy = 0
-    image_url = $null
-  },
-  @{
-    id = "shl_gor_saburai"
-    name = "GOR Saburai Enggal (Kandidat)"
-    address = "Jl. Sriwijaya No. 1, Enggal, Kec. Enggal, Bandar Lampung (Belum terverifikasi sebagai shelter aktif)"
-    district_id = "18.71.17"
-    lat = -5.428
-    lng = 105.261
-    type = "Gedung Serbaguna"
-    phone = "082180992105"
-    capacity = 0
-    currentOccupancy = 0
+    operational_status = "inactive"
+    is_verified_active = $false
     image_url = $null
   }
 )

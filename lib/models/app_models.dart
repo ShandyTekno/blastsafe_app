@@ -70,10 +70,14 @@ class Shelter {
   final double lng;
   final String? imageUrl;
   final String phone;
+  final String operationalStatus;
+  final bool isVerifiedActive;
 
   double distance;
 
-  bool get isAvailable => currentOccupancy < capacity;
+  bool get isOperational => operationalStatus == 'active' && isVerifiedActive;
+  bool get isAvailable =>
+      isOperational && capacity > 0 && currentOccupancy < capacity;
 
   double get occupancyPercent {
     if (capacity <= 0) return 0;
@@ -92,6 +96,8 @@ class Shelter {
     this.imageUrl,
     this.distance = 0,
     this.phone = '-',
+    this.operationalStatus = 'active',
+    this.isVerifiedActive = true,
   });
 
   // FUNGSI COPYWITH: Solusi untuk mengupdate variabel final secara aman
@@ -107,6 +113,8 @@ class Shelter {
     String? imageUrl,
     String? phone,
     double? distance,
+    String? operationalStatus,
+    bool? isVerifiedActive,
   }) {
     return Shelter(
       id: id ?? this.id,
@@ -120,6 +128,8 @@ class Shelter {
       imageUrl: imageUrl ?? this.imageUrl,
       phone: phone ?? this.phone,
       distance: distance ?? this.distance,
+      operationalStatus: operationalStatus ?? this.operationalStatus,
+      isVerifiedActive: isVerifiedActive ?? this.isVerifiedActive,
     );
   }
 
@@ -138,6 +148,10 @@ class Shelter {
       imageUrl: m['image_url']?.toString(),
       distance: double.tryParse(m['distance']?.toString() ?? '0.0') ?? 0.0,
       phone: m['phone']?.toString() ?? '-',
+      operationalStatus: m['operational_status']?.toString() ?? 'active',
+      isVerifiedActive: m['is_verified_active'] is bool
+          ? m['is_verified_active'] as bool
+          : true,
     );
   }
 
@@ -155,11 +169,14 @@ class Shelter {
       'image_url': imageUrl,
       'phone': phone,
       'distance': distance,
+      'operational_status': operationalStatus,
+      'is_verified_active': isVerifiedActive,
     };
   }
 
   String get statusLabel {
-    if (capacity == 0) return 'Tidak Diketahui';
+    if (!isOperational) return 'Nonaktif (Kandidat)';
+    if (capacity <= 0) return 'Kapasitas Belum Terverifikasi';
     if (currentOccupancy >= capacity) return 'Penuh';
     if (currentOccupancy >= capacity * 0.8) return 'Hampir Penuh';
     return 'Tersedia';

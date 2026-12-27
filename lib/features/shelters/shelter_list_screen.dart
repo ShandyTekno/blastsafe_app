@@ -59,7 +59,9 @@ class _ShelterListScreenState extends State<ShelterListScreen> {
   @override
   Widget build(BuildContext context) {
     final pub = context.watch<PublicDataController>();
-    final items = _filtered(pub.shelters);
+    final items = _filtered(
+      pub.shelters.where((s) => s.isOperational).toList(),
+    );
 
     return Scaffold(
       backgroundColor: AppColors.canvasOf(context),
