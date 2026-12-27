@@ -237,13 +237,13 @@ flowchart LR
 
 ## Tampilan Aplikasi
 
-| Splash & Identitas | Gerbang Masuk | Beranda (Light Mode) |
+| Splash & Identitas | Masuk Akun | Beranda (Light Mode) |
 | :---: | :---: | :---: |
-| <img src="testing/ss_10c_splash.png" width="240" alt="Splash Screen" /> | <img src="testing/ss_10c_login_brand.png" width="240" alt="Gerbang Masuk" /> | <img src="testing/fase_12e1_home_light.png" width="240" alt="Beranda Light Mode" /> |
+| <img src="testing/ss_10c_splash.png" width="240" alt="Splash Screen" /> | <img src="testing/ss_10b3_login_light.png" width="240" alt="Masuk Akun" /> | <img src="testing/fase_12e1_home_light.png" width="240" alt="Beranda Light Mode" /> |
 
-| Beranda (Dark Mode) | Peta Interaktif | Forum Warga |
+| Peta Interaktif | Forum Warga (Light Mode) | Forum Warga (Dark Mode) |
 | :---: | :---: | :---: |
-| <img src="testing/ss_10b4_1_home_dark.png" width="240" alt="Beranda Dark Mode" /> | <img src="testing/fase_12d_peta_light.png" width="240" alt="Peta Interaktif" /> | <img src="testing/fase_12d_forum_light.png" width="240" alt="Forum Warga" /> |
+| <img src="testing/fase_12d_peta_light.png" width="240" alt="Peta Interaktif" /> | <img src="testing/fase_12d_forum_light.png" width="240" alt="Forum Warga Light Mode" /> | <img src="testing/ss_10b3_forum_dark.png" width="240" alt="Forum Warga Dark Mode" /> |
 
 | Pantauan CCTV | Pusat Darurat (Mode Tamu) | Profil (Dark Mode) |
 | :---: | :---: | :---: |
