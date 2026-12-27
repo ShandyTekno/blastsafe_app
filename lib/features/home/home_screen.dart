@@ -743,7 +743,7 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Shelter Tersedia Terdekat',
+                          'Lokasi Evakuasi Terdekat',
                           style: AppTypography.titleM.copyWith(
                             color: AppColors.textPrimaryOf(context),
                           ),
@@ -1572,7 +1572,6 @@ class _HomeNearestShelterTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final remaining = (shelter.capacity - shelter.currentOccupancy).clamp(0, 99999);
     final distanceLabel = !hasGps
         ? 'Lokasi belum aktif'
         : shelter.distance <= 0.05
@@ -1627,7 +1626,7 @@ class _HomeNearestShelterTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '$distanceLabel · Sisa $remaining / ${shelter.capacity} jiwa',
+                    '$distanceLabel · ${shelter.summaryDisplayLabel}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.bodyS.copyWith(
@@ -1906,8 +1905,8 @@ class _HomeUnifiedSummaryCard extends StatelessWidget {
                     icon: Icons.home_work_outlined,
                     accent: AppColors.statusAman,
                     value: '$availableSheltersCount',
-                    title: 'Shelter Tersedia',
-                    subtitle: 'Lokasi operasional',
+                    title: 'Lokasi Evakuasi',
+                    subtitle: 'Status operasional terkonfirmasi',
                   ),
                 ),
                 VerticalDivider(

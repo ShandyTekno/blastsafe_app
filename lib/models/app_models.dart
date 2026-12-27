@@ -63,6 +63,7 @@ class Shelter {
   final String id;
   final String name;
   final String address;
+  final String? districtName;
   final int capacity;
   final int currentOccupancy;
   final String type;
@@ -70,41 +71,45 @@ class Shelter {
   final double lng;
   final String? imageUrl;
   final String phone;
+  final String? facilities;
+  final String? sourceInfo;
+  final DateTime? verifiedAt;
   final String operationalStatus;
   final bool isVerifiedActive;
 
   double distance;
 
   bool get isOperational => operationalStatus == 'active' && isVerifiedActive;
-  bool get isAvailable =>
-      isOperational && capacity > 0 && currentOccupancy < capacity;
-
-  double get occupancyPercent {
-    if (capacity <= 0) return 0;
-    return (currentOccupancy / capacity).clamp(0.0, 1.0);
-  }
+  bool get isUnconfirmed =>
+      operationalStatus == 'situational' ||
+      (operationalStatus == 'active' && !isVerifiedActive);
+  bool get isAvailable => isOperational;
 
   Shelter({
     required this.id,
     required this.name,
     required this.address,
-    required this.capacity,
-    required this.currentOccupancy,
+    this.districtName,
+    this.capacity = 1,
+    this.currentOccupancy = 0,
     required this.type,
     required this.lat,
     required this.lng,
     this.imageUrl,
     this.distance = 0,
     this.phone = '-',
+    this.facilities,
+    this.sourceInfo,
+    this.verifiedAt,
     this.operationalStatus = 'active',
     this.isVerifiedActive = true,
   });
 
-  // FUNGSI COPYWITH: Solusi untuk mengupdate variabel final secara aman
   Shelter copyWith({
     String? id,
     String? name,
     String? address,
+    String? districtName,
     int? capacity,
     int? currentOccupancy,
     String? type,
@@ -112,6 +117,9 @@ class Shelter {
     double? lng,
     String? imageUrl,
     String? phone,
+    String? facilities,
+    String? sourceInfo,
+    DateTime? verifiedAt,
     double? distance,
     String? operationalStatus,
     bool? isVerifiedActive,
@@ -120,6 +128,7 @@ class Shelter {
       id: id ?? this.id,
       name: name ?? this.name,
       address: address ?? this.address,
+      districtName: districtName ?? this.districtName,
       capacity: capacity ?? this.capacity,
       currentOccupancy: currentOccupancy ?? this.currentOccupancy,
       type: type ?? this.type,
@@ -127,6 +136,9 @@ class Shelter {
       lng: lng ?? this.lng,
       imageUrl: imageUrl ?? this.imageUrl,
       phone: phone ?? this.phone,
+      facilities: facilities ?? this.facilities,
+      sourceInfo: sourceInfo ?? this.sourceInfo,
+      verifiedAt: verifiedAt ?? this.verifiedAt,
       distance: distance ?? this.distance,
       operationalStatus: operationalStatus ?? this.operationalStatus,
       isVerifiedActive: isVerifiedActive ?? this.isVerifiedActive,
@@ -139,7 +151,8 @@ class Shelter {
       id: m['id']?.toString() ?? '',
       name: m['name']?.toString() ?? 'Tanpa Nama',
       address: m['address']?.toString() ?? '-',
-      capacity: int.tryParse(m['capacity']?.toString() ?? '0') ?? 0,
+      districtName: m['district_name']?.toString(),
+      capacity: int.tryParse(m['capacity']?.toString() ?? '1') ?? 1,
       currentOccupancy:
           int.tryParse(m['currentOccupancy']?.toString() ?? '0') ?? 0,
       type: m['type']?.toString() ?? 'Gedung',
@@ -148,6 +161,11 @@ class Shelter {
       imageUrl: m['image_url']?.toString(),
       distance: double.tryParse(m['distance']?.toString() ?? '0.0') ?? 0.0,
       phone: m['phone']?.toString() ?? '-',
+      facilities: m['facilities']?.toString(),
+      sourceInfo: m['source_info']?.toString(),
+      verifiedAt: m['verified_at'] != null
+          ? DateTime.tryParse(m['verified_at'].toString())
+          : null,
       operationalStatus: m['operational_status']?.toString() ?? 'active',
       isVerifiedActive: m['is_verified_active'] is bool
           ? m['is_verified_active'] as bool
@@ -161,6 +179,7 @@ class Shelter {
       'id': id,
       'name': name,
       'address': address,
+      if (districtName != null) 'district_name': districtName,
       'capacity': capacity,
       'currentOccupancy': currentOccupancy,
       'type': type,
@@ -168,25 +187,22 @@ class Shelter {
       'lng': lng,
       'image_url': imageUrl,
       'phone': phone,
+      if (facilities != null) 'facilities': facilities,
+      if (sourceInfo != null) 'source_info': sourceInfo,
+      if (verifiedAt != null) 'verified_at': verifiedAt!.toIso8601String(),
       'distance': distance,
       'operational_status': operationalStatus,
       'is_verified_active': isVerifiedActive,
     };
   }
 
-  String get capacityDisplayLabel {
-    if (!isOperational) return 'Kapasitas belum diketahui';
-    final pct = capacity > 0 ? ((currentOccupancy / capacity) * 100).round() : 0;
-    return '$currentOccupancy/$capacity ($pct%)';
+  String get statusLabel {
+    if (isOperational) return 'Operasional';
+    if (isUnconfirmed) return 'Belum terkonfirmasi';
+    return 'Nonaktif';
   }
 
-  String get statusLabel {
-    if (!isOperational) return 'Nonaktif · Kapasitas belum diketahui';
-    if (capacity <= 0) return 'Kapasitas Belum Terverifikasi';
-    if (currentOccupancy >= capacity) return 'Penuh';
-    if (currentOccupancy >= capacity * 0.8) return 'Hampir Penuh';
-    return 'Tersedia';
-  }
+  String get summaryDisplayLabel => '$type · $statusLabel';
 }
 
 /// Laporan dari warga — disimpan ke SQLite

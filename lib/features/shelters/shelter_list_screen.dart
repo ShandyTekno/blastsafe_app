@@ -46,7 +46,8 @@ class _ShelterListScreenState extends State<ShelterListScreen> {
           !s.address.toLowerCase().contains(q)) {
         return false;
       }
-      if (_filter == 'Tersedia') return s.isAvailable;
+      if (_filter == 'Operasional') return s.isOperational;
+      if (_filter == 'Belum terkonfirmasi') return s.isUnconfirmed;
       return true;
     }).toList();
 
@@ -59,34 +60,32 @@ class _ShelterListScreenState extends State<ShelterListScreen> {
   @override
   Widget build(BuildContext context) {
     final pub = context.watch<PublicDataController>();
-    final items = _filtered(
-      pub.shelters.where((s) => s.isOperational).toList(),
-    );
+    final items = _filtered(pub.shelters);
 
     return Scaffold(
       backgroundColor: AppColors.canvasOf(context),
       appBar: const BlastAppBar(
-        title: 'Daftar Shelter Evakuasi',
-        subtitle: 'Data kapasitas terhitung dari sumber kanonik',
+        title: 'Lokasi Evakuasi',
+        subtitle: 'Status operasional lokasi dari sumber kanonik',
       ),
       body: Column(
         children: [
           BlastStatStrip(
             items: [
               BlastStatItem(
-                label: 'Total',
+                label: 'Tercatat',
                 value: '${pub.totalShelters}',
                 valueColor: AppColors.primaryOf(context),
               ),
               BlastStatItem(
-                label: 'Tersedia',
-                value: '${pub.availableShelters}',
+                label: 'Operasional',
+                value: '${pub.operationalShelters}',
                 valueColor: AppColors.statusAman,
               ),
               BlastStatItem(
-                label: 'Sisa Kapasitas',
-                value: '${pub.remainingShelterCapacity}',
-                valueColor: AppColors.textPrimaryOf(context),
+                label: 'Belum Terkonfirmasi',
+                value: '${pub.unconfirmedShelters}',
+                valueColor: AppColors.statusWaspada,
               ),
             ],
           ),
@@ -96,7 +95,7 @@ class _ShelterListScreenState extends State<ShelterListScreen> {
               children: [
                 BlastSearchField(
                   controller: _searchCtrl,
-                  hint: 'Cari nama atau alamat shelter...',
+                  hint: 'Cari nama atau alamat lokasi evakuasi...',
                   onChanged: (_) => setState(() {}),
                   onClear: () => setState(() {}),
                 ),
@@ -104,7 +103,12 @@ class _ShelterListScreenState extends State<ShelterListScreen> {
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
-                    children: ['Semua', 'Tersedia', 'Terdekat'].map((f) {
+                    children: [
+                      'Semua',
+                      'Operasional',
+                      'Belum terkonfirmasi',
+                      'Terdekat',
+                    ].map((f) {
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: BlastFilterChip(
@@ -182,19 +186,14 @@ class _ShelterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final remaining = (shelter.capacity - shelter.currentOccupancy).clamp(0, 99999);
-    final ratio = shelter.capacity > 0
-        ? (shelter.currentOccupancy / shelter.capacity).clamp(0.0, 1.0)
-        : 0.0;
-    final (bg, fg, barColor) = shelter.statusLabel == 'Penuh'
-        ? (AppColors.bahayaSoft, AppColors.bahayaText, AppColors.statusBahaya)
-        : shelter.statusLabel == 'Hampir Penuh'
-            ? (
-                AppColors.waspadaSoft,
-                AppColors.waspadaText,
-                AppColors.statusWaspada,
-              )
-            : (AppColors.amanSoft, AppColors.amanText, AppColors.statusAman);
+    final (bg, fg) = shelter.isOperational
+        ? (AppColors.amanSoft, AppColors.amanText)
+        : shelter.isUnconfirmed
+            ? (AppColors.waspadaSoft, AppColors.waspadaText)
+            : (
+                AppColors.surfaceSubtleOf(context),
+                AppColors.textSecondaryOf(context),
+              );
 
     return InkWell(
       onTap: onTap,
@@ -258,16 +257,6 @@ class _ShelterRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: ratio,
-                      minHeight: 5,
-                      backgroundColor: AppColors.hairlineOf(context),
-                      valueColor: AlwaysStoppedAnimation<Color>(barColor),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
                   Row(
                     children: [
                       BlastBadge(
@@ -278,7 +267,10 @@ class _ShelterRow extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Sisa $remaining / ${shelter.capacity} jiwa',
+                          shelter.districtName != null &&
+                                  shelter.districtName!.isNotEmpty
+                              ? '${shelter.type} · Kec. ${shelter.districtName}'
+                              : shelter.type,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.bodyS.copyWith(
@@ -355,19 +347,19 @@ class ShelterDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final remaining = (shelter.capacity - shelter.currentOccupancy).clamp(0, 99999);
-    final overage = (shelter.currentOccupancy - shelter.capacity).clamp(0, 99999);
-    final pct = shelter.capacity > 0
-        ? ((shelter.currentOccupancy / shelter.capacity) * 100).round()
-        : 0;
-    final ratio = shelter.capacity > 0
-        ? (shelter.currentOccupancy / shelter.capacity).clamp(0.0, 1.0)
-        : 0.0;
     final pub = context.watch<PublicDataController>();
     final alternatives = pub.shelters
-        .where((s) => s.id != shelter.id && s.isAvailable)
+        .where((s) => s.id != shelter.id && s.isOperational)
         .toList()
       ..sort((a, b) => a.distance.compareTo(b.distance));
+    final (badgeBg, badgeFg) = shelter.isOperational
+        ? (AppColors.amanSoft, AppColors.amanText)
+        : shelter.isUnconfirmed
+            ? (AppColors.waspadaSoft, AppColors.waspadaText)
+            : (
+                AppColors.surfaceSubtleOf(context),
+                AppColors.textSecondaryOf(context),
+              );
 
     return Scaffold(
       backgroundColor: AppColors.canvasOf(context),
@@ -417,68 +409,30 @@ class ShelterDetailScreen extends StatelessWidget {
                 SourceLabel(
                   sourceText: (shelter.phone.trim().isNotEmpty &&
                           shelter.phone != '-')
-                      ? 'Kontak posko: ${shelter.phone}'
-                      : 'Kontak posko belum tersedia',
+                      ? 'Kontak pengelola: ${shelter.phone}'
+                      : 'Kontak pengelola belum tersedia',
                   icon: Icons.phone_outlined,
                 ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Text(
-                      'Keterisian: $pct%',
-                      style: AppTypography.labelM.copyWith(
-                        color: overage > 0
-                            ? AppColors.statusBahaya
-                            : AppColors.textPrimaryOf(context),
-                      ),
-                    ),
-                    if (overage > 0) ...[
-                      const SizedBox(width: 8),
-                      BlastBadge(
-                        label: 'Kelebihan $overage jiwa',
-                        backgroundColor: AppColors.bahayaSoft,
-                        foregroundColor: AppColors.bahayaText,
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: ratio,
-                    minHeight: 7,
-                    backgroundColor: AppColors.hairlineOf(context),
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      shelter.statusLabel == 'Penuh'
-                          ? AppColors.statusBahaya
-                          : shelter.statusLabel == 'Hampir Penuh'
-                              ? AppColors.statusWaspada
-                              : AppColors.statusAman,
-                    ),
+                if (shelter.facilities != null &&
+                    shelter.facilities!.trim().isNotEmpty)
+                  SourceLabel(
+                    sourceText: 'Fasilitas: ${shelter.facilities}',
+                    icon: Icons.checklist_rounded,
                   ),
+                if (shelter.sourceInfo != null &&
+                    shelter.sourceInfo!.trim().isNotEmpty)
+                  SourceLabel(
+                    sourceText: 'Sumber: ${shelter.sourceInfo}',
+                    icon: Icons.verified_outlined,
+                  ),
+                const SizedBox(height: 12),
+                BlastBadge(
+                  label: shelter.statusLabel,
+                  backgroundColor: badgeBg,
+                  foregroundColor: badgeFg,
                 ),
               ],
             ),
-          ),
-          BlastStatStrip(
-            items: [
-              BlastStatItem(
-                label: 'Kapasitas',
-                value: '${shelter.capacity}',
-                valueColor: AppColors.primaryOf(context),
-              ),
-              BlastStatItem(
-                label: 'Terisi',
-                value: '${shelter.currentOccupancy}',
-                valueColor: AppColors.statusWaspada,
-              ),
-              BlastStatItem(
-                label: 'Sisa',
-                value: '$remaining',
-                valueColor: AppColors.statusAman,
-              ),
-            ],
           ),
           Padding(
             padding: const EdgeInsets.all(16),

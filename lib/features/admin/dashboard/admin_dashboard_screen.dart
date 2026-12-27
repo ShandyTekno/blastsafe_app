@@ -84,9 +84,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final offlineCctvCount = pub.cctvCameras
         .where((c) => !c.isActive || c.healthStatus != CctvStreamStatus.live)
         .length;
-    final fullOrOverShelters = pub.shelters
-        .where((s) => s.capacity > 0 && s.currentOccupancy >= s.capacity)
-        .length;
+    final unconfirmedShelters = pub.unconfirmedShelters;
 
     final trendCounts = _computeLast7DaysTrend(mod);
     final recentActivities = _combineActivities(mgmt, mod);
@@ -233,8 +231,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     child: _CompactStatCard(
                       icon: Icons.home_work_outlined,
                       color: AppColors.statusAman,
-                      title: 'Shelter Tersedia',
-                      value: '${pub.availableShelters} / ${pub.totalShelters}',
+                      title: 'Lokasi Evakuasi',
+                      value:
+                          '${pub.operationalShelters} / ${pub.totalShelters}',
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -406,12 +405,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     const Divider(height: 16),
                     _AttentionTile(
                       icon: Icons.home_work_outlined,
-                      color: fullOrOverShelters > 0
-                          ? AppColors.statusBahaya
+                      color: unconfirmedShelters > 0
+                          ? AppColors.statusWaspada
                           : AppColors.statusAman,
                       title:
-                          '$fullOrOverShelters shelter penuh / melebihi kapasitas',
-                      subtitle: 'Periksa kapasitas & hunian di Kelola Shelter',
+                          '$unconfirmedShelters lokasi evakuasi belum terkonfirmasi',
+                      subtitle:
+                          'Periksa status operasional di Kelola Lokasi Evakuasi',
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => const AdminShelterListScreen(),

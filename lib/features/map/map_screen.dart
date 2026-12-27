@@ -216,7 +216,7 @@ class _MapScreenV2State extends State<MapScreenV2>
             _LegendRow(
               color: AppColors.statusAman,
               icon: Icons.home_work_outlined,
-              label: 'Shelter Evakuasi (foto bangunan + status kapasitas)',
+              label: 'Lokasi Evakuasi (foto lokasi + status operasional)',
             ),
             _LegendRow(
               color: AppColors.statusSiaga,
@@ -276,7 +276,6 @@ class _MapScreenV2State extends State<MapScreenV2>
   }
 
   void _showShelterSheet(Shelter shelter) {
-    final remaining = (shelter.capacity - shelter.currentOccupancy).clamp(0, 99999);
     showBlastBottomSheet<void>(
       context: context,
       builder: (ctx) => Padding(
@@ -322,7 +321,7 @@ class _MapScreenV2State extends State<MapScreenV2>
             ),
             const SizedBox(height: 12),
             Text(
-              'Status: ${shelter.statusLabel} · Sisa $remaining / ${shelter.capacity} jiwa',
+              'Status: ${shelter.statusLabel}${shelter.facilities != null && shelter.facilities!.isNotEmpty ? ' · ${shelter.facilities}' : ''}',
               style: AppTypography.labelM.copyWith(color: AppColors.primary),
             ),
             const SizedBox(height: 16),
@@ -676,11 +675,11 @@ class _MapScreenV2State extends State<MapScreenV2>
             !s.address.toLowerCase().contains(query)) {
           continue;
         }
-        final shelterColor = s.statusLabel == 'Penuh'
-            ? AppColors.statusBahaya
-            : s.statusLabel == 'Hampir Penuh'
+        final shelterColor = s.isOperational
+            ? AppColors.statusAman
+            : s.isUnconfirmed
                 ? AppColors.statusWaspada
-                : AppColors.statusAman;
+                : AppColors.textMuted;
         markers.add(
           Marker(
             point: deconflictPoint(s.lat, s.lng),

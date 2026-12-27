@@ -225,7 +225,7 @@ void main() {
       expect(pub.publicReports.length, 2); // r3 (pendingAdmin) filtered out
       expect(pub.publicReports[1].isStaleWeather(), isTrue);
       expect(pub.availableShelters, 1);
-      expect(pub.remainingShelterCapacity, 180);
+      expect(pub.operationalShelters, 1);
     });
 
     test('handles GPS denied and weather unavailable honestly', () async {

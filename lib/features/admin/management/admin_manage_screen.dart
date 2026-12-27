@@ -77,9 +77,9 @@ class _AdminManageScreenState extends State<AdminManageScreen> {
           _ManageHubRow(
             icon: Icons.home_work_outlined,
             color: AppColors.statusAman,
-            title: 'Kelola Shelter Evakuasi',
+            title: 'Kelola Lokasi Evakuasi',
             subtitle:
-                '${pub.totalShelters} shelter · ${pub.availableShelters} tersedia · ${pub.remainingShelterCapacity} sisa kapasitas',
+                '${pub.totalShelters} tercatat · ${pub.operationalShelters} operasional · ${pub.unconfirmedShelters} belum terkonfirmasi',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const AdminShelterListScreen(),

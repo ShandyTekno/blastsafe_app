@@ -54,7 +54,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       accent: AppColors.accentCyan,
       title: 'Pantau Peta, Shelter & CCTV',
       description:
-          'Temukan shelter evakuasi beserta kapasitas aktualnya, rute menuju lokasi, dan informasi CCTV publik.',
+          'Temukan lokasi evakuasi beserta status operasionalnya, rute menuju lokasi, dan informasi CCTV publik.',
     ),
     _OnboardingSlide(
       imageAsset: 'assets/images/onboarding/Berbagi Informasi Lapangan.jpeg',

@@ -105,16 +105,9 @@ class AdminManagementController extends ChangeNotifier {
   String? validateShelterInput({
     required String name,
     required String address,
-    required int capacity,
-    required int occupancy,
   }) {
-    if (name.trim().length < 3) return 'Nama shelter minimal 3 karakter.';
+    if (name.trim().length < 3) return 'Nama lokasi minimal 3 karakter.';
     if (address.trim().length < 5) return 'Alamat lengkap wajib diisi.';
-    if (capacity <= 0) return 'Kapasitas maksimum harus lebih dari 0.';
-    if (occupancy < 0) return 'Jumlah penghuni tidak boleh negatif.';
-    if (occupancy > capacity) {
-      return 'Jumlah penghuni tidak boleh melebihi kapasitas maksimum.';
-    }
     return null;
   }
 
@@ -130,19 +123,17 @@ class AdminManagementController extends ChangeNotifier {
       action: 'save_shelter',
       targetType: 'shelter',
       targetId: shelter.name,
-      reason: 'Kapasitas ${shelter.currentOccupancy}/${shelter.capacity}',
+      reason: 'Status ${shelter.statusLabel}',
     );
     return true;
   }
 
-  /// Proteksi penghapusan shelter: blokir jika masih ada pengungsi (`currentOccupancy > 0`).
   Future<String?> deleteShelter({
     required Shelter shelter,
     required UserSession admin,
   }) async {
-    if (!admin.isAdmin) return 'Hanya administrator berwenang yang dapat menghapus shelter.';
-    if (shelter.currentOccupancy > 0) {
-      return 'Shelter masih menampung ${shelter.currentOccupancy} pengungsi. Kosongkan atau relokasi okupansi terlebih dahulu sebelum menghapus permanen.';
+    if (!admin.isAdmin) {
+      return 'Hanya administrator berwenang yang dapat menghapus lokasi evakuasi.';
     }
     await _repo.deleteShelter(shelter.id);
     _appendAudit(
@@ -150,7 +141,7 @@ class AdminManagementController extends ChangeNotifier {
       action: 'delete_shelter',
       targetType: 'shelter',
       targetId: shelter.name,
-      reason: 'Penghapusan shelter kosong',
+      reason: 'Penghapusan lokasi evakuasi oleh Admin',
     );
     return null;
   }

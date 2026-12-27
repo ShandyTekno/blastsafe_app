@@ -118,3 +118,46 @@ VALUES
     'Terverifikasi Sumber Berita'
   )
 ON CONFLICT (id) DO NOTHING;
+
+-- ============================================================================
+-- BAGIAN 2: SIMPLIFIKASI LOKASI EVAKUASI (NON-DESTRUKTIF)
+-- Mempertahankan kolom legacy capacity & "currentOccupancy" tanpa menghapus
+-- kolom atau menonaktifkan trigger, serta menambah metadata opsional.
+-- ============================================================================
+
+DO $$
+BEGIN
+  IF to_regclass('public.shelter') IS NOT NULL THEN
+    ALTER TABLE public.shelter
+      ADD COLUMN IF NOT EXISTS district_name text,
+      ADD COLUMN IF NOT EXISTS facilities text,
+      ADD COLUMN IF NOT EXISTS source_info text,
+      ADD COLUMN IF NOT EXISTS verified_at timestamptz;
+  END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.guard_shelter_integrity()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, auth
+AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+
+  IF NEW.name IS NULL OR length(btrim(NEW.name)) < 3 THEN
+    RAISE EXCEPTION 'Shelter name must be at least 3 characters';
+  END IF;
+
+  IF NEW.capacity IS NULL OR NEW.capacity < 0 THEN
+    NEW.capacity := 1;
+  END IF;
+
+  IF NEW."currentOccupancy" IS NULL OR NEW."currentOccupancy" < 0 THEN
+    NEW."currentOccupancy" := 0;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
