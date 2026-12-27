@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../app/router/app_router.dart';
+import '../../app/shells/warga_shell.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_typography.dart';
@@ -261,7 +262,12 @@ class EmergencyScreenV2 extends StatelessWidget {
       backgroundColor: AppColors.canvasOf(context),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            14,
+            16,
+            WargaShell.overlayBottomClearance(context) + 24,
+          ),
           children: [
             Row(
               children: [
@@ -502,14 +508,14 @@ class EmergencyScreenV2 extends StatelessWidget {
               icon: Icons.engineering_outlined,
               title: 'Dinas Pekerjaan Umum Bandar Lampung',
               scope: 'Drainase tersumbat, saluran rusak, kerusakan jalan',
-              address: 'Jl. Pulau Sebesi No. 68, Sukarame',
+              address: 'Nomor Kantor · Jl. Pulau Sebesi No. 68, Sukarame',
               actionLabel: '(0721) 7620300',
               onTap: () => _confirmCall(
                 context,
                 name: 'Dinas PU Kota Bandar Lampung',
                 phone: '07217620300',
                 description:
-                    'Pengaduan drainase tersumbat, saluran rusak, & jalan',
+                    'Pengaduan drainase tersumbat, saluran rusak, & jalan (Nomor Kantor)',
               ),
             ),
             const BlastHairlineDivider(indent: 56),
@@ -517,28 +523,14 @@ class EmergencyScreenV2 extends StatelessWidget {
               icon: Icons.delete_sweep_outlined,
               title: 'Dinas Lingkungan Hidup Bandar Lampung',
               scope: 'Penumpukan sampah & penyumbatan saluran air',
-              address: 'Jl. Pulau Sebesi No. 89, Sukarame',
+              address: 'Nomor Kantor · Jl. Pulau Sebesi No. 89, Sukarame',
               actionLabel: '(0721) 7620289',
               onTap: () => _confirmCall(
                 context,
                 name: 'Dinas Lingkungan Hidup Bandar Lampung',
                 phone: '07217620289',
                 description:
-                    'Pengaduan sampah & penyumbatan saluran lingkungan',
-              ),
-            ),
-            const BlastHairlineDivider(indent: 56),
-            _InfrastructureComplaintTile(
-              icon: Icons.flood_outlined,
-              title: 'BPBD Kota Bandar Lampung',
-              scope: 'Keadaan darurat banjir, evakuasi & bantuan bencana',
-              address: 'Call Center Nasional 117 / Pusdalops Kota',
-              actionLabel: '0821-8099-2105',
-              onTap: () => _confirmCall(
-                context,
-                name: 'BPBD Kota Bandar Lampung',
-                phone: '082180992105',
-                description: 'Keadaan darurat banjir & evakuasi',
+                    'Pengaduan sampah & penyumbatan saluran lingkungan (Nomor Kantor)',
               ),
             ),
             const BlastHairlineDivider(indent: 56),

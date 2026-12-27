@@ -123,14 +123,23 @@ class _ShelterListScreenState extends State<ShelterListScreen> {
           Expanded(
             child: pub.isLoading && pub.shelters.isEmpty
                 ? const BlastLoadingSkeleton()
-                : items.isEmpty
-                    ? const BlastEmptyState(
-                        icon: Icons.home_work_outlined,
-                        title: 'Tidak Ada Shelter',
-                        description:
-                            'Belum ada shelter yang sesuai dengan filter atau pencarian Anda.',
+                : pub.loadError != null && pub.shelters.isEmpty
+                    ? BlastErrorState(
+                        title: 'Gagal Memuat Data Shelter',
+                        message: pub.loadError!,
+                        onRetry: pub.refreshAll,
                       )
-                    : ListView.separated(
+                    : items.isEmpty
+                        ? BlastEmptyState(
+                            icon: Icons.home_work_outlined,
+                            title: pub.totalShelters == 0
+                                ? 'Belum Ada Shelter Operasional'
+                                : 'Tidak Ada Shelter',
+                            description: pub.totalShelters == 0
+                                ? 'Saat ini belum ada lokasi pengungsian yang terverifikasi beroperasi oleh Admin/BPBD.'
+                                : 'Belum ada shelter yang sesuai dengan filter atau pencarian Anda.',
+                          )
+                        : ListView.separated(
                         padding: const EdgeInsets.only(bottom: 24),
                         itemCount: items.length,
                         separatorBuilder: (_, __) =>

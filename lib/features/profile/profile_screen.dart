@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../app/configuration/app_config.dart';
 import '../../app/router/app_router.dart';
+import '../../app/shells/warga_shell.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/theme_controller.dart';
 import '../../app/theme/app_typography.dart';
@@ -47,7 +48,9 @@ class _GuestProfileView extends StatelessWidget {
       backgroundColor: AppColors.canvasOf(context),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 28),
+          padding: EdgeInsets.only(
+            bottom: WargaShell.overlayBottomClearance(context) + 24,
+          ),
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -150,13 +153,14 @@ class _GuestProfileView extends StatelessWidget {
                   icon: themeCtrl.isDark
                       ? Icons.dark_mode_outlined
                       : Icons.light_mode_outlined,
-                  title: 'Tampilan',
-                  subtitle: themeCtrl.preference.label,
-                  trailing: Switch(
-                    value: themeCtrl.isDark,
-                    onChanged: (v) => themeCtrl.toggleDarkMode(v),
+                  title: 'Tampilan & Aksesibilitas',
+                  subtitle:
+                      '${themeCtrl.preference.label} · ${themeCtrl.fontFamily.label}',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DisplayAccessibilityScreen(),
+                    ),
                   ),
-                  onTap: () => themeCtrl.toggleDarkMode(!themeCtrl.isDark),
                 ),
                 BlastSettingsTile(
                   icon: Icons.help_outline_rounded,
@@ -499,6 +503,9 @@ class _AuthenticatedProfileViewState extends State<_AuthenticatedProfileView> {
                     ),
                   );
                 }),
+              SizedBox(
+                height: WargaShell.overlayBottomClearance(context) + 20,
+              ),
             ],
           ),
         ),

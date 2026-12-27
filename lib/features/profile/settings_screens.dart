@@ -12,6 +12,7 @@ import '../../app/router/app_router.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/theme_controller.dart';
 import '../../app/theme/app_typography.dart';
+import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/blast_bottom_sheet.dart';
 import '../../core/widgets/blast_brand_logo.dart';
@@ -128,15 +129,53 @@ class SettingsHubScreen extends StatelessWidget {
                     : (themeCtrl.isDark
                         ? Icons.dark_mode_outlined
                         : Icons.light_mode_outlined),
-                title: 'Tampilan',
-                subtitle: themeCtrl.preference.label,
-                onTap: () => _showThemePicker(context, themeCtrl),
+                title: 'Tampilan & Aksesibilitas',
+                subtitle:
+                    '${themeCtrl.preference.label} · ${themeCtrl.fontFamily.label} · ${themeCtrl.textSize.label}',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const DisplayAccessibilityScreen(),
+                  ),
+                ),
               ),
               BlastSettingsTile(
                 icon: Icons.location_on_outlined,
                 title: 'Lokasi & Izin Perangkat',
                 subtitle: 'Atur izin GPS, Kamera & Notifikasi di sistem',
                 onTap: openAppSettings,
+              ),
+              BlastSettingsTile(
+                icon: Icons.cleaning_services_outlined,
+                title: 'Penyimpanan & Cache',
+                subtitle: 'Bersihkan cache gambar & prakiraan cuaca lokal',
+                onTap: () async {
+                  final ok = await showBlastConfirmDialog(
+                    context: context,
+                    title: 'Bersihkan Cache Lokal?',
+                    message:
+                        'Cache gambar dan data cuaca sementara akan dihapus. Akun dan laporan Anda tetap aman.',
+                    confirmLabel: 'Bersihkan',
+                  );
+                  if (!ok || !context.mounted) return;
+                  PaintingBinding.instance.imageCache.clear();
+                  PaintingBinding.instance.imageCache.clearLiveImages();
+                  try {
+                    final prefs = await SharedPreferences.getInstance();
+                    final keys = prefs
+                        .getKeys()
+                        .where((k) => k.startsWith('bmkg_cache_'))
+                        .toList();
+                    for (final k in keys) {
+                      await prefs.remove(k);
+                    }
+                  } catch (_) {}
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Cache lokal berhasil dibersihkan.'),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -150,9 +189,59 @@ class SettingsHubScreen extends StatelessWidget {
                 onTap: () => Navigator.of(context).pushNamed(AppRoutes.guides),
               ),
               BlastSettingsTile(
+                icon: Icons.help_outline_rounded,
+                title: 'Bantuan & Masukan',
+                subtitle: 'Cara penggunaan & informasi proyek resmi',
+                onTap: () => showBlastBottomSheet<void>(
+                  context: context,
+                  builder: (ctx) => Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Bantuan & Masukan',
+                          style: AppTypography.titleL.copyWith(
+                            color: AppColors.textPrimaryOf(ctx),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'BlastSafe dikembangkan untuk pemantauan kondisi banjir, akses jalan, shelter evakuasi, dan CCTV publik Kota Bandar Lampung.\n\n'
+                          '• Gunakan menu Forum untuk melaporkan genangan atau gangguan jalan dengan foto/video langsung.\n'
+                          '• Gunakan menu Darurat untuk menghubungi instansi resmi atau membuka kanal SP4N-LAPOR!.\n'
+                          '• Untuk kondisi darurat mendesak, segera hubungi Call Center 112/117 atau BPBD setempat.',
+                          style: AppTypography.bodyS.copyWith(
+                            color: AppColors.textSecondaryOf(ctx),
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        BlastPrimaryButton(
+                          label: 'Buka Panduan Banjir',
+                          icon: Icons.menu_book_outlined,
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            Navigator.of(context).pushNamed(AppRoutes.guides);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              BlastSettingsTile(
+                icon: Icons.privacy_tip_outlined,
+                title: 'Kebijakan Privasi',
+                subtitle: 'Perlindungan lokasi, media & data akun',
+                onTap: () => Navigator.of(context)
+                    .pushNamed(AppRoutes.profilePrivacySettings),
+              ),
+              BlastSettingsTile(
                 icon: Icons.info_outline_rounded,
                 title: 'Tentang BlastSafe',
-                subtitle: 'BlastSafe 2.0.0+2 · Bandar Lampung',
+                subtitle: 'Versi 2.0.0+2 · Bandar Lampung',
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => const AboutBlastSafeScreen(),
@@ -746,6 +835,179 @@ class AboutBlastSafeScreen extends StatelessWidget {
               color: AppColors.textSecondaryOf(context),
               height: 1.5,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class DisplayAccessibilityScreen extends StatelessWidget {
+  const DisplayAccessibilityScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final themeCtrl = context.watch<ThemeController>();
+    final fontFamily = themeCtrl.fontFamily.fontFamily;
+    final previewScale = themeCtrl.textScaleFactor;
+
+    return Scaffold(
+      backgroundColor: AppColors.canvasOf(context),
+      appBar: const BlastAppBar(title: 'Tampilan & Aksesibilitas'),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        children: [
+          // ── PRATINJAU LANGSUNG ───────────────────────────────────────────
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceElevatedOf(context),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.hairlineOf(context)),
+            ),
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(previewScale),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const BlastStatusBadge(
+                        label: 'PRATINJAU',
+                        color: AppColors.primary,
+                        softColor: AppColors.primaryContainer,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${themeCtrl.fontFamily.label} · ${themeCtrl.textSize.label}',
+                          style: AppTypography.bodyS.copyWith(
+                            fontFamily: fontFamily,
+                            color: AppColors.textSecondaryOf(context),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Peringatan Kesiapsiagaan Banjir',
+                    style: AppTypography.titleM.copyWith(
+                      fontFamily: fontFamily,
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Pantau kondisi genangan, akses jalan, dan lokasi evakuasi resmi di Bandar Lampung dengan jelas.',
+                    style: AppTypography.bodyS.copyWith(
+                      fontFamily: fontFamily,
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // ── PILIHAN TEMA ─────────────────────────────────────────────────
+          Text(
+            'Tema Aplikasi',
+            style: AppTypography.titleS.copyWith(
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...BlastThemePreference.values.map((pref) {
+            return RadioListTile<BlastThemePreference>(
+              contentPadding: EdgeInsets.zero,
+              value: pref,
+              groupValue: themeCtrl.preference,
+              title: Text(pref.label),
+              onChanged: (val) {
+                if (val != null) themeCtrl.setPreference(val);
+              },
+            );
+          }),
+          const BlastHairlineDivider(),
+          const SizedBox(height: 16),
+
+          // ── PILIHAN JENIS FONT ───────────────────────────────────────────
+          Text(
+            'Jenis Font',
+            style: AppTypography.titleS.copyWith(
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Menggunakan aset lokal & font sistem tanpa unduhan ulang.',
+            style: AppTypography.bodyS.copyWith(
+              color: AppColors.textSecondaryOf(context),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...BlastFontFamilyPreference.values.map((f) {
+            return RadioListTile<BlastFontFamilyPreference>(
+              contentPadding: EdgeInsets.zero,
+              value: f,
+              groupValue: themeCtrl.fontFamily,
+              title: Text(
+                f == BlastFontFamilyPreference.plusJakartaSans
+                    ? '${f.label} (Default)'
+                    : f.label,
+                style: TextStyle(fontFamily: f.fontFamily),
+              ),
+              onChanged: (val) {
+                if (val != null) themeCtrl.setFontFamily(val);
+              },
+            );
+          }),
+          const BlastHairlineDivider(),
+          const SizedBox(height: 16),
+
+          // ── PILIHAN UKURAN TEKS ──────────────────────────────────────────
+          Text(
+            'Ukuran Teks',
+            style: AppTypography.titleS.copyWith(
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: BlastTextSizePreference.values.map((sz) {
+              final selected = themeCtrl.textSize == sz;
+              return ChoiceChip(
+                label: Text(sz.label),
+                selected: selected,
+                onSelected: (_) => themeCtrl.setTextSize(sz),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 24),
+
+          // ── KEMBALIKAN KE PENGATURAN DEFAULT ─────────────────────────────
+          BlastSecondaryButton(
+            label: 'Kembalikan ke Pengaturan Default',
+            icon: Icons.restart_alt_rounded,
+            onPressed: () async {
+              await themeCtrl.resetToDefaults();
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Tampilan dikembalikan ke default (Mode Terang, Plus Jakarta Sans, Standar).',
+                  ),
+                ),
+              );
+            },
           ),
         ],
       ),

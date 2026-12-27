@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/models/blast_models.dart';
 import '../../models/app_models.dart';
 import '../../services/location_service.dart';
@@ -21,6 +22,7 @@ enum MapLayerFilter {
   cuacaEkstrem,
   gangguanJalan,
   kondisiPulih,
+  rawanBanjir,
   cctv;
 
   String get label {
@@ -41,6 +43,8 @@ enum MapLayerFilter {
         return 'Gangguan Jalan';
       case MapLayerFilter.kondisiPulih:
         return 'Kondisi Pulih';
+      case MapLayerFilter.rawanBanjir:
+        return 'Rawan Banjir';
       case MapLayerFilter.cctv:
         return 'CCTV';
     }
@@ -48,16 +52,20 @@ enum MapLayerFilter {
 }
 
 class PublicDataController extends ChangeNotifier {
+  static const String _prefSelectedDistrictKey =
+      'blastsafe_selected_district_v1';
+
   final PublicDataRepository _repo;
 
   List<DistrictInfo> _districts = [];
-  String _selectedDistrictId = '18.71.05'; // Default Tanjung Karang Pusat
+  String _selectedDistrictId = '18.71.05'; // Default Tanjung Karang Timur
 
   List<Shelter> _shelters = [];
   List<CctvCamera> _cctvCameras = [];
   List<PublicReportItem> _publicReports = [];
   List<PublicReportItem> _activeMapReports = [];
   List<AdminNotification> _announcements = [];
+  List<FloodProneZone> _floodProneZones = _initialVerifiedFloodProneZones();
   PublicReportItem? _focusedReport;
 
   BmkgWeather? _weather;
@@ -78,6 +86,8 @@ class PublicDataController extends ChangeNotifier {
   MapLayerFilter _activeMapLayer = MapLayerFilter.all;
   Future<void>? _inFlightRefresh;
   Future<void>? _inFlightGpsWeather;
+  Future<void>? _inFlightWeather;
+  String? _inFlightWeatherAdm4;
 
   PublicDataController({PublicDataRepository? repository})
       : _repo = repository ?? SupabasePublicDataRepository();
@@ -109,6 +119,87 @@ class PublicDataController extends ChangeNotifier {
   List<PublicReportItem> get activeMapReports =>
       List.unmodifiable(_activeMapReports);
   List<AdminNotification> get announcements => List.unmodifiable(_announcements);
+  List<FloodProneZone> get floodProneZones =>
+      List.unmodifiable(_floodProneZones);
+
+  static List<FloodProneZone> _initialVerifiedFloodProneZones() => [
+        FloodProneZone(
+          id: 'fpz_yos_sudarso_panjang_20261224',
+          name: 'Jalan Yos Sudarso',
+          locationDetail: 'Depan dealer Honda Trio, Panjang Utara',
+          districtName: 'Panjang',
+          historySummary:
+              'Genangan menutupi sebagian badan jalan dan memperlambat lalu lintas.',
+          incidentDate: DateTime(2026, 12, 24),
+          sourceName: 'Sinar Lampung',
+          sourceUrl:
+              'https://sinarlampung.co/2026/12/26/tiap-hujan-deras-sejumlah-ruas-jalan-bandarlampung-langganan-banjir/',
+          lat: -5.4685,
+          lng: 105.3182,
+        ),
+        FloodProneZone(
+          id: 'fpz_bypass_panjang_20261224',
+          name: 'Jalan Baru Bypass Panjang',
+          locationDetail: 'Koridor Jalan Bypass Soekarno-Hatta, Panjang',
+          districtName: 'Panjang',
+          historySummary:
+              'Genangan menghambat perjalanan dan menyebabkan kemacetan kendaraan.',
+          incidentDate: DateTime(2026, 12, 24),
+          sourceName: 'Kupas Tuntas',
+          sourceUrl:
+              'https://kupastuntas.co/2026/12/24/hujan-deras-guyur-bandar-lampung-jalan-bypass-panjang-digenangi-banjir',
+          lat: -5.4628,
+          lng: 105.3245,
+        ),
+        FloodProneZone(
+          id: 'fpz_jalan_pramuka_rajabasa_20261224',
+          name: 'Jalan Pramuka',
+          locationDetail: 'Koridor Jalan Pramuka, Rajabasa',
+          districtName: 'Rajabasa',
+          historySummary:
+              'Genangan jalan menghambat pengguna jalan dan menyebabkan kendaraan mogok.',
+          incidentDate: DateTime(2026, 12, 24),
+          sourceName: 'Lidik.id',
+          sourceUrl:
+              'https://lidik.id/lampung/hujan-deras-rendam-jalan-pramuka-rajabasa-pengendara-motor-mogok',
+          lat: -5.3775,
+          lng: 105.2368,
+        ),
+        FloodProneZone(
+          id: 'fpz_jalinsum_campang_raya_20261224',
+          name: 'Jalan Lintas Sumatera, Campang Raya',
+          locationDetail: 'Koridor Jalan Lintas Sumatera, Campang Raya',
+          districtName: 'Sukabumi',
+          historySummary: 'Genangan menghambat akses jalan utama.',
+          incidentDate: DateTime(2026, 12, 24),
+          sourceName: 'Helo Indonesia',
+          sourceUrl:
+              'https://www.heloindonesia.com/peristiwa/53776/jalan-utama-banjir-di-tiga-kecamatan-bandarlampung-motor-mogok-dan-mobil-merayap',
+          lat: -5.4320,
+          lng: 105.3030,
+        ),
+        FloodProneZone(
+          id: 'fpz_sodetan_pelindo_panjang_20261224',
+          name: 'Kawasan Sodetan Pelindo',
+          locationDetail: 'Saluran drainase ke arah Pelindo, Panjang',
+          districtName: 'Panjang',
+          historySummary:
+              'Penyumbatan saluran air oleh sampah menyebabkan genangan. Pembersihan kemudian dilakukan oleh petugas dan masyarakat.',
+          incidentDate: DateTime(2026, 12, 24),
+          sourceName: 'Helo Indonesia',
+          sourceUrl:
+              'https://www.heloindonesia.com/peristiwa/53770/bersihkan-sampah-codetan-drainase-ke-pelindo-tim-satgas-berhasil-lancarkan-kendaraan-di-panjang',
+          lat: -5.4730,
+          lng: 105.3175,
+        ),
+      ];
+
+  void updateFloodProneZoneStatus(String id, FloodProneZoneStatus status) {
+    _floodProneZones = _floodProneZones
+        .map((z) => z.id == id ? z.copyWith(status: status) : z)
+        .toList();
+    notifyListeners();
+  }
 
   BmkgWeather? get weather => _weather;
   OpenMeteoForecast? get openMeteo => _openMeteo;
@@ -211,7 +302,20 @@ class PublicDataController extends ChangeNotifier {
   Future<void> _refreshAllInternal() async {
     _isLoading = true;
     _loadError = null;
+
+    // Pulihkan kecamatan terakhir yang tersimpan agar cuaca langsung dimuat tanpa menunggu GPS.
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedDistrict = prefs.getString(_prefSelectedDistrictKey);
+      if (savedDistrict != null && savedDistrict.trim().isNotEmpty) {
+        _selectedDistrictId = savedDistrict.trim();
+      }
+    } catch (_) {}
+
     notifyListeners();
+
+    // Jalankan pemuatan cuaca paralel dengan data publik agar Beranda tidak terjebak "--°".
+    final weatherEarlyFuture = fetchWeatherForSelectedDistrict();
 
     try {
       final results = await Future.wait([
@@ -237,8 +341,12 @@ class PublicDataController extends ChangeNotifier {
       notifyListeners();
     }
 
-    // Segera muat cuaca untuk wilayah terpilih agar Beranda tidak menunggu GPS selesai.
-    unawaited(fetchWeatherForSelectedDistrict());
+    await weatherEarlyFuture;
+    if (_weather == null &&
+        selectedDistrict.bmkgAdm4Code != null &&
+        !_weatherLoading) {
+      unawaited(fetchWeatherForSelectedDistrict());
+    }
     unawaited(refreshGpsAndWeather());
   }
 
@@ -279,10 +387,30 @@ class PublicDataController extends ChangeNotifier {
     if (_selectedDistrictId == districtId) return;
     _selectedDistrictId = districtId;
     notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefSelectedDistrictKey, districtId);
+    } catch (_) {}
     await fetchWeatherForSelectedDistrict();
   }
 
-  Future<void> fetchWeatherForSelectedDistrict() async {
+  Future<void> fetchWeatherForSelectedDistrict() {
+    final adm4 = selectedDistrict.bmkgAdm4Code ?? '';
+    if (_inFlightWeather != null && _inFlightWeatherAdm4 == adm4) {
+      return _inFlightWeather!;
+    }
+    _inFlightWeatherAdm4 = adm4;
+    final f = _fetchWeatherForSelectedDistrictInternal().whenComplete(() {
+      if (_inFlightWeatherAdm4 == adm4) {
+        _inFlightWeather = null;
+        _inFlightWeatherAdm4 = null;
+      }
+    });
+    _inFlightWeather = f;
+    return f;
+  }
+
+  Future<void> _fetchWeatherForSelectedDistrictInternal() async {
     final adm4 = selectedDistrict.bmkgAdm4Code;
     _weatherLoading = true;
     notifyListeners();
@@ -295,12 +423,13 @@ class PublicDataController extends ChangeNotifier {
           : Future<OpenMeteoForecast?>.value(null);
 
       if (adm4 == null || adm4.trim().isEmpty) {
-        _weather = null;
-        _weatherFromCache = false;
-        _weatherUnavailable = true;
-        _weatherError =
-            'Kode wilayah ADM4 BMKG untuk ${selectedDistrict.name} belum tersedia.';
-        _openMeteo = await openMeteoFuture;
+        if (_weather == null) {
+          _weatherFromCache = false;
+          _weatherUnavailable = true;
+          _weatherError =
+              'Kode wilayah ADM4 BMKG untuk ${selectedDistrict.name} belum tersedia.';
+        }
+        _openMeteo = await openMeteoFuture ?? _openMeteo;
         return;
       }
 
@@ -309,14 +438,32 @@ class PublicDataController extends ChangeNotifier {
         openMeteoFuture,
       ]);
       final res = results[0] as WeatherFetchResult;
-      _openMeteo = results[1] as OpenMeteoForecast?;
-      _weather = res.weather;
-      _weatherFromCache = res.isFromCache;
-      _weatherUnavailable = res.isUnavailable;
-      _weatherError = res.errorMessage;
+      final nextOpenMeteo = results[1] as OpenMeteoForecast?;
+      if (nextOpenMeteo != null) {
+        _openMeteo = nextOpenMeteo;
+      }
+      if (res.weather != null) {
+        _weather = res.weather;
+        _weatherFromCache = res.isFromCache;
+        _weatherUnavailable = false;
+        _weatherError = null;
+      } else if (_weather == null) {
+        _weatherFromCache = false;
+        _weatherUnavailable = res.isUnavailable;
+        _weatherError = res.errorMessage;
+      } else {
+        // Pertahankan data valid terakhir ketika pembaruan gagal.
+        _weatherFromCache = true;
+        _weatherUnavailable = false;
+        _weatherError = res.errorMessage;
+      }
     } catch (_) {
-      _weatherUnavailable = _weather == null;
-      _weatherError = 'Gagal memuat data cuaca saat ini.';
+      if (_weather == null) {
+        _weatherUnavailable = true;
+        _weatherError = 'Gagal memuat data cuaca saat ini.';
+      } else {
+        _weatherFromCache = true;
+      }
     } finally {
       _weatherLoading = false;
       notifyListeners();

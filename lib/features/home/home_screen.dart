@@ -9,6 +9,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../app/router/app_router.dart';
 import '../../app/router/auth_guard.dart';
 import '../../app/theme/app_colors.dart';
@@ -21,6 +22,7 @@ import '../../core/widgets/blast_design_widgets.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badges.dart';
 import '../../models/app_models.dart';
+import '../../services/open_meteo_service.dart';
 import '../auth/auth_controller.dart';
 import '../cctv/cctv_screens.dart';
 import '../district_status/district_status_detail_screen.dart';
@@ -51,6 +53,8 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
       final pub = context.read<PublicDataController>();
       if (pub.districts.isEmpty && !pub.isLoading) {
         pub.initialize();
+      } else if (pub.weather == null && !pub.isWeatherLoading) {
+        pub.fetchWeatherForSelectedDistrict();
       }
       final forum = Provider.of<ForumController?>(context, listen: false);
       final auth = context.read<AuthController>();
@@ -134,7 +138,9 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
             }
           },
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 28),
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.paddingOf(context).bottom + 96,
+            ),
             children: [
               // ── HEADER MODERN & RINGKAS ──────────────────────────────────
               Padding(
@@ -366,6 +372,17 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                     ],
                   ),
                 ),
+                if (pub.openMeteo != null && pub.openMeteo!.hourly.isNotEmpty)
+                  _HomeHourlyForecastStrip(
+                    forecast: pub.openMeteo!,
+                    onTapDetail: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const WeatherDetailScreen(),
+                        ),
+                      );
+                    },
+                  ),
               ],
 
               // ── PERINGATAN RESMI BMKG & PENGUMUMAN PENTING ADMIN ───────────
@@ -456,7 +473,7 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                           Navigator.of(context).pushNamed(AppRoutes.guides),
                     ),
                     _QuickShortcutCircle(
-                      icon: Icons.emergency_outlined,
+                      icon: Icons.crisis_alert_rounded,
                       label: 'Darurat',
                       color: AppColors.statusBahaya,
                       onTap: () {
@@ -615,6 +632,56 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                         ),
                       ),
                     ),
+
+              // ── WILAYAH RAWAN BANJIR (RIWAYAT TERDOKUMENTASI) ───────────────
+              if (pub.floodProneZones.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const BlastHairlineDivider(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Wilayah Rawan Banjir',
+                              style: AppTypography.titleM.copyWith(
+                                color: AppColors.textPrimaryOf(context),
+                              ),
+                            ),
+                            Text(
+                              'Riwayat genangan terdokumentasi (bukan status banjir aktif)',
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.textSecondaryOf(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          pub.setMapLayer(MapLayerFilter.rawanBanjir);
+                          if (widget.onSwitchTab != null) {
+                            widget.onSwitchTab!(1);
+                          } else {
+                            Navigator.of(context)
+                                .pushNamed(AppRoutes.wargaPeta);
+                          }
+                        },
+                        child: const Text('Lihat Peta'),
+                      ),
+                    ],
+                  ),
+                ),
+                ...pub.floodProneZones.map(
+                  (z) => _HomeFloodProneTile(
+                    zone: z,
+                    onTap: () => _openFloodProneDetail(context, z),
+                  ),
+                ),
+              ],
 
               // ── PANTAUAN CCTV (TANPA AUTOPLAY) ────────────────────────────
               if (pub.cctvCameras.isNotEmpty) ...[
@@ -855,6 +922,82 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
     );
   }
 
+  void _openFloodProneDetail(BuildContext context, FloodProneZone z) {
+    final isConfirmedActive =
+        z.status == FloodProneZoneStatus.banjirAktifTerkonfirmasi;
+    showBlastBottomSheet<void>(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                BlastStatusBadge(
+                  label: z.status.label,
+                  color: isConfirmedActive
+                      ? AppColors.statusBahaya
+                      : AppColors.statusSiaga,
+                  softColor: isConfirmedActive
+                      ? AppColors.bahayaSoft
+                      : AppColors.siagaSoft,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  DateFormat('dd MMM yyyy', 'id_ID').format(z.incidentDate),
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.textMutedOf(ctx),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              z.name,
+              style: AppTypography.titleL.copyWith(
+                color: AppColors.textPrimaryOf(ctx),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${z.locationDetail} · Kec. ${z.districtName}',
+              style: AppTypography.bodyS.copyWith(
+                color: AppColors.textSecondaryOf(ctx),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              z.historySummary,
+              style: AppTypography.bodyM.copyWith(
+                color: AppColors.textPrimaryOf(ctx),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Sumber: ${z.sourceName} · ${z.verificationStatus}',
+              style: AppTypography.bodyS.copyWith(
+                color: AppColors.textMutedOf(ctx),
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextButton.icon(
+              onPressed: () {
+                final uri = Uri.tryParse(z.sourceUrl);
+                if (uri != null) {
+                  launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: Text('Buka Sumber Berita (${z.sourceName})'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   String _formatRelative(DateTime t) {
     final diff = DateTime.now().difference(t);
     if (diff.inMinutes < 1) return 'Baru saja';
@@ -938,7 +1081,6 @@ class _QuickShortcutCircle extends StatelessWidget {
                   color: AppColors.textPrimaryOf(context),
                 ),
               ),
-              const SizedBox(height: 108),
             ],
           ),
         ),
@@ -1040,6 +1182,215 @@ class _DistrictSelectorSheetState extends State<_DistrictSelectorSheet> {
   }
 }
 
+class _HomeFloodProneTile extends StatelessWidget {
+  final FloodProneZone zone;
+  final VoidCallback onTap;
+
+  const _HomeFloodProneTile({
+    required this.zone,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isActive =
+        zone.status == FloodProneZoneStatus.banjirAktifTerkonfirmasi;
+    final badgeColor =
+        isActive ? AppColors.statusBahaya : AppColors.statusSiaga;
+    final softColor = isActive ? AppColors.bahayaSoft : AppColors.siagaSoft;
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: softColor,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                isActive
+                    ? Icons.warning_rounded
+                    : Icons.history_toggle_off_rounded,
+                color: badgeColor,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    zone.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.titleS.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                    ),
+                  ),
+                  Text(
+                    'Kec. ${zone.districtName} · 24 Des 2026 · ${zone.sourceName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.bodyS.copyWith(
+                      color: AppColors.textSecondaryOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            BlastStatusBadge(
+              label: isActive ? 'Aktif' : 'Riwayat',
+              color: badgeColor,
+              softColor: softColor,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeHourlyForecastStrip extends StatelessWidget {
+  final OpenMeteoForecast forecast;
+  final VoidCallback onTapDetail;
+
+  const _HomeHourlyForecastStrip({
+    required this.forecast,
+    required this.onTapDetail,
+  });
+
+  IconData _weatherIcon(int code) {
+    if (code == 0) return Icons.wb_sunny_outlined;
+    if (code <= 2) return Icons.wb_cloudy_outlined;
+    if (code == 3 || code == 45 || code == 48) return Icons.cloud_outlined;
+    if (code >= 51 && code <= 67) return Icons.grain_rounded;
+    if (code >= 80 && code <= 82) return Icons.umbrella_outlined;
+    if (code >= 95) return Icons.thunderstorm_outlined;
+    return Icons.cloud_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final peak = forecast.peakRainHour;
+    final items = forecast.hourly.take(12).toList();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceSubtleOf(context),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.hairlineOf(context)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.water_drop_outlined,
+                  size: 15,
+                  color: AppColors.primaryOf(context),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    peak != null
+                        ? 'Puncak peluang hujan: ${DateFormat('HH.mm').format(peak.time)} WIB (${peak.precipitationProbability}%)'
+                        : 'Prakiraan per jam & peluang hujan (WIB)',
+                    style: AppTypography.labelS.copyWith(
+                      color: AppColors.textPrimaryOf(context),
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                InkWell(
+                  onTap: onTapDetail,
+                  child: Text(
+                    'Detail',
+                    style: AppTypography.labelS.copyWith(
+                      color: AppColors.primaryOf(context),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 82,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (ctx, i) {
+                  final h = items[i];
+                  return Container(
+                    width: 62,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceOf(ctx),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.hairlineOf(ctx)),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          DateFormat('HH.mm').format(h.time),
+                          style: AppTypography.bodyS.copyWith(
+                            fontSize: 11,
+                            color: AppColors.textSecondaryOf(ctx),
+                          ),
+                        ),
+                        Icon(
+                          _weatherIcon(h.weatherCode),
+                          size: 18,
+                          color: h.precipitationProbability >= 60
+                              ? AppColors.primaryOf(ctx)
+                              : AppColors.textSecondaryOf(ctx),
+                        ),
+                        Text(
+                          '${h.temperatureC.round()}°C',
+                          style: AppTypography.labelS.copyWith(
+                            fontSize: 11,
+                            color: AppColors.textPrimaryOf(ctx),
+                          ),
+                        ),
+                        Text(
+                          '${h.precipitationProbability}%',
+                          style: AppTypography.bodyS.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: h.precipitationProbability >= 60
+                                ? AppColors.primaryOf(ctx)
+                                : AppColors.textMutedOf(ctx),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _HomeMiniMapPreview extends StatelessWidget {
   final PublicDataController pub;
   final VoidCallback onOpenMap;
@@ -1056,7 +1407,10 @@ class _HomeMiniMapPreview extends StatelessWidget {
         : const LatLng(-5.4292, 105.2610);
 
     final markers = <Marker>[
-      ...pub.shelters.where((s) => s.lat != 0 && s.lng != 0).take(8).map(
+      ...pub.shelters
+          .where((s) => s.isOperational && s.lat != 0 && s.lng != 0)
+          .take(8)
+          .map(
             (s) => Marker(
               point: LatLng(s.lat, s.lng),
               width: 24,

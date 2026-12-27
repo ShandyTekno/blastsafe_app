@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../app/router/app_router.dart';
 import '../../app/router/auth_guard.dart';
+import '../../app/shells/warga_shell.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/models/blast_models.dart';
@@ -137,16 +138,23 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
     final forum = context.watch<ForumController>();
     final auth = context.watch<AuthController>();
     final posts = forum.filteredPosts;
+    final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final navClearance = WargaShell.overlayBottomClearance(context);
 
     return Scaffold(
       backgroundColor: AppColors.canvasOf(context),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'forum_create_report',
-        onPressed: () => _openCreateReport(context),
-        backgroundColor: AppColors.primaryOf(context),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_a_photo_outlined, size: 20),
-        label: const Text('Buat Laporan'),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(
+          bottom: isKeyboardOpen ? 8 : navClearance + 14,
+        ),
+        child: FloatingActionButton.extended(
+          heroTag: 'forum_create_report',
+          onPressed: () => _openCreateReport(context),
+          backgroundColor: AppColors.primaryOf(context),
+          foregroundColor: Colors.white,
+          icon: const Icon(Icons.add_a_photo_outlined, size: 20),
+          label: const Text('Buat Laporan'),
+        ),
       ),
       body: SafeArea(
         child: Column(
@@ -284,7 +292,9 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                                     'Belum ada laporan yang sesuai dengan filter saat ini.',
                               )
                             : ListView.builder(
-                                padding: const EdgeInsets.only(bottom: 88),
+                                padding: EdgeInsets.only(
+                                  bottom: navClearance + 88,
+                                ),
                                 itemCount: posts.length,
                                 itemBuilder: (ctx, i) {
                                   final post = posts[i];

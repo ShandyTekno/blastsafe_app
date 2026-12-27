@@ -21,7 +21,10 @@ class BlastSafeTheme {
   static const double spaceXl = 20;
   static const double space2xl = 24;
 
-  static ThemeData get lightTheme {
+  static ThemeData get lightTheme =>
+      buildLightTheme(fontFamily: AppTypography.fontFamily);
+
+  static ThemeData buildLightTheme({String? fontFamily}) {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: AppColors.primary,
       brightness: Brightness.light,
@@ -38,12 +41,20 @@ class BlastSafeTheme {
       outline: AppColors.outline,
     );
 
+    final resolvedTextTheme = fontFamily == null
+        ? AppTypography.textTheme
+        : AppTypography.textTheme.apply(
+            fontFamily: fontFamily,
+            fontFamilyFallback: const ['Roboto', 'sans-serif'],
+          );
+
     return ThemeData(
       useMaterial3: true,
-      fontFamily: AppTypography.fontFamily,
+      fontFamily: fontFamily,
+      fontFamilyFallback: const ['Roboto', 'sans-serif'],
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.surface,
-      textTheme: AppTypography.textTheme,
+      textTheme: resolvedTextTheme,
       dividerTheme: const DividerThemeData(
         color: AppColors.outline,
         thickness: 1,
@@ -173,7 +184,10 @@ class BlastSafeTheme {
     );
   }
 
-  static ThemeData get darkTheme {
+  static ThemeData get darkTheme =>
+      buildDarkTheme(fontFamily: AppTypography.fontFamily);
+
+  static ThemeData buildDarkTheme({String? fontFamily}) {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: AppColors.primaryDarkMode,
       brightness: Brightness.dark,
@@ -191,13 +205,16 @@ class BlastSafeTheme {
     );
 
     final darkTextTheme = AppTypography.textTheme.apply(
+      fontFamily: fontFamily,
+      fontFamilyFallback: const ['Roboto', 'sans-serif'],
       bodyColor: AppColors.textPrimaryDark,
       displayColor: AppColors.textPrimaryDark,
     );
 
     return ThemeData(
       useMaterial3: true,
-      fontFamily: AppTypography.fontFamily,
+      fontFamily: fontFamily,
+      fontFamilyFallback: const ['Roboto', 'sans-serif'],
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.canvasDark,
       textTheme: darkTextTheme,

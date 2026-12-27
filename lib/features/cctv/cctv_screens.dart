@@ -661,7 +661,7 @@ class _OfflineCctvCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Video tidak dapat diputar langsung melalui pemutar BlastSafe. Coba muat ulang atau gunakan portal resmi tanpa keluar dari aplikasi.',
+            'Tayangan langsung belum dapat dimuat. Anda dapat menonton melalui portal resmi di dalam BlastSafe atau mencoba kembali koneksi tayangan langsung.',
             textAlign: TextAlign.center,
             style: AppTypography.bodyM.copyWith(
               color: AppColors.textSecondaryOf(context),

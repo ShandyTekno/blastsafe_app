@@ -48,8 +48,12 @@ class OpenMeteoForecast {
 
   OpenMeteoHourlyPoint? get peakRainHour {
     if (hourly.isEmpty) return null;
-    var best = hourly.first;
-    for (final h in hourly) {
+    final now = DateTime.now();
+    final cutoff = now.subtract(const Duration(minutes: 30));
+    final relevant = hourly.where((h) => !h.time.isBefore(cutoff)).toList();
+    final pool = relevant.isNotEmpty ? relevant : hourly;
+    var best = pool.first;
+    for (final h in pool) {
       if (h.precipitationProbability > best.precipitationProbability) {
         best = h;
       }

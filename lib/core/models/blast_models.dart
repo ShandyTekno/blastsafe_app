@@ -430,3 +430,74 @@ class CctvCamera {
     this.lastCheckedAt,
   });
 }
+
+enum FloodProneZoneStatus {
+  riwayatRawanBanjir,
+  banjirAktifTerkonfirmasi,
+  surutTerkendali;
+
+  String get label {
+    switch (this) {
+      case FloodProneZoneStatus.riwayatRawanBanjir:
+        return 'Riwayat Rawan Banjir';
+      case FloodProneZoneStatus.banjirAktifTerkonfirmasi:
+        return 'Banjir Aktif Terkonfirmasi';
+      case FloodProneZoneStatus.surutTerkendali:
+        return 'Surut / Terkendali';
+    }
+  }
+}
+
+@immutable
+class FloodProneZone {
+  final String id;
+  final String name;
+  final String locationDetail;
+  final String districtName;
+  final String historySummary;
+  final DateTime incidentDate;
+  final String sourceName;
+  final String sourceUrl;
+  final double lat;
+  final double lng;
+  final bool hasApproximateCoordinates;
+  final FloodProneZoneStatus status;
+  final String verificationStatus;
+
+  const FloodProneZone({
+    required this.id,
+    required this.name,
+    required this.locationDetail,
+    required this.districtName,
+    required this.historySummary,
+    required this.incidentDate,
+    required this.sourceName,
+    required this.sourceUrl,
+    required this.lat,
+    required this.lng,
+    this.hasApproximateCoordinates = true,
+    this.status = FloodProneZoneStatus.riwayatRawanBanjir,
+    this.verificationStatus = 'Terverifikasi Sumber Berita',
+  });
+
+  FloodProneZone copyWith({
+    FloodProneZoneStatus? status,
+    String? verificationStatus,
+  }) {
+    return FloodProneZone(
+      id: id,
+      name: name,
+      locationDetail: locationDetail,
+      districtName: districtName,
+      historySummary: historySummary,
+      incidentDate: incidentDate,
+      sourceName: sourceName,
+      sourceUrl: sourceUrl,
+      lat: lat,
+      lng: lng,
+      hasApproximateCoordinates: hasApproximateCoordinates,
+      status: status ?? this.status,
+      verificationStatus: verificationStatus ?? this.verificationStatus,
+    );
+  }
+}

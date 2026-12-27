@@ -77,7 +77,12 @@ class BlastSafeApp extends StatelessWidget {
       ],
       child: Consumer2<AuthController, ThemeController>(
         builder: (context, auth, themeCtrl, _) {
-          final isDark = themeCtrl.isDark;
+          final platformDark =
+              MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+          final isDark =
+              themeCtrl.preference == BlastThemePreference.system
+                  ? platformDark
+                  : themeCtrl.isDark;
           final overlayStyle = SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
             statusBarIconBrightness:
@@ -96,9 +101,23 @@ class BlastSafeApp extends StatelessWidget {
               navigatorKey: AppRouter.navigatorKey,
               title: 'BlastSafe',
               debugShowCheckedModeBanner: false,
-              theme: BlastSafeTheme.lightTheme,
-              darkTheme: BlastSafeTheme.darkTheme,
+              theme: BlastSafeTheme.buildLightTheme(
+                fontFamily: themeCtrl.fontFamily.fontFamily,
+              ),
+              darkTheme: BlastSafeTheme.buildDarkTheme(
+                fontFamily: themeCtrl.fontFamily.fontFamily,
+              ),
               themeMode: themeCtrl.themeMode,
+              builder: (context, child) {
+                final mq = MediaQuery.of(context);
+                final sysScale = mq.textScaler.scale(1.0);
+                final combined =
+                    (sysScale * themeCtrl.textScaleFactor).clamp(0.85, 1.45);
+                return MediaQuery(
+                  data: mq.copyWith(textScaler: TextScaler.linear(combined)),
+                  child: child ?? const SizedBox.shrink(),
+                );
+              },
               localizationsDelegates: const [
                 GlobalMaterialLocalizations.delegate,
                 GlobalWidgetsLocalizations.delegate,

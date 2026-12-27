@@ -99,25 +99,30 @@ class BmkgService {
   Future<BmkgWeather> _fetchWeatherInternal(
       String? adm4, String targetAdm4, bool skipFallback) async {
     if (adm4 != null) {
-      try {
-        final uri = Uri.parse('$_apiBase?adm4=$adm4');
-        final resp = await http.get(uri).timeout(const Duration(seconds: 5));
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          final uri = Uri.parse('$_apiBase?adm4=$adm4');
+          final resp = await http.get(uri).timeout(const Duration(seconds: 8));
 
-        if (resp.statusCode == 200) {
-          final body = json.decode(resp.body);
-          final parsed = _parse(body);
+          if (resp.statusCode == 200) {
+            final body = json.decode(resp.body);
+            final parsed = _parse(body);
 
-          if (parsed.lokasi.isNotEmpty && parsed.temperature > 0) {
-            _memoryCache[adm4] = (weather: parsed, fetchedAt: DateTime.now());
-            await _saveToCache(adm4, parsed); // Simpan ke HP saat sukses
-            return parsed;
+            if (parsed.lokasi.isNotEmpty && parsed.temperature > 0) {
+              _memoryCache[adm4] = (weather: parsed, fetchedAt: DateTime.now());
+              await _saveToCache(adm4, parsed); // Simpan ke HP saat sukses
+              return parsed;
+            }
+          }
+        } catch (_) {
+          if (attempt == 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 350));
           }
         }
-      } catch (_) {
-        // JIKA OFFLINE: Coba ambil dari HP dulu sebelum menyerah
-        final cachedData = await _getFromCache(adm4);
-        if (cachedData != null) return cachedData;
       }
+      // Jika jaringan gagal setelah retry terbatas, gunakan cache lokal terakhir.
+      final cachedData = await _getFromCache(adm4);
+      if (cachedData != null) return cachedData;
     }
 
     if (skipFallback) {

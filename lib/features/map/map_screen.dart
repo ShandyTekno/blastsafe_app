@@ -10,6 +10,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import '../../app/shells/warga_shell.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
 import '../../core/models/blast_models.dart';
@@ -121,6 +122,84 @@ class _MapScreenV2State extends State<MapScreenV2>
     final next = (_currentZoom + delta).clamp(10.0, 18.0);
     _mapController.move(_mapController.camera.center, next);
     setState(() => _currentZoom = next);
+  }
+
+  void _showFloodProneSheet(FloodProneZone z) {
+    final isConfirmedActive =
+        z.status == FloodProneZoneStatus.banjirAktifTerkonfirmasi;
+    showBlastBottomSheet<void>(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                BlastStatusBadge(
+                  label: z.status.label,
+                  color: isConfirmedActive
+                      ? AppColors.statusBahaya
+                      : AppColors.statusSiaga,
+                  softColor: isConfirmedActive
+                      ? AppColors.bahayaSoft
+                      : AppColors.siagaSoft,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '24 Des 2026',
+                  style: AppTypography.bodyS.copyWith(
+                    color: AppColors.textMutedOf(ctx),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              z.name,
+              style: AppTypography.titleL.copyWith(
+                color: AppColors.textPrimaryOf(ctx),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${z.locationDetail} · Kec. ${z.districtName}',
+              style: AppTypography.bodyS.copyWith(
+                color: AppColors.textSecondaryOf(ctx),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              z.historySummary,
+              style: AppTypography.bodyM.copyWith(
+                color: AppColors.textPrimaryOf(ctx),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              z.hasApproximateCoordinates
+                  ? 'Titik koridor jalan (perkiraan) · Riwayat genangan terdokumentasi (${z.sourceName}), bukan kejadian aktif saat ini.'
+                  : 'Sumber: ${z.sourceName}',
+              style: AppTypography.bodyS.copyWith(
+                color: AppColors.textMutedOf(ctx),
+              ),
+            ),
+            const SizedBox(height: 14),
+            BlastSecondaryButton(
+              label: 'Buka Sumber Berita (${z.sourceName})',
+              icon: Icons.open_in_new_rounded,
+              onPressed: () {
+                final uri = Uri.tryParse(z.sourceUrl);
+                if (uri != null) {
+                  launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _openLegendSheet() {
@@ -565,6 +644,8 @@ class _MapScreenV2State extends State<MapScreenV2>
 
     final showShelters =
         layer == MapLayerFilter.all || layer == MapLayerFilter.shelter;
+    final showFloodProne =
+        layer == MapLayerFilter.all || layer == MapLayerFilter.rawanBanjir;
     final showCctv =
         layer == MapLayerFilter.all || layer == MapLayerFilter.cctv;
 
@@ -729,6 +810,51 @@ class _MapScreenV2State extends State<MapScreenV2>
       );
     }
 
+    if (showFloodProne) {
+      for (final z in pub.floodProneZones) {
+        if (query.isNotEmpty &&
+            !z.name.toLowerCase().contains(query) &&
+            !z.districtName.toLowerCase().contains(query)) {
+          continue;
+        }
+        final isConfirmedActive =
+            z.status == FloodProneZoneStatus.banjirAktifTerkonfirmasi;
+        final color = isConfirmedActive
+            ? AppColors.statusBahaya
+            : AppColors.statusSiaga;
+        markers.add(
+          Marker(
+            point: deconflictPoint(z.lat, z.lng),
+            width: 38,
+            height: 38,
+            child: GestureDetector(
+              onTap: () => _showFloodProneSheet(z),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.18),
+                      blurRadius: 6,
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  isConfirmedActive
+                      ? Icons.warning_rounded
+                      : Icons.history_toggle_off_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+    }
+
     if (showCctv) {
       for (final c in pub.cctvCameras) {
         if (query.isNotEmpty && !c.name.toLowerCase().contains(query)) continue;
@@ -863,6 +989,7 @@ class _MapScreenV2State extends State<MapScreenV2>
                         MapLayerFilter.all,
                         MapLayerFilter.shelter,
                         MapLayerFilter.banjir,
+                        MapLayerFilter.rawanBanjir,
                         MapLayerFilter.hujan,
                         MapLayerFilter.cctv,
                       ].map((f) {
@@ -885,7 +1012,7 @@ class _MapScreenV2State extends State<MapScreenV2>
           // ── RIGHT MAP CONTROLS ───────────────────────────────────────────
           Positioned(
             right: 16,
-            bottom: 84,
+            bottom: WargaShell.overlayBottomClearance(context) + 12,
             child: Column(
               children: [
                 FloatingActionButton.small(
@@ -944,7 +1071,7 @@ class _MapScreenV2State extends State<MapScreenV2>
           // ── ATTRIBUTION PILL ─────────────────────────────────────────────
           Positioned(
             left: 16,
-            bottom: 72,
+            bottom: WargaShell.overlayBottomClearance(context) + 66,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
@@ -966,7 +1093,7 @@ class _MapScreenV2State extends State<MapScreenV2>
           Positioned(
             left: 16,
             right: 76,
-            bottom: 18,
+            bottom: WargaShell.overlayBottomClearance(context) + 12,
             child: Row(
               children: [
                 Expanded(

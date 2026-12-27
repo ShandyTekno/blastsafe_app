@@ -2,6 +2,8 @@
 // AppShell Warga BlastSafe 2.0 — 5 tab tetap sesuai USER_FLOW.md & Stitch final:
 // Beranda — Peta — Forum (tengah) — Darurat — Profil.
 
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
@@ -33,6 +35,16 @@ class WargaShell extends StatefulWidget {
     this.onExitAdminPreview,
   });
 
+  static const double navCapsuleHeight = 64.0;
+  static const double navBottomMargin = 12.0;
+
+  /// Jarak aman dari tepi bawah layar agar FAB, kontrol peta, dan konten scroll
+  /// tidak tertutup oleh floating overlay navbar.
+  static double overlayBottomClearance(BuildContext context) {
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    return bottomInset + navCapsuleHeight + navBottomMargin;
+  }
+
   static const List<WargaNavItem> items = [
     WargaNavItem(
       label: 'Beranda',
@@ -51,8 +63,8 @@ class WargaShell extends StatefulWidget {
     ),
     WargaNavItem(
       label: 'Darurat',
-      icon: Icons.shield_outlined,
-      activeIcon: Icons.shield_rounded,
+      icon: Icons.crisis_alert_outlined,
+      activeIcon: Icons.crisis_alert_rounded,
     ),
     WargaNavItem(
       label: 'Profil',
@@ -107,6 +119,7 @@ class WargaShellState extends State<WargaShell> {
 
   @override
   Widget build(BuildContext context) {
+    final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -122,66 +135,76 @@ class WargaShellState extends State<WargaShell> {
         _confirmExitApp();
       },
       child: Scaffold(
-        extendBody: true,
         backgroundColor: AppColors.canvasOf(context),
-        body: Column(
-        children: [
-          if (widget.isAdminPreview)
-            Material(
-              color: AppColors.primaryDark,
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
+        body: Stack(
+          children: [
+            Column(
+              children: [
+                if (widget.isAdminPreview)
+                  Material(
+                    color: AppColors.primaryDark,
+                    child: SafeArea(
+                      bottom: false,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.visibility_outlined,
+                              color: AppColors.accentCyan,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'Mode Pratinjau Warga (Hak Admin tidak aktif di sini)',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (widget.onExitAdminPreview != null)
+                              TextButton(
+                                onPressed: widget.onExitAdminPreview,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: AppColors.accentCyan,
+                                  minimumSize: const Size(48, 32),
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 8),
+                                ),
+                                child: const Text('Kembali Admin'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.visibility_outlined,
-                        color: AppColors.accentCyan,
-                        size: 16,
-                      ),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: Text(
-                          'Mode Pratinjau Warga (Hak Admin tidak aktif di sini)',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (widget.onExitAdminPreview != null)
-                        TextButton(
-                          onPressed: widget.onExitAdminPreview,
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.accentCyan,
-                            minimumSize: const Size(48, 32),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          child: const Text('Kembali Admin'),
-                        ),
-                    ],
+                Expanded(
+                  child: IndexedStack(
+                    index: _currentIndex,
+                    children: widget.pages,
                   ),
                 ),
+              ],
+            ),
+            if (!isKeyboardOpen)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _WargaBottomNavBar(
+                  currentIndex: _currentIndex,
+                  onTap: switchTab,
+                ),
               ),
-            ),
-          Expanded(
-            child: IndexedStack(
-              index: _currentIndex,
-              children: widget.pages,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
-      bottomNavigationBar: _WargaBottomNavBar(
-        currentIndex: _currentIndex,
-        onTap: switchTab,
-      ),
-    ),
     );
   }
 }
@@ -198,89 +221,109 @@ class _WargaBottomNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final horizontalMargin = screenWidth < 360 ? 12.0 : 14.0;
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        padding: EdgeInsets.fromLTRB(
+          horizontalMargin,
+          0,
+          horizontalMargin,
+          WargaShell.navBottomMargin,
+        ),
         child: Container(
-          height: 64,
+          height: WargaShell.navCapsuleHeight,
           decoration: BoxDecoration(
-            color: (isDark ? AppColors.surfaceElevatedDark : Colors.white)
-                .withOpacity(0.95),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: AppColors.hairlineOf(context),
-              width: 0.9,
-            ),
+            borderRadius: BorderRadius.circular(28),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(isDark ? 0.34 : 0.09),
+                color: Colors.black.withOpacity(isDark ? 0.36 : 0.10),
                 blurRadius: 18,
                 offset: const Offset(0, 6),
               ),
             ],
           ),
-          child: Row(
-            children: List.generate(WargaShell.items.length, (index) {
-              final item = WargaShell.items[index];
-              final isActive = index == currentIndex;
-              final isEmergency = index == 3;
-              final activeColor = isEmergency
-                  ? AppColors.statusBahaya
-                  : AppColors.primaryOf(context);
-              final activeBg = isEmergency
-                  ? (isDark
-                      ? AppColors.statusBahaya.withOpacity(0.22)
-                      : AppColors.bahayaSoft)
-                  : (isDark
-                      ? AppColors.primaryDarkMode.withOpacity(0.22)
-                      : AppColors.primaryContainer);
-
-              return Expanded(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => onTap(index),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
-                        curve: Curves.easeOutCubic,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isActive ? activeBg : Colors.transparent,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Icon(
-                          isActive ? item.activeIcon : item.icon,
-                          size: 22,
-                          color: isActive
-                              ? activeColor
-                              : AppColors.textSecondaryOf(context),
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.labelS.copyWith(
-                          fontSize: 11,
-                          fontWeight:
-                              isActive ? FontWeight.w700 : FontWeight.w500,
-                          color: isActive
-                              ? activeColor
-                              : AppColors.textSecondaryOf(context),
-                        ),
-                      ),
-                    ],
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(28),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: (isDark ? AppColors.surfaceElevatedDark : Colors.white)
+                      .withOpacity(isDark ? 0.80 : 0.84),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: (isDark ? Colors.white : Colors.black)
+                        .withOpacity(isDark ? 0.12 : 0.08),
+                    width: 0.9,
                   ),
                 ),
-              );
-            }),
+                child: Row(
+                  children: List.generate(WargaShell.items.length, (index) {
+                    final item = WargaShell.items[index];
+                    final isActive = index == currentIndex;
+                    final isEmergency = index == 3;
+                    final activeColor = isEmergency
+                        ? AppColors.statusBahaya
+                        : AppColors.primaryOf(context);
+                    final activeBg = isEmergency
+                        ? (isDark
+                            ? AppColors.statusBahaya.withOpacity(0.22)
+                            : AppColors.bahayaSoft)
+                        : (isDark
+                            ? AppColors.primaryDarkMode.withOpacity(0.22)
+                            : AppColors.primaryContainer);
+
+                    return Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: () => onTap(index),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              curve: Curves.easeOutCubic,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isActive ? activeBg : Colors.transparent,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Icon(
+                                isActive ? item.activeIcon : item.icon,
+                                size: 22,
+                                color: isActive
+                                    ? activeColor
+                                    : AppColors.textSecondaryOf(context),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              item.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.labelS.copyWith(
+                                fontSize: 11,
+                                fontWeight: isActive
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: isActive
+                                    ? activeColor
+                                    : AppColors.textSecondaryOf(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ),
           ),
         ),
       ),

@@ -179,6 +179,11 @@ class _CctvPortalWebViewScreenState extends State<CctvPortalWebViewScreen> {
 
   Future<void> _runSearchAndSelectAutomation() async {
     final encodedName = jsonEncode(_target.officialName);
+    final cleanedSearch = _target.officialName
+        .replaceAll(RegExp(r'\(PTZ\)', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final encodedSearch = jsonEncode(cleanedSearch);
     final sourceId = _target.sourceId;
     final js = '''
 (function() {
@@ -186,8 +191,10 @@ class _CctvPortalWebViewScreenState extends State<CctvPortalWebViewScreen> {
   window.__blastSafePortalStarted = true;
 
   var targetName = $encodedName;
+  var searchQuery = $encodedSearch;
   var targetSourceId = ${sourceId == null ? 'null' : sourceId};
   var normTarget = targetName.toUpperCase().replace(/\\s+/g, ' ').trim();
+  var normBase = searchQuery.toUpperCase().replace(/\\s+/g, ' ').trim();
   var post = function(msg) {
     if (window.BlastSafePortal && window.BlastSafePortal.postMessage) {
       window.BlastSafePortal.postMessage(msg);
@@ -200,9 +207,50 @@ class _CctvPortalWebViewScreenState extends State<CctvPortalWebViewScreen> {
     return;
   }
 
-  var step = 0; // 0=isi pencarian, 1=pilih kartu persis, 2=verifikasi video berjalan
+  var setNativeValue = function(el, val) {
+    var setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value'
+    ).set;
+    setter.call(el, val);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  var findMatchingCard = function() {
+    var cards = document.querySelectorAll('div.cursor-pointer');
+    for (var i = 0; i < cards.length; i++) {
+      var rawTxt = (cards[i].innerText || '').toUpperCase();
+      var lines = rawTxt.split(/\\r?\\n/).map(function(s) {
+        return s.replace(/\\s+/g, ' ').trim();
+      });
+      if (lines.indexOf(normTarget) !== -1) {
+        return cards[i];
+      }
+    }
+    if (targetSourceId !== null) {
+      for (var j = 0; j < cards.length; j++) {
+        if ((cards[j].innerHTML || '').indexOf('cctv_' + targetSourceId) !== -1) {
+          return cards[j];
+        }
+      }
+    }
+    for (var k = 0; k < cards.length; k++) {
+      var cardLines = (cards[k].innerText || '').toUpperCase().split(/\\r?\\n/).map(function(s) {
+        return s.replace(/\\s+/g, ' ').trim();
+      });
+      if (normBase.length > 4 && cardLines.indexOf(normBase) !== -1) {
+        return cards[k];
+      }
+    }
+    return null;
+  };
+
+  var step = 0; // 0=tunggu daftar kamera & isi pencarian, 1=pilih kartu persis, 2=verifikasi video berjalan
   var ticks = 0;
-  var maxTicks = 50; // ~20 detik
+  var searchTicks = 0;
+  var clearedOnce = false;
+  var maxTicks = 55; // ~22 detik
 
   var timer = setInterval(function() {
     ticks++;
@@ -217,45 +265,39 @@ class _CctvPortalWebViewScreenState extends State<CctvPortalWebViewScreen> {
     }
 
     if (step === 0) {
+      var cardsReady = document.querySelectorAll('div.cursor-pointer').length > 0;
+      var directCard = cardsReady ? findMatchingCard() : null;
+      if (directCard) {
+        directCard.scrollIntoView({ block: 'center' });
+        directCard.click();
+        step = 2;
+        post('CAMERA_CLICKED');
+        return;
+      }
       var input = document.querySelector('input[placeholder*="Cari nama kamera"]') ||
                   document.querySelector('input[type="text"]');
-      if (input) {
-        var setter = Object.getOwnPropertyDescriptor(
-          window.HTMLInputElement.prototype,
-          'value'
-        ).set;
-        setter.call(input, targetName.replace(/\\s+/g, ' ').trim());
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
+      if (input && cardsReady) {
+        setNativeValue(input, searchQuery);
         step = 1;
+        searchTicks = 0;
         post('SEARCH_FILLED');
       }
     } else if (step === 1) {
-      var cards = document.querySelectorAll('div.cursor-pointer');
-      var matchedCard = null;
-      for (var i = 0; i < cards.length; i++) {
-        var rawTxt = (cards[i].innerText || '').toUpperCase();
-        var lines = rawTxt.split(/\\r?\\n/).map(function(s) {
-          return s.replace(/\\s+/g, ' ').trim();
-        });
-        if (lines.indexOf(normTarget) !== -1) {
-          matchedCard = cards[i];
-          break;
-        }
-      }
-      if (!matchedCard && targetSourceId !== null) {
-        for (var j = 0; j < cards.length; j++) {
-          if ((cards[j].innerHTML || '').indexOf('cctv_' + targetSourceId) !== -1) {
-            matchedCard = cards[j];
-            break;
-          }
-        }
-      }
+      searchTicks++;
+      var matchedCard = findMatchingCard();
       if (matchedCard) {
         matchedCard.scrollIntoView({ block: 'center' });
         matchedCard.click();
         step = 2;
         post('CAMERA_CLICKED');
+      } else if (!clearedOnce && searchTicks >= 8) {
+        // Jika filter portal tidak cocok karena spasi ganda/tanda kurung, reset pencarian sekali dan cari langsung di daftar.
+        var inputEl = document.querySelector('input[placeholder*="Cari nama kamera"]') ||
+                      document.querySelector('input[type="text"]');
+        if (inputEl) {
+          setNativeValue(inputEl, '');
+        }
+        clearedOnce = true;
       }
     } else if (step === 2) {
       var video = document.querySelector('video');
@@ -329,7 +371,20 @@ class _CctvPortalWebViewScreenState extends State<CctvPortalWebViewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final canBack = await _controller.canGoBack();
+        if (canBack) {
+          await _controller.goBack();
+          return;
+        }
+        if (context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       appBar: BlastAppBar(
         title: widget.camera.name,
         subtitle: widget.camera.providerName.isNotEmpty
@@ -440,6 +495,7 @@ class _CctvPortalWebViewScreenState extends State<CctvPortalWebViewScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }
