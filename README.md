@@ -1,59 +1,184 @@
 # BlastSafe 2.0 — Pantau. Siaga. Lindungi.
 
-**BlastSafe 2.0** (`v2.0.0-rc.1`) adalah aplikasi mobile Android berbasis **Flutter** dan **Supabase Cloud** untuk pemantauan banjir, informasi cuaca resmi **BMKG**, pemetaan lokasi **shelter evakuasi**, pemantauan **CCTV**, **pusat kontak darurat**, serta **pelaporan kondisi lapangan warga** di wilayah **Kota Bandar Lampung**.
+> **By Shandy Tekno** · Aplikasi Informasi Banjir, Cuaca Resmi BMKG, Lokasi Evakuasi, CCTV Jalan, & Pelaporan Warga Kota Bandar Lampung
+
+**BlastSafe 2.0** (`v2.0.0+3`) adalah aplikasi mobile Android berbasis **Flutter** dan **Supabase Cloud** untuk pemantauan banjir, prakiraan cuaca resmi **BMKG** dan **Open-Meteo**, pemetaan **lokasi evakuasi**, pemantauan **CCTV jalan kota**, **pusat kontak darurat**, serta **Forum Warga & pelaporan kondisi lapangan** di wilayah **Kota Bandar Lampung**.
 
 ---
 
-## Fitur Utama
+## Identitas Pengembang
+
+- **Dikembangkan oleh:** **Shandy Tekno**
+- **Repository:** [ShandyTekno/blastsafe_app](https://github.com/ShandyTekno/blastsafe_app.git)
+- **Platform:** Android (`arm64-v8a`, Signed Release APK)
+- **Stack Utama:** Flutter, Provider, Supabase (Auth, PostgREST, Storage, Edge Functions, `pg_cron`, `pg_net`), Firebase Cloud Messaging (HTTP v1), BMKG Open Data, Open-Meteo, OpenStreetMap & OpenRouteService.
+
+---
+
+## Unduh & Instal Aplikasi (Signed Release APK `v2.0.0+3`)
+
+Untuk langsung memasang BlastSafe 2.0 di perangkat Android (64-bit `arm64-v8a`):
+
+- **Unduh APK:** [`blastsafe-v2.0.0-arm64-v8a.apk`](releases/v2.0.0/blastsafe-v2.0.0-arm64-v8a.apk) (`30.8 MB`)
+- **Versi:** `2.0.0+3` (`arm64-v8a`)
+- **SHA-256 Checksum:** `be4cb38413e14a2ed3161df4e1a7ac91991e1b8d434e645b7fe0eaad42f28e63`
+- **Fitur Aktif pada Build:** Google OAuth Sign-In, Firebase Cloud Messaging (FCM), BMKG + Open-Meteo Weather, 16 CCTV WebView Seribu Wajah, Forum Video & Aduan Konten, Admin TOTP MFA. *(Moderasi AI produksi tetap nonaktif/terkontrol secara default.)*
+
+### Cara Instal di HP Android
+1. Unduh file `blastsafe-v2.0.0-arm64-v8a.apk` dari tautan di atas.
+2. Buka file APK di perangkat Android, lalu izinkan **Instal dari sumber ini** jika diminta.
+3. Atau pasang melalui ADB dari komputer:
+   ```powershell
+   adb install -r releases/v2.0.0/blastsafe-v2.0.0-arm64-v8a.apk
+   ```
+
+---
+
+## Arsitektur & Diagram Sistem per Fitur
+
+### 1. Arsitektur Sistem Keseluruhan
+
+```mermaid
+flowchart TD
+    User["Pengguna (Warga / Tamu / Admin)"] --> App["Aplikasi Android Flutter (BlastSafe 2.0)"]
+    App -->|"Auth, RLS, RPC, Storage"| Supa["Supabase Cloud (PostgreSQL + Auth + Storage)"]
+    App -->|"Prakiraan Cuaca 20 Kecamatan"| BMKG["BMKG Open Data (bmkg.go.id/publik/cuaca)"]
+    App -->|"Peluang Hujan Per Jam"| OpenMeteo["Open-Meteo Forecast API"]
+    App -->|"Peta & Rute Evakuasi"| Maps["OpenStreetMap + OpenRouteService"]
+    App -->|"16 CCTV Jalan Protokol"| SeribuWajah["Portal Resmi Seribu Wajah Pemkot"]
+    Supa -->|"Edge Functions (JWT + HMAC)"| Edge["delete-account / route-directions / send-push-fcm / ai-moderate-report"]
+    Edge -->|"FCM HTTP v1"| FCM["Firebase Cloud Messaging"]
+    FCM -->|"Push Notification"| User
+```
+
+---
+
+### 2. Autentikasi, Role Guard, & Penghapusan Akun
+
+Mendukung **Mode Tamu** (akses informasi publik & darurat tanpa login), **Email/Password**, **Google OAuth**, perlindungan role server-side (`user_roles` + RLS), **TOTP MFA (`aal2`)** untuk Administrator, serta penghapusan akun mandiri server-side (`delete-account`).
+
+```mermaid
+flowchart LR
+    Start["Layar Pembuka / Auth Gateway"] --> Choice{"Pilih Metode Masuk"}
+    Choice -->|"Tamu"| Guest["Mode Tamu (Beranda, Peta, Forum Baca, Darurat)"]
+    Choice -->|"Email / Google OAuth"| Auth["Supabase Auth (JWT + PKCE)"]
+    Auth --> Role{"Cek user_roles & MFA"}
+    Role -->|"Warga Terverifikasi"| Warga["WargaShell (5 Tab)"]
+    Role -->|"Admin + AAL2"| Admin["AdminShell (5 Tab)"]
+    Warga -->|"Hapus Akun"| DelFn["Edge Function delete-account"]
+    DelFn -->|"Reautentikasi + Hapus Token, Media & Profil"| Done["Akun & Data Pribadi Dihapus"]
+```
+
+---
+
+### 3. Pemantauan Cuaca Resmi BMKG, Open-Meteo, & Status 20 Kecamatan
+
+Mengambil prakiraan cuaca langsung dari `https://www.bmkg.go.id/publik/cuaca/{adm4}` untuk 20 kecamatan Kota Bandar Lampung secara otomatis (tanpa menunggu Admin), digabung grafik peluang hujan **Open-Meteo**, dengan prioritas tunggal status wilayah: **Darurat (Admin) > Siaga (Admin) > Waspada (BMKG/Peringatan Dini) > Normal (BMKG) > Belum Ada Informasi**.
+
+```mermaid
+flowchart TD
+    Home["Beranda / Monitoring Wilayah"] --> Refresh["PublicDataController.refreshAll()"]
+    Refresh --> SupaDist["Ambil Status Manual Admin (district_statuses)"]
+    Refresh --> Batch["Batching 20 Kecamatan (4 Paralel + Cache 5 Menit)"]
+    Batch --> BMKG["BMKG API (/publik/cuaca/{adm4})"]
+    BMKG --> Resolver["BmkgDistrictStatusResolver"]
+    SupaDist --> Resolver
+    Resolver -->|"Admin Darurat / Siaga"| Manual["Pertahankan Status Manual Admin"]
+    Resolver -->|"Kode 17, 60-65, 95-99"| Waspada["Status: Waspada"]
+    Resolver -->|"Kode 0, 1, 2, 3, 4, 5, 10, 45"| Normal["Status: Normal"]
+    Resolver -->|"Gagal / Tidak Dikenal"| Unknown["Status: Belum Ada Informasi"]
+```
+
+---
+
+### 4. Peta Interaktif, Lokasi Evakuasi, & CCTV WebView
+
+Menampilkan marker **Lokasi Evakuasi** (`Operasional` hijau dan `Belum terkonfirmasi` oranye, dengan foto lokasi jika tersedia), **5 Zona Rawan Banjir**, **Laporan Lapangan 24 Jam**, serta **16 Kamera CCTV Jalan Protokol** terintegrasi portal resmi **Seribu Wajah** via WebView pencarian otomatis.
+
+```mermaid
+flowchart LR
+    Map["Tab Peta Interaktif"] --> Filter["Filter Layer: Semua / Evakuasi / Banjir / Rawan Banjir / Hujan / CCTV"]
+    Filter --> Evac["Lokasi Evakuasi (Operasional & Belum Terkonfirmasi)"]
+    Evac -->|"Petunjuk Arah"| Route["Edge Function route-directions (ORS) / Google Maps"]
+    Filter --> CCTV["16 Kamera CCTV Jalan Protokol"]
+    CCTV -->|"Direct HLS / Gagal"| WebView["WebView Portal Resmi Seribu Wajah (Auto-Search Kamera)"]
+    Filter --> Reports["Laporan Banjir/Hujan Aktif (< 24 Jam)"]
+```
+
+---
+
+### 5. Forum Warga, Pelaporan Lapangan, Aduan Konten, & Moderasi Admin
+
+Warga dapat mengirim laporan foto/video langsung dari kamera + GPS, melihat cuplikan frame video & mengontrol audio lokasi (ikon speaker), mengetuk lokasi postingan ke Peta, melihat profil pengguna lain, serta melaporkan postingan maupun komentar ke Administrator.
+
+```mermaid
+sequenceDiagram
+    participant W as Warga (Flutter)
+    participant S as Supabase (Storage + DB)
+    participant A as Admin Dashboard
+
+    W->>S: Upload Media Privat + Finalize Report (pending_validation)
+    A->>S: Tinjau Antrean Laporan (Foto/Video, Lokasi, Metadata)
+    A->>S: Publikasikan / Verifikasi Resmi / Tolak (Audit Log)
+    S-->>W: Postingan Tampil di Forum & Peta (24 Jam)
+    W->>S: Laporkan Postingan / Komentar (abuse_reports: open)
+    A->>S: Buka Aduan Konten & Komentar (Lihat Detail -> Pertahankan / Hapus)
+    A->>S: Catat Riwayat Aktivitas Administrator (Append-Only)
+```
+
+---
+
+### 6. Otomatisasi Push Notification FCM (Outbox + Worker HMAC)
+
+Event pengumuman resmi (`broadcast_campaigns`) dan notifikasi personal (`notifications`) masuk secara atomik ke `private.fcm_push_outbox` dengan `dedupe_key UNIQUE`, diproses oleh worker `pg_cron` berautentikasi **HMAC-SHA256**, disaring sesuai `user_notification_preferences`, dan mendukung foreground banner, background, terminated, serta deep link.
+
+```mermaid
+sequenceDiagram
+    participant Ev as Trigger DB (broadcast_campaigns / notifications)
+    participant Outbox as private.fcm_push_outbox
+    participant Cron as pg_cron + pg_net (HMAC-SHA256)
+    participant Fn as Edge Function send-push-fcm
+    participant FCM as FCM HTTP v1 -> Android
+
+    Ev->>Outbox: Enqueue Job (dedupe_key UNIQUE)
+    Cron->>Fn: POST process_outbox (JWT + X-Worker-Signature)
+    Fn->>Outbox: claim_fcm_outbox_batch (SKIP LOCKED + Fencing Token)
+    Fn->>Fn: Cek PUSH_FCM_ENABLED, Preferensi User, & Dedupe Token
+    Fn->>FCM: Kirim Push + Deep Link (announcement / report / shelter)
+    Fn->>Outbox: complete_fcm_outbox_job (sent / retry / skipped >24h)
+```
+
+---
+
+### 7. Pusat Darurat & Panduan Mitigasi
+
+Dapat diakses penuh **tanpa login** (Mode Tamu) dengan panduan situasi yang jelas bagi masyarakat awam (kapan menghubungi **SOS 112**, **BPBD**, **BASARNAS**, **PSC 119**, **Pemadam Kebakaran**, atau **Polresta**), pengaduan infrastruktur non-darurat, serta bagikan titik GPS saat ini.
+
+```mermaid
+flowchart LR
+    Darurat["Tab Pusat Darurat (Akses Tanpa Login)"] --> SOS["Tombol SOS 112 (Konfirmasi Panggilan)"]
+    Darurat --> Guide["Panduan Pilih Instansi sesuai Situasi"]
+    Guide --> Instansi["BPBD / BASARNAS / PSC 119 / Damkar / Polresta"]
+    Darurat --> Infra["Kanal Non-Darurat: Dinas PU / DLH / SP4N-LAPOR!"]
+    Darurat --> Share["Bagikan Lokasi GPS Saat Ini"]
+```
+
+---
+
+## Ringkasan Fitur Lengkap
 
 ### 1. Untuk Warga & Tamu
-- **Smart Disaster Monitoring Dashboard (Beranda):**
-  - Status banjir resmi per kecamatan yang ditetapkan Administrator (`Aman`, `Waspada`, `Siaga`, `Bahaya`, atau `Belum Ada Informasi`).
-  - Prakiraan cuaca resmi **BMKG** per kecamatan beserta waktu pembaruan WIB dan fallback cache saat offline.
-  - Ringkasan situasi wilayah (laporan aktif, shelter siap, sisa kapasitas jiwa, CCTV terdaftar), mini map interaktif, shelter terdekat, dan composer cepat untuk membuat laporan.
-- **Peta Interaktif & Navigasi Rute:**
-  - Marker shelter, CCTV, dan laporan banjir/hujan (siklus aktif 24 jam pada layer peta; arsip tetap tersimpan di Forum).
-  - Filter layer kategori (`Semua`, `Shelter`, `Banjir`, `Hujan`, `CCTV`), GPS lokasi saya, dan navigasi rute berkendara / jalan kaki via **OpenRouteService (HeiGIT)** dengan fallback **Google Maps**.
-- **Forum Warga 2.0:**
-  - Diskusi lapangan dengan foto/video dokumentasi, like, komentar bertingkat, bookmark, share, dan pelaporan konten.
-  - Pemisahan yang jelas antara publikasi komunitas/AI dan **Verifikasi Resmi Admin**.
-- **Pelaporan Kondisi Lapangan (Kamera Langsung):**
-  - Pengambilan foto/video langsung dari kamera, pencatatan koordinat GPS kejadian & pengambilan media, serta reverse geocoding alamat otomatis yang dapat disesuaikan manual.
-- **Pusat Darurat & Panduan Mitigasi:**
-  - Dapat diakses **tanpa login** dalam Mode Tamu (`SOS 112`, BPBD Bandar Lampung, BASARNAS, PSC 119, Pemadam Kebakaran, Polresta) serta panduan kesiapsiagaan sebelum, saat, dan setelah banjir.
-- **Profil, Pengaturan Tema, & Privasi:**
-  - Mode Terang & Mode Gelap mandiri, edit profil & avatar (termasuk sinkronisasi avatar Google OAuth), pengecekan username real-time, dan penghapusan akun mandiri server-side (`delete-account`).
+- **Beranda Pemantauan Cerdas:** Status banjir 20 kecamatan (sinkron otomatis dengan BMKG), prakiraan cuaca BMKG + grafik peluang hujan Open-Meteo, ringkasan situasi wilayah, mini map, dan composer cepat laporan.
+- **Peta Interaktif & Rute Evakuasi:** Marker lokasi evakuasi (foto lokasi + status operasional), 5 zona rawan banjir, laporan 24 jam, 16 CCTV jalan protokol, serta rute menuju lokasi evakuasi.
+- **Forum Warga 2.0:** Postingan foto & video (dengan pratinjau frame video & tombol speaker di kanan bawah), lokasi postingan yang dapat diketuk ke Peta, komentar bertingkat, like, bookmark, profil pengguna publik, serta laporkan postingan & komentar.
+- **Pusat Darurat & Panduan:** Kontak darurat ramah awam, pengaduan infrastruktur, dan panduan keselamatan banjir.
+- **Profil & Privasi:** Light/Dark Mode, pilihan font & ukuran teks, preferensi notifikasi granular, edit profil/avatar, dan hapus akun permanen.
 
 ### 2. Untuk Administrator
-- **Dashboard Operasional & Monitoring Wilayah:** Statistik kanonik laporan, shelter, CCTV, pengguna, serta pembaruan status banjir kecamatan.
-- **Moderasi Laporan & Verifikasi Resmi:** Antrean manual, publikasi, verifikasi resmi, penolakan/penghapusan laporan dengan audit log append-only (`admin_audit_logs`).
-- **Pengelolaan Data:** CRUD Shelter (dengan proteksi okupansi aktif), CRUD CCTV beserta uji konektivitas aktual, pengelolaan status akun warga, dan siaran pengumuman.
-- **Keamanan Admin:** Perlindungan Row Level Security (RLS), role server, dan **TOTP MFA (`aal2`)** beserta prosedur pemulihan melalui Supabase Dashboard.
-
----
-
-## Tata Cara Menggunakan Aplikasi
-
-### A. Warga & Tamu
-1. **Membuka Aplikasi:**
-   - Pada layar selamat datang, pilih **Lanjutkan sebagai Tamu** untuk langsung mengakses Beranda, Peta, Forum (baca), Shelter, CCTV, Panduan, dan Pusat Darurat.
-   - Pilih **Masuk dengan Email**, **Lanjutkan dengan Google**, atau **Buat Akun Baru** untuk berkontribusi laporan dan berinteraksi di Forum.
-2. **Memantau Wilayah & Cuaca BMKG:**
-   - Pada tab **Beranda**, ketuk nama kecamatan di header untuk mengganti wilayah pantauan di Bandar Lampung.
-   - Ketuk kartu cuaca BMKG untuk melihat detail prakiraan, atau ketuk **Coba Lagi** jika jaringan sempat terputus.
-3. **Mencari Shelter & Rute di Peta:**
-   - Buka tab **Peta**, pilih filter (`Shelter`, `Banjir`, `Hujan`, `CCTV`), lalu ketuk marker untuk melihat detail kapasitas dan memulai **Petunjuk Arah**.
-4. **Mengirim Laporan Lapangan:**
-   - Ketuk composer **Laporkan kondisi banjir atau hujan di sekitar Anda...** di Beranda (atau **Buat Laporan** di Forum).
-   - Ambil foto/video melalui kamera, pilih kategori, periksa alamat GPS, lalu kirim. Pantau statusnya di **Profil > Laporan Saya**.
-5. **Mengatur Tema & Menghapus Akun:**
-   - Buka tab **Profil > Tampilan** untuk beralih antara **Mode Terang** dan **Mode Gelap**.
-   - Untuk menghapus akun secara permanen, buka **Profil > Pengaturan > Informasi Akun > Hapus Akun**, ketik `HAPUS AKUN`, dan lakukan reautentikasi.
-
-### B. Administrator
-1. Masuk melalui **Masuk dengan Email** menggunakan akun berstatus Administrator.
-2. Aktifkan TOTP MFA melalui **Profil Admin > Pengaturan Keamanan > Aktifkan TOTP MFA** menggunakan aplikasi Authenticator.
-3. Kelola status kecamatan, antrean moderasi laporan, shelter, CCTV, pengumuman, dan pengguna melalui menu navigasi Admin.
+- **Dashboard Operasional:** Statistik kanonik laporan, pengguna, lokasi evakuasi, CCTV, serta **Riwayat Aktivitas Administrator** yang ringkas dan mudah dibaca.
+- **Monitoring Wilayah & Lokasi Evakuasi:** Pembaruan status kecamatan, form modern tambah/edit lokasi evakuasi (foto, 20 kecamatan, mini map + pin interaktif, status operasional, chip fasilitas).
+- **Moderasi Laporan & Aduan Konten:** Antrean laporan, verifikasi resmi, peninjauan **Aduan Konten & Komentar** bergaya flat modern beserta detail sheet, dan audit log append-only.
+- **Keamanan Admin:** RLS server-side, `is_active_admin()`, dan **TOTP MFA (`aal2`)**.
 
 ---
 
@@ -69,27 +194,16 @@
 
 ---
 
-## Unduh & Instal Aplikasi (Signed Release APK `v2.0.0-rc.1`)
-
-Untuk langsung memasang BlastSafe 2.0 di perangkat Android (64-bit `arm64-v8a`):
-
-- **Unduh APK:** [`blastsafe-v2.0.0-rc.1-arm64-v8a.apk`](releases/v2.0.0-rc.1/blastsafe-v2.0.0-rc.1-arm64-v8a.apk) (`30.2 MB`)
-- **Versi:** `2.0.0` (`versionCode: 2002`)
-- **SHA-256 Checksum:** `e4035634f913ca739e56d1610fc5b390761f350ed0949b0416484b3887dc78fd`
-- **Sertifikat Signing:** `CN=BlastSafe, OU=Development, O=BlastSafe, L=Bandar Lampung, ST=Lampung, C=ID`
-
-### Cara Instal di HP Android
-1. Unduh file `blastsafe-v2.0.0-rc.1-arm64-v8a.apk` dari tautan di atas.
-2. Buka file APK di perangkat Android, lalu izinkan **Instal dari sumber ini** jika diminta.
-3. Atau pasang melalui ADB dari komputer:
-   ```powershell
-   adb install -r releases/v2.0.0-rc.1/blastsafe-v2.0.0-rc.1-arm64-v8a.apk
-   ```
-
----
-
-## Dokumentasi Lengkap
+## Dokumentasi Terkait
 - [Catatan Rilis (`RELEASE_NOTES_2.0.md`)](RELEASE_NOTES_2.0.md)
 - [Panduan Pengguna (`USER_GUIDE.md`)](USER_GUIDE.md)
 - [Panduan Administrator (`ADMIN_GUIDE.md`)](ADMIN_GUIDE.md)
-- [Laporan Final Release Acceptance (`testing/fase_12e1_final_acceptance.md`)](testing/fase_12e1_final_acceptance.md)
+- [Laporan Fase 15D.1 — Form Lokasi Evakuasi (`testing/fase_15d1_evacuation_form_report.md`)](testing/fase_15d1_evacuation_form_report.md)
+- [Laporan Fase 15E.1 — Otomatisasi Push Notification (`testing/fase_15e1_fcm_automation_report.md`)](testing/fase_15e1_fcm_automation_report.md)
+
+---
+
+<p align="center">
+  <strong>BlastSafe 2.0 — By Shandy Tekno</strong><br/>
+  Dibangun untuk kesiapsiagaan banjir Kota Bandar Lampung.
+</p>

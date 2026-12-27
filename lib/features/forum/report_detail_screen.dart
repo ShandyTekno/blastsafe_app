@@ -19,6 +19,7 @@ import '../../core/widgets/blast_design_widgets.dart';
 import '../../core/widgets/status_badges.dart';
 import '../../widgets/video_player_widget.dart';
 import '../auth/auth_controller.dart';
+import '../profile/profile_sub_screens.dart';
 import 'forum_controller.dart';
 import 'forum_models.dart';
 
@@ -171,25 +172,61 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                             name: currentPost.authorName,
                             imageUrl: currentPost.authorAvatarUrl,
                             radius: 21,
+                            onTap: () async {
+                              if (!await _guardCitizen(
+                                'melihat profil pengguna lain',
+                              )) {
+                                return;
+                              }
+                              if (!context.mounted) return;
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => PublicUserProfileScreen(
+                                    displayName: currentPost.authorName,
+                                    username: currentPost.authorUsername,
+                                    avatarUrl: currentPost.authorAvatarUrl,
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  currentPost.authorName,
-                                  style: AppTypography.titleS.copyWith(
-                                    color: AppColors.textPrimaryOf(context),
+                            child: GestureDetector(
+                              onTap: () async {
+                                if (!await _guardCitizen(
+                                  'melihat profil pengguna lain',
+                                )) {
+                                  return;
+                                }
+                                if (!context.mounted) return;
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => PublicUserProfileScreen(
+                                      displayName: currentPost.authorName,
+                                      username: currentPost.authorUsername,
+                                      avatarUrl: currentPost.authorAvatarUrl,
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  '@${currentPost.authorUsername} · ${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(currentPost.createdAt.toUtc().add(const Duration(hours: 7)))} WIB',
-                                  style: AppTypography.bodyS.copyWith(
-                                    color: AppColors.textSecondaryOf(context),
+                                );
+                              },
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    currentPost.authorName,
+                                    style: AppTypography.titleS.copyWith(
+                                      color: AppColors.textPrimaryOf(context),
+                                    ),
                                   ),
-                                ),
-                              ],
+                                  Text(
+                                    '@${currentPost.authorUsername} · ${DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(currentPost.createdAt.toUtc().add(const Duration(hours: 7)))} WIB',
+                                    style: AppTypography.bodyS.copyWith(
+                                      color: AppColors.textSecondaryOf(context),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           BlastBadge(
@@ -458,6 +495,25 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                 name: c.authorName,
                                 imageUrl: c.authorAvatarUrl,
                                 radius: 18,
+                                onTap: () async {
+                                  if (!await _guardCitizen(
+                                    'melihat profil pengguna lain',
+                                  )) {
+                                    return;
+                                  }
+                                  if (!context.mounted) return;
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => PublicUserProfileScreen(
+                                        displayName: c.authorName,
+                                        username: c.authorName
+                                            .toLowerCase()
+                                            .replaceAll(' ', ''),
+                                        avatarUrl: c.authorAvatarUrl,
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -498,29 +554,81 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                       ),
                                     ),
                                     const SizedBox(height: 4),
-                                    InkWell(
-                                      onTap: () =>
-                                          setState(() => _replyingTo = c),
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          minHeight: 36,
-                                        ),
-                                        child: Align(
-                                          alignment: Alignment.centerLeft,
-                                          widthFactor: 1,
-                                          child: Text(
-                                            'Balas',
-                                            style:
-                                                AppTypography.labelM.copyWith(
-                                              color: AppColors.textSecondaryOf(
-                                                context,
+                                    Row(
+                                      children: [
+                                        InkWell(
+                                          onTap: () =>
+                                              setState(() => _replyingTo = c),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          child: ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              minHeight: 36,
+                                            ),
+                                            child: Align(
+                                              alignment: Alignment.centerLeft,
+                                              widthFactor: 1,
+                                              child: Text(
+                                                'Balas',
+                                                style: AppTypography.labelM
+                                                    .copyWith(
+                                                  color:
+                                                      AppColors.textSecondaryOf(
+                                                    context,
+                                                  ),
+                                                  fontWeight: FontWeight.w600,
+                                                ),
                                               ),
-                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
                                         ),
-                                      ),
+                                        const SizedBox(width: 16),
+                                        InkWell(
+                                          onTap: () async {
+                                            if (!await _guardCitizen(
+                                              'melaporkan komentar ini',
+                                            )) {
+                                              return;
+                                            }
+                                            if (!context.mounted) return;
+                                            showAbuseReportSheet(
+                                              context,
+                                              targetType: 'comment',
+                                              targetId: c.id,
+                                            );
+                                          },
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          child: ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              minHeight: 36,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.flag_outlined,
+                                                  size: 14,
+                                                  color: AppColors.textMutedOf(
+                                                    context,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  'Laporkan',
+                                                  style: AppTypography.labelM
+                                                      .copyWith(
+                                                    color:
+                                                        AppColors.textMutedOf(
+                                                      context,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                     if (replies.isNotEmpty)
                                       Container(
@@ -612,6 +720,68 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                                                             color: AppColors
                                                                 .textPrimaryOf(
                                                               context,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 2,
+                                                        ),
+                                                        InkWell(
+                                                          onTap: () async {
+                                                            if (!await _guardCitizen(
+                                                              'melaporkan komentar ini',
+                                                            )) {
+                                                              return;
+                                                            }
+                                                            if (!context
+                                                                .mounted) {
+                                                              return;
+                                                            }
+                                                            showAbuseReportSheet(
+                                                              context,
+                                                              targetType:
+                                                                  'comment',
+                                                              targetId: rep.id,
+                                                            );
+                                                          },
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(6),
+                                                          child: Padding(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                              vertical: 4,
+                                                            ),
+                                                            child: Row(
+                                                              mainAxisSize:
+                                                                  MainAxisSize
+                                                                      .min,
+                                                              children: [
+                                                                Icon(
+                                                                  Icons
+                                                                      .flag_outlined,
+                                                                  size: 13,
+                                                                  color: AppColors
+                                                                      .textMutedOf(
+                                                                    context,
+                                                                  ),
+                                                                ),
+                                                                const SizedBox(
+                                                                  width: 4,
+                                                                ),
+                                                                Text(
+                                                                  'Laporkan',
+                                                                  style: AppTypography
+                                                                      .bodyS
+                                                                      .copyWith(
+                                                                    color: AppColors
+                                                                        .textMutedOf(
+                                                                      context,
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              ],
                                                             ),
                                                           ),
                                                         ),

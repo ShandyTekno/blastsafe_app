@@ -19,6 +19,9 @@ import '../../../core/widgets/blast_design_widgets.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_badges.dart';
 import '../../auth/auth_controller.dart';
+import '../../forum/forum_controller.dart';
+import '../../moderation_status/moderation_models.dart';
+import '../../public_data/public_data_controller.dart';
 import 'admin_moderation_controller.dart';
 import 'report_ai_review_detail_screen.dart';
 
@@ -249,8 +252,8 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
               children: [
                 Expanded(
                   child: BlastSecondaryButton(
-                    label: 'Komentar (${mod.reportedComments.length})',
-                    icon: Icons.chat_bubble_outline_rounded,
+                    label: 'Aduan (${mod.reportedComments.length})',
+                    icon: Icons.flag_outlined,
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const CommentModerationScreen(),
@@ -621,87 +624,337 @@ class CommentModerationScreen extends StatelessWidget {
     final auth = context.watch<AuthController>();
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: const BlastAppBar(title: 'Moderasi Komentar'),
+      backgroundColor: AppColors.canvasOf(context),
+      appBar: const BlastAppBar(title: 'Aduan Konten & Komentar'),
       body: mod.reportedComments.isEmpty
           ? const BlastEmptyState(
-              icon: Icons.chat_bubble_outline_rounded,
-              title: 'Tidak Ada Komentar Dilaporkan',
-              description: 'Semua komentar yang dilaporkan telah ditinjau.',
+              icon: Icons.flag_outlined,
+              title: 'Tidak Ada Aduan Terbuka',
+              description: 'Semua aduan postingan dan komentar telah ditinjau.',
             )
           : ListView.separated(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.only(bottom: 24),
               itemCount: mod.reportedComments.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
+              separatorBuilder: (_, __) => const BlastHairlineDivider(indent: 16),
               itemBuilder: (ctx, i) {
                 final c = mod.reportedComments[i];
-                return BlastCard(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                final isPostReport = c.reportId.isNotEmpty;
+                final matchedQueueItem = isPostReport
+                    ? mod.allItems.cast<ModerationQueueItem?>().firstWhere(
+                          (item) => item?.post.id == c.reportId,
+                          orElse: () => null,
+                        )
+                    : null;
+
+                Future<void> handleDismiss() async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final ok = await mod.moderateComment(
+                    comment: c,
+                    admin: auth.session,
+                    remove: false,
+                    reason: 'Tidak melanggar kebijakan',
+                  );
+                  if (!context.mounted) return;
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? 'Aduan ditolak; konten tetap dipertahankan.'
+                            : (mod.errorMessage ?? 'Gagal memproses aduan.'),
+                      ),
+                    ),
+                  );
+                }
+
+                Future<void> handleRemove() async {
+                  final okConfirm = await showBlastConfirmDialog(
+                    context: context,
+                    title: isPostReport
+                        ? 'Hapus Postingan?'
+                        : 'Hapus Komentar?',
+                    message: isPostReport
+                        ? 'Postingan akan disembunyikan dari publik dan dicatat ke audit log.'
+                        : 'Komentar akan disembunyikan dari publik dan dicatat ke audit log.',
+                    confirmLabel: 'Hapus',
+                    isDestructive: true,
+                  );
+                  if (!okConfirm || !context.mounted) return;
+                  final messenger = ScaffoldMessenger.of(context);
+                  final pub = context.read<PublicDataController>();
+                  final forum = context.read<ForumController>();
+                  final ok = await mod.moderateComment(
+                    comment: c,
+                    admin: auth.session,
+                    remove: true,
+                    reason: 'Melanggar pedoman komunitas',
+                  );
+                  if (ok && isPostReport) {
+                    await Future.wait([
+                      pub.refreshAll(),
+                      forum.loadFeed(currentUserId: auth.session.userId),
+                    ]);
+                  }
+                  if (!context.mounted) return;
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? (isPostReport
+                                ? 'Postingan disembunyikan dari publik & dicatat ke audit log.'
+                                : 'Komentar disembunyikan dari publik & dicatat ke audit log.')
+                            : (mod.errorMessage ?? 'Gagal menghapus konten.'),
+                      ),
+                    ),
+                  );
+                }
+
+                void openDetail() {
+                  if (matchedQueueItem != null) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            ReportAiReviewDetailScreen(item: matchedQueueItem),
+                      ),
+                    );
+                    return;
+                  }
+                  showBlastBottomSheet<void>(
+                    context: context,
+                    builder: (sCtx) => Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(c.commentAuthorName, style: AppTypography.titleS),
-                          const Spacer(),
-                          BlastBadge(
-                            label: c.state,
-                            backgroundColor: AppColors.waspadaSoft,
-                            foregroundColor: AppColors.waspadaText,
+                          Row(
+                            children: [
+                              BlastBadge(
+                                label: isPostReport ? 'Postingan' : 'Komentar',
+                                backgroundColor: AppColors.infoSoft,
+                                foregroundColor: AppColors.infoText,
+                              ),
+                              const SizedBox(width: 8),
+                              BlastBadge(
+                                label: 'Menunggu Tinjauan',
+                                backgroundColor: AppColors.waspadaSoft,
+                                foregroundColor: AppColors.waspadaText,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            isPostReport
+                                ? 'Detail Aduan Postingan'
+                                : 'Detail Aduan Komentar',
+                            style: AppTypography.titleL.copyWith(
+                              color: AppColors.textPrimaryOf(sCtx),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'ID: ${isPostReport ? c.reportId : c.commentId}',
+                            style: AppTypography.bodyS.copyWith(
+                              color: AppColors.textMutedOf(sCtx),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceSubtleOf(sCtx),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppColors.hairlineOf(sCtx),
+                              ),
+                            ),
+                            child: Text(
+                              c.commentBody,
+                              style: AppTypography.bodyM.copyWith(
+                                color: AppColors.textPrimaryOf(sCtx),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.bahayaSoft.withOpacity(
+                                AppColors.isDark(sCtx) ? 0.16 : 0.7,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.flag_outlined,
+                                  size: 16,
+                                  color: AppColors.statusBahaya,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Alasan: ${c.abuseReason}',
+                                    style: AppTypography.bodyS.copyWith(
+                                      color: AppColors.statusBahaya,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: BlastSecondaryButton(
+                                  label: 'Pertahankan',
+                                  onPressed: () {
+                                    Navigator.of(sCtx).pop();
+                                    handleDismiss();
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: BlastDestructiveButton(
+                                  label: isPostReport
+                                      ? 'Hapus Postingan'
+                                      : 'Hapus Komentar',
+                                  onPressed: () {
+                                    Navigator.of(sCtx).pop();
+                                    handleRemove();
+                                  },
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(c.commentBody, style: AppTypography.bodyM),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Alasan laporan: ${c.abuseReason}',
-                        style: AppTypography.bodyS.copyWith(
-                          color: AppColors.statusBahaya,
+                    ),
+                  );
+                }
+
+                return InkWell(
+                  onTap: openDetail,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            BlastBadge(
+                              label: isPostReport ? 'Postingan' : 'Komentar',
+                              backgroundColor: AppColors.infoSoft,
+                              foregroundColor: AppColors.infoText,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                DateFormat('dd MMM, HH:mm', 'id_ID')
+                                    .format(c.createdAt.toLocal()),
+                                style: AppTypography.bodyS.copyWith(
+                                  color: AppColors.textMutedOf(context),
+                                ),
+                              ),
+                            ),
+                            const BlastBadge(
+                              label: 'Terbuka',
+                              backgroundColor: AppColors.waspadaSoft,
+                              foregroundColor: AppColors.waspadaText,
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: BlastSecondaryButton(
-                              label: 'Pertahankan',
-                              onPressed: () async {
-                                await mod.moderateComment(
-                                  comment: c,
-                                  admin: auth.session,
-                                  remove: false,
-                                  reason: 'Tidak melanggar kebijakan',
-                                );
-                              },
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSubtleOf(context),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border(
+                              left: BorderSide(
+                                color: AppColors.primaryOf(context),
+                                width: 3,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: BlastDestructiveButton(
-                              label: 'Hapus Komentar',
-                              onPressed: () async {
-                                final ok = await showBlastConfirmDialog(
-                                  context: context,
-                                  title: 'Hapus Komentar?',
-                                  message:
-                                      'Komentar akan disembunyikan dari publik dan dicatat ke audit log.',
-                                  confirmLabel: 'Hapus',
-                                  isDestructive: true,
-                                );
-                                if (!ok) return;
-                                await mod.moderateComment(
-                                  comment: c,
-                                  admin: auth.session,
-                                  remove: true,
-                                  reason: 'Melanggar pedoman komunitas',
-                                );
-                              },
+                          child: Text(
+                            c.commentBody,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.bodyM.copyWith(
+                              color: AppColors.textPrimaryOf(context),
                             ),
                           ),
-                        ],
-                      ),
-                    ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.flag_outlined,
+                              size: 14,
+                              color: AppColors.statusBahaya,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                c.abuseReason,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.bodyS.copyWith(
+                                  color: AppColors.statusBahaya,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: openDetail,
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                minimumSize: const Size(0, 32),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text('Lihat Detail'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: BlastSecondaryButton(
+                                label: 'Pertahankan',
+                                onPressed: handleDismiss,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: BlastDestructiveButton(
+                                label: isPostReport
+                                    ? 'Hapus Postingan'
+                                    : 'Hapus Komentar',
+                                onPressed: handleRemove,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 );
               },

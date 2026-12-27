@@ -516,50 +516,88 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ? Text(
                         'Belum ada aktivitas administrator yang tercatat pada sesi ini.',
                         style: AppTypography.bodyS.copyWith(
-                          color: AppColors.onSurfaceSecondary,
+                          color: AppColors.textSecondaryOf(context),
                         ),
                       )
                     : Column(
-                        children: recentActivities
-                            .take(6)
-                            .map(
-                              (act) => Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: Row(
+                        children: [
+                          for (var i = 0;
+                              i < recentActivities.take(6).length;
+                              i++) ...[
+                            if (i > 0)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 10),
+                                child: BlastHairlineDivider(indent: 48),
+                              ),
+                            Builder(
+                              builder: (ctx) {
+                                final act = recentActivities[i];
+                                final isDark = AppColors.isDark(ctx);
+                                return Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Icon(
-                                      Icons.history_rounded,
-                                      size: 16,
-                                      color: AppColors.primary,
+                                    Container(
+                                      width: 36,
+                                      height: 36,
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? act.color.withOpacity(0.18)
+                                            : act.softColor,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(
+                                        act.icon,
+                                        size: 18,
+                                        color: act.color,
+                                      ),
                                     ),
-                                    const SizedBox(width: 8),
+                                    const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            act.title,
-                                            style: AppTypography.bodyS.copyWith(
-                                              fontWeight: FontWeight.w600,
+                                            act.label,
+                                            style:
+                                                AppTypography.titleS.copyWith(
+                                              color:
+                                                  AppColors.textPrimaryOf(ctx),
                                             ),
                                           ),
+                                          if (act.reason.isNotEmpty) ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              act.reason,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style:
+                                                  AppTypography.bodyS.copyWith(
+                                                color:
+                                                    AppColors.textSecondaryOf(
+                                                  ctx,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                          const SizedBox(height: 3),
                                           Text(
                                             '${act.actor} · ${DateFormat('dd MMM, HH:mm', 'id_ID').format(act.time.toUtc().add(const Duration(hours: 7)))} WIB',
                                             style:
                                                 AppTypography.bodyS.copyWith(
-                                              color: AppColors.onSurfaceSecondary,
+                                              fontSize: 11,
+                                              color: AppColors.textMutedOf(ctx),
                                             ),
                                           ),
                                         ],
                                       ),
                                     ),
                                   ],
-                                ),
-                              ),
-                            )
-                            .toList(),
+                                );
+                              },
+                            ),
+                          ],
+                        ],
                       ),
               ),
             ],
@@ -589,24 +627,140 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     AdminManagementController mgmt,
     AdminModerationController mod,
   ) {
-    final items = <_ActivityPreview>[
+    final raw = <_ActivityPreview>[
       ...mgmt.auditLogs.map(
-        (l) => _ActivityPreview(
-          title: '${l.action} (${l.targetId}): ${l.reason}',
+        (l) => _formatActivity(
+          action: l.action,
+          reason: l.reason,
           actor: l.actorName,
           time: l.createdAt,
         ),
       ),
       ...mod.history.map(
-        (h) => _ActivityPreview(
-          title: '${h.action}: ${h.reason}',
+        (h) => _formatActivity(
+          action: h.action,
+          reason: h.reason,
           actor: h.actorName,
           time: h.createdAt,
         ),
       ),
     ];
-    items.sort((a, b) => b.time.compareTo(a.time));
-    return items;
+    raw.sort((a, b) => b.time.compareTo(a.time));
+
+    final seen = <String>{};
+    final deduped = <_ActivityPreview>[];
+    for (final item in raw) {
+      final minuteBucket = item.time.millisecondsSinceEpoch ~/ 60000;
+      final key = '${item.label}|${item.reason}|$minuteBucket';
+      if (seen.add(key)) {
+        deduped.add(item);
+      }
+    }
+    return deduped;
+  }
+
+  _ActivityPreview _formatActivity({
+    required String action,
+    required String reason,
+    required String actor,
+    required DateTime time,
+  }) {
+    final isUuid = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(actor.trim());
+    final cleanActor =
+        (actor.trim().isEmpty || isUuid) ? 'Admin BlastSafe' : actor.trim();
+
+    final meta = switch (action.trim()) {
+      'remove_comment' => (
+          label: 'Komentar Dihapus',
+          icon: Icons.chat_bubble_outline_rounded,
+          color: AppColors.statusBahaya,
+          soft: AppColors.bahayaSoft,
+        ),
+      'keep_comment' => (
+          label: 'Komentar Dipertahankan',
+          icon: Icons.check_circle_outline_rounded,
+          color: AppColors.statusAman,
+          soft: AppColors.amanSoft,
+        ),
+      'remove' || 'remove_report' => (
+          label: 'Laporan Dihapus',
+          icon: Icons.delete_outline_rounded,
+          color: AppColors.statusBahaya,
+          soft: AppColors.bahayaSoft,
+        ),
+      'dismiss_abuse_report' => (
+          label: 'Aduan Ditolak',
+          icon: Icons.shield_outlined,
+          color: AppColors.outdatedText,
+          soft: AppColors.outdatedSoft,
+        ),
+      'publish_manual' || 'approve_publication' => (
+          label: 'Laporan Dipublikasikan',
+          icon: Icons.publish_rounded,
+          color: AppColors.statusAman,
+          soft: AppColors.amanSoft,
+        ),
+      'official_verify' => (
+          label: 'Laporan Terverifikasi Resmi',
+          icon: Icons.verified_outlined,
+          color: AppColors.primary,
+          soft: AppColors.infoSoft,
+        ),
+      'reject' => (
+          label: 'Laporan Ditolak',
+          icon: Icons.block_outlined,
+          color: AppColors.statusSiaga,
+          soft: AppColors.siagaSoft,
+        ),
+      'update_district_status' => (
+          label: 'Status Kecamatan Diperbarui',
+          icon: Icons.map_outlined,
+          color: AppColors.primary,
+          soft: AppColors.infoSoft,
+        ),
+      'save_shelter' => (
+          label: 'Lokasi Evakuasi Diperbarui',
+          icon: Icons.home_work_outlined,
+          color: AppColors.statusAman,
+          soft: AppColors.amanSoft,
+        ),
+      'delete_shelter' => (
+          label: 'Lokasi Evakuasi Dihapus',
+          icon: Icons.delete_outline_rounded,
+          color: AppColors.statusBahaya,
+          soft: AppColors.bahayaSoft,
+        ),
+      'save_cctv' || 'delete_cctv' => (
+          label: 'Kamera CCTV Diperbarui',
+          icon: Icons.videocam_outlined,
+          color: AppColors.cctv,
+          soft: AppColors.purpleSoft,
+        ),
+      'block_user' || 'unblock_user' => (
+          label: 'Status Akun Pengguna Diubah',
+          icon: Icons.manage_accounts_outlined,
+          color: AppColors.statusWaspada,
+          soft: AppColors.waspadaSoft,
+        ),
+      _ => (
+          label: 'Aktivitas Moderasi',
+          icon: Icons.history_rounded,
+          color: AppColors.primary,
+          soft: AppColors.infoSoft,
+        ),
+    };
+
+    return _ActivityPreview(
+      label: meta.label,
+      reason: reason.trim(),
+      actor: cleanActor,
+      time: time,
+      icon: meta.icon,
+      color: meta.color,
+      softColor: meta.soft,
+    );
   }
 }
 
@@ -617,13 +771,22 @@ class _DayTrend {
 }
 
 class _ActivityPreview {
-  final String title;
+  final String label;
+  final String reason;
   final String actor;
   final DateTime time;
+  final IconData icon;
+  final Color color;
+  final Color softColor;
+
   const _ActivityPreview({
-    required this.title,
+    required this.label,
+    required this.reason,
     required this.actor,
     required this.time,
+    required this.icon,
+    required this.color,
+    required this.softColor,
   });
 }
 

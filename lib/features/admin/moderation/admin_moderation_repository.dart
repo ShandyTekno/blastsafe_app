@@ -187,18 +187,94 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
     try {
       final res = await _client
           .from('abuse_reports')
-          .select('id, target_id, reason, state, created_at')
-          .eq('target_type', 'comment')
+          .select('id, target_type, target_id, reason, state, created_at')
+          .inFilter('target_type', ['comment', 'report'])
+          .eq('state', 'open')
           .order('created_at', ascending: false);
 
-      return (res as List).map((raw) {
-        final m = Map<String, dynamic>.from(raw as Map);
+      final rows = (res as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      if (rows.isEmpty) return [];
+
+      final commentIds = rows
+          .where((r) => r['target_type'] == 'comment')
+          .map((r) => r['target_id'].toString())
+          .toSet()
+          .toList();
+      final reportIds = rows
+          .where((r) => r['target_type'] == 'report')
+          .map((r) => r['target_id'].toString())
+          .toSet()
+          .toList();
+
+      final commentBodies = <String, Map<String, String>>{};
+      if (commentIds.isNotEmpty) {
+        try {
+          final cRows = await _client
+              .from('report_comments')
+              .select('id, report_id, body')
+              .inFilter('id', commentIds);
+          for (final raw in (cRows as List)) {
+            final cm = Map<String, dynamic>.from(raw as Map);
+            commentBodies[cm['id'].toString()] = {
+              'body': cm['body']?.toString() ?? '',
+              'report_id': cm['report_id']?.toString() ?? '',
+            };
+          }
+        } catch (_) {}
+      }
+
+      final reportDescs = <String, String>{};
+      if (reportIds.isNotEmpty) {
+        try {
+          final rRows = await _client
+              .from('report_capture_metadata')
+              .select('report_id, description')
+              .inFilter('report_id', reportIds);
+          for (final raw in (rRows as List)) {
+            final rm = Map<String, dynamic>.from(raw as Map);
+            reportDescs[rm['report_id'].toString()] =
+                rm['description']?.toString() ?? '';
+          }
+        } catch (_) {}
+
+        final missingIds = reportIds
+            .where((id) => (reportDescs[id] ?? '').trim().isEmpty)
+            .toList();
+        if (missingIds.isNotEmpty) {
+          try {
+            final legRows = await _client
+                .from('laporan')
+                .select('id, deskripsi')
+                .inFilter('id', missingIds);
+            for (final raw in (legRows as List)) {
+              final lm = Map<String, dynamic>.from(raw as Map);
+              reportDescs[lm['id'].toString()] =
+                  lm['deskripsi']?.toString() ?? '';
+            }
+          } catch (_) {}
+        }
+      }
+
+      return rows.map((m) {
+        final targetType = m['target_type']?.toString() ?? 'comment';
+        final targetId = m['target_id'].toString();
+        final isReport = targetType == 'report';
+        final bodyPreview = isReport
+            ? (reportDescs[targetId]?.isNotEmpty == true
+                ? reportDescs[targetId]!
+                : 'Postingan dilaporkan (#$targetId)')
+            : (commentBodies[targetId]?['body']?.isNotEmpty == true
+                ? commentBodies[targetId]!['body']!
+                : 'Komentar dilaporkan (#$targetId)');
+
         return ReportedCommentItem(
           abuseReportId: m['id'].toString(),
-          commentId: m['target_id'].toString(),
-          reportId: '',
-          commentBody: 'Komentar dilaporkan (#${m['target_id']})',
-          commentAuthorName: 'Warga',
+          commentId: isReport ? '' : targetId,
+          reportId: isReport ? targetId : '',
+          commentBody: bodyPreview,
+          commentAuthorName: isReport ? 'Postingan Warga' : 'Komentar Warga',
           abuseReason: m['reason']?.toString() ?? '',
           state: m['state']?.toString() ?? 'open',
           createdAt:
@@ -451,7 +527,15 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
     required bool remove,
     required String reason,
   }) async {
-    try {
+    if (comment.reportId.isNotEmpty) {
+      if (remove) {
+        await removeReport(
+          reportId: comment.reportId,
+          actorId: actorId,
+          reason: reason,
+        );
+      }
+    } else {
       await _client.rpc(
         'admin_moderate_comment',
         params: {
@@ -460,10 +544,10 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
           'p_reason': reason,
         },
       );
-      await _client
-          .from('abuse_reports')
-          .update({'state': remove ? 'resolved' : 'dismissed', 'reviewer_id': actorId})
-          .eq('id', comment.abuseReportId);
-    } catch (_) {}
+    }
+    await _client
+        .from('abuse_reports')
+        .update({'state': remove ? 'resolved' : 'dismissed', 'reviewer_id': actorId})
+        .eq('id', comment.abuseReportId);
   }
 }

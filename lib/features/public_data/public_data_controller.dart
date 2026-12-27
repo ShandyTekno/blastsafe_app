@@ -346,6 +346,7 @@ class PublicDataController extends ChangeNotifier {
       );
     }
     unawaited(refreshGpsAndWeather());
+    unawaited(refreshAllDistrictWeatherStatuses());
   }
 
   Future<void> refreshGpsAndWeather() {

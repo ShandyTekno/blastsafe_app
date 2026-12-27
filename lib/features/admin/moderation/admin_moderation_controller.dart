@@ -362,27 +362,44 @@ class AdminModerationController extends ChangeNotifier {
     required String reason,
   }) async {
     if (!admin.isAdmin || reason.trim().isEmpty) return false;
-    await _repo.moderateComment(
-      comment: comment,
-      actorId: admin.userId ?? 'admin',
-      remove: remove,
-      reason: reason.trim(),
-    );
-    _reportedComments = _reportedComments
-        .map(
-          (c) => c.abuseReportId == comment.abuseReportId
-              ? c.copyWith(state: remove ? 'resolved' : 'dismissed')
-              : c,
-        )
-        .toList();
-    _recordAudit(
-      reportId: comment.commentId,
-      actorName: admin.displayName ?? 'Admin',
-      action: remove ? 'remove_comment' : 'keep_comment',
-      reason: reason.trim(),
-    );
-    notifyListeners();
-    return true;
+    try {
+      _errorMessage = null;
+      await _repo.moderateComment(
+        comment: comment,
+        actorId: admin.userId ?? 'admin',
+        remove: remove,
+        reason: reason.trim(),
+      );
+      _reportedComments = _reportedComments
+          .where((c) => c.abuseReportId != comment.abuseReportId)
+          .toList();
+      if (remove && comment.reportId.isNotEmpty) {
+        _queue = _queue.map((item) {
+          if (item.post.id != comment.reportId) return item;
+          return item.copyWith(
+            post: item.post.copyWith(
+              publicationState: PublicationState.removed,
+            ),
+          );
+        }).toList();
+      }
+      _recordAudit(
+        reportId: comment.reportId.isNotEmpty
+            ? comment.reportId
+            : comment.commentId,
+        actorName: admin.displayName ?? 'Admin',
+        action: comment.reportId.isNotEmpty
+            ? (remove ? 'remove_report' : 'dismiss_abuse_report')
+            : (remove ? 'remove_comment' : 'keep_comment'),
+        reason: reason.trim(),
+      );
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = 'Gagal memproses aduan: $e';
+      notifyListeners();
+      return false;
+    }
   }
 
   List<ModerationQueueItem> _buildDemo11dFixtures() {

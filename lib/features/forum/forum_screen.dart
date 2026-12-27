@@ -337,6 +337,7 @@ class _ForumScreenV2State extends State<ForumScreenV2> {
                                               PublicUserProfileScreen(
                                             displayName: post.authorName,
                                             username: post.authorUsername,
+                                            avatarUrl: post.authorAvatarUrl,
                                           ),
                                         ),
                                       );

@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_typography.dart';
+import '../../core/models/blast_models.dart';
 import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/app_form_field.dart';
 import '../../core/widgets/app_header.dart';
@@ -464,6 +465,7 @@ class _SavedReportsScreenState extends State<SavedReportsScreen> {
 class PublicUserProfileScreen extends StatelessWidget {
   final String displayName;
   final String username;
+  final String? avatarUrl;
   final String bio;
   final int totalPublicReports;
   final int verifiedPublicReports;
@@ -472,6 +474,7 @@ class PublicUserProfileScreen extends StatelessWidget {
     super.key,
     required this.displayName,
     required this.username,
+    this.avatarUrl,
     this.bio = '',
     this.totalPublicReports = 0,
     this.verifiedPublicReports = 0,
@@ -479,9 +482,29 @@ class PublicUserProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final feed = context.watch<ForumController>().allPublicPosts;
+    final userPosts = feed
+        .where(
+          (p) =>
+              (username.isNotEmpty && p.authorUsername == username) ||
+              (displayName.isNotEmpty && p.authorName == displayName),
+        )
+        .toList();
+    final effectiveTotal =
+        totalPublicReports > 0 ? totalPublicReports : userPosts.length;
+    final effectiveVerified = verifiedPublicReports > 0
+        ? verifiedPublicReports
+        : userPosts
+            .where(
+              (p) => p.officialVerification == OfficialVerification.verified,
+            )
+            .length;
+
     return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: BlastAppBar(title: '@$username'),
+      backgroundColor: AppColors.canvasOf(context),
+      appBar: BlastAppBar(
+        title: username.isNotEmpty ? '@$username' : displayName,
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -495,22 +518,40 @@ class PublicUserProfileScreen extends StatelessWidget {
                     CircleAvatar(
                       radius: 28,
                       backgroundColor: AppColors.primaryContainer,
-                      child: Text(
-                        displayName.isNotEmpty
-                            ? displayName[0].toUpperCase()
-                            : 'W',
-                        style: AppTypography.headlineM.copyWith(
-                          color: AppColors.primary,
-                        ),
-                      ),
+                      backgroundImage: (avatarUrl != null &&
+                              avatarUrl!.startsWith('http'))
+                          ? CachedNetworkImageProvider(avatarUrl!)
+                          : null,
+                      child: (avatarUrl == null ||
+                              !avatarUrl!.startsWith('http'))
+                          ? Text(
+                              displayName.isNotEmpty
+                                  ? displayName[0].toUpperCase()
+                                  : 'W',
+                              style: AppTypography.headlineM.copyWith(
+                                color: AppColors.primary,
+                              ),
+                            )
+                          : null,
                     ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(displayName, style: AppTypography.titleL),
-                          Text('@$username', style: AppTypography.bodyS),
+                          Text(
+                            displayName,
+                            style: AppTypography.titleL.copyWith(
+                              color: AppColors.textPrimaryOf(context),
+                            ),
+                          ),
+                          if (username.isNotEmpty)
+                            Text(
+                              '@$username',
+                              style: AppTypography.bodyS.copyWith(
+                                color: AppColors.textSecondaryOf(context),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -529,8 +570,10 @@ class PublicUserProfileScreen extends StatelessWidget {
                       child: Column(
                         children: [
                           Text(
-                            '$totalPublicReports',
-                            style: AppTypography.titleL,
+                            '$effectiveTotal',
+                            style: AppTypography.titleL.copyWith(
+                              color: AppColors.textPrimaryOf(context),
+                            ),
                           ),
                           const Text(
                             'Laporan Publik',
@@ -543,7 +586,7 @@ class PublicUserProfileScreen extends StatelessWidget {
                       child: Column(
                         children: [
                           Text(
-                            '$verifiedPublicReports',
+                            '$effectiveVerified',
                             style: AppTypography.titleL.copyWith(
                               color: AppColors.statusAman,
                             ),
@@ -561,12 +604,42 @@ class PublicUserProfileScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          const BlastEmptyState(
-            icon: Icons.article_outlined,
-            title: 'Riwayat Laporan Publik',
-            description:
-                'Hanya laporan berstatus publik milik pengguna ini yang ditampilkan di sini.',
-          ),
+          if (userPosts.isEmpty)
+            const BlastEmptyState(
+              icon: Icons.article_outlined,
+              title: 'Riwayat Laporan Publik',
+              description:
+                  'Hanya laporan berstatus publik milik pengguna ini yang ditampilkan di sini.',
+            )
+          else
+            ...userPosts.map(
+              (p) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: BlastCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        p.description,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodyM.copyWith(
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        p.location,
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.textSecondaryOf(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

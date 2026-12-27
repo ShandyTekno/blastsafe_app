@@ -181,25 +181,45 @@ class BlastFeedPost extends StatelessWidget {
 
                       // ── LOKASI & BADGE SUMBER/VERIFIKASI TERPISAH ────────
                       const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.location_on_outlined,
-                            size: 14,
-                            color: AppColors.textSecondaryOf(context),
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              locationLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.bodyS.copyWith(
-                                color: AppColors.textSecondaryOf(context),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: hasMapCoordinates ? onTapMap : null,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.location_on_outlined,
+                                size: 14,
+                                color: hasMapCoordinates
+                                    ? AppColors.primaryOf(context)
+                                    : AppColors.textSecondaryOf(context),
                               ),
-                            ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  locationLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.bodyS.copyWith(
+                                    color: hasMapCoordinates
+                                        ? AppColors.primaryOf(context)
+                                        : AppColors.textSecondaryOf(context),
+                                    fontWeight: hasMapCoordinates
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
+                                ),
+                              ),
+                              if (hasMapCoordinates)
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 16,
+                                  color: AppColors.primaryOf(context),
+                                ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Wrap(
