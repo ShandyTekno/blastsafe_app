@@ -1,6 +1,55 @@
-# BlastSafe 2.0 — Pantau. Siaga. Lindungi.
+<div align="center">
 
-> **By Shandy Tekno** · Aplikasi Informasi Banjir, Cuaca Resmi BMKG, Lokasi Evakuasi, CCTV Jalan, & Pelaporan Warga Kota Bandar Lampung
+<h1>BLASTSAFE 2.0</h1>
+
+<h3>Pantau. Siaga. Lindungi.</h3>
+
+<p>
+  Platform Informasi Banjir, Cuaca Resmi BMKG, Lokasi Evakuasi, CCTV Jalan Kota, dan Pelaporan Warga untuk Kesiapsiagaan Kota Bandar Lampung.
+</p>
+
+<p><strong>By Shandy Tekno dengan Tim</strong></p>
+
+<p>
+  <img src="https://img.shields.io/badge/FLUTTER-3.X-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter" />
+  <img src="https://img.shields.io/badge/DART-3.X-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart" />
+  <img src="https://img.shields.io/badge/SUPABASE-CLOUD-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase" />
+  <img src="https://img.shields.io/badge/POSTGRESQL-RLS%20%2B%20CRON-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/FIREBASE-FCM%20HTTP%20v1-FFCA28?style=for-the-badge&logo=firebase&logoColor=black" alt="Firebase FCM" />
+  <img src="https://img.shields.io/badge/OPENSTREETMAP-FLUTTER__MAP-7EBC6F?style=for-the-badge&logo=openstreetmap&logoColor=white" alt="OpenStreetMap" />
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/Version-2.0.0%2B3-2563EB?style=flat-square" alt="Version 2.0.0+3" />
+  <img src="https://img.shields.io/badge/Platform-Android%20arm64--v8a-16A34A?style=flat-square" alt="Android arm64-v8a" />
+  <img src="https://img.shields.io/badge/Cakupan-20%20Kecamatan%20Bandar%20Lampung-0EA5E9?style=flat-square" alt="20 Kecamatan" />
+  <img src="https://img.shields.io/badge/Security-RLS%20%2B%20Admin%20TOTP%20MFA-475569?style=flat-square" alt="Security" />
+</p>
+
+<p>
+  <a href="#ringkasan">Ringkasan</a> ·
+  <a href="#fitur-unggulan">Fitur</a> ·
+  <a href="#arsitektur--diagram-sistem-per-fitur">Arsitektur</a> ·
+  <a href="#teknologi-yang-digunakan">Tech Stack</a> ·
+  <a href="#unduh--instal-aplikasi-signed-release-apk-v2003">Unduh APK</a> ·
+  <a href="#tampilan-aplikasi">Tampilan</a>
+</p>
+
+</div>
+
+---
+
+## Ringkasan
+
+**BlastSafe 2.0** (`v2.0.0+3`) dirancang khusus untuk kesiapsiagaan dan pemantauan banjir di **Kota Bandar Lampung**. Aplikasi ini menyatukan prakiraan cuaca resmi **BMKG** dan peluang hujan **Open-Meteo**, peta interaktif **lokasi evakuasi**, **16 kamera CCTV jalan protokol**, **pusat kontak darurat**, serta **Forum Warga & pelaporan lapangan** dalam satu antarmuka Android modern berbasis **Flutter** dan **Supabase Cloud**.
+
+> Berhenti mengandalkan informasi banjir yang terpecah-pecah dan lambat. Pantau cuaca resmi, cek kondisi jalan via CCTV, temukan lokasi evakuasi, dan laporkan kondisi lapangan dalam satu sistem terpadu.
+
+- **Dikembangkan oleh:** **By Shandy Tekno dengan Tim**
+- **Prototype UI/UX (Google Stitch):** [Stitch Project — BlastSafe](https://stitch.google.com/projects/1576184048557095763)
+- **Acuan BlastSafe v1:** [Alvin-azrian/blastsafe](https://github.com/Alvin-azrian/blastsafe.git)
+- **Repository BlastSafe 2.0:** [ShandyTekno/blastsafe_app](https://github.com/ShandyTekno/blastsafe_app.git)
+- **Platform:** Android (`arm64-v8a`, Signed Release APK)
 
 ---
 
@@ -16,22 +65,6 @@
 | **Peta & Navigasi** | OpenStreetMap (`flutter_map`, `latlong2`) & OpenRouteService (`route-directions`) |
 | **CCTV & Media** | WebView Portal Resmi Seribu Wajah Pemkot, `video_player`, `image_picker`, `cached_network_image` |
 | **Desain & Prototyping** | Google Stitch (`Plus Jakarta Sans`, Material 3, Light & Dark Mode) |
-
----
-
-## Deskripsi Aplikasi
-
-**BlastSafe 2.0** (`v2.0.0+3`) adalah aplikasi mobile Android berbasis **Flutter** dan **Supabase Cloud** untuk pemantauan banjir, prakiraan cuaca resmi **BMKG** dan **Open-Meteo**, pemetaan **lokasi evakuasi**, pemantauan **CCTV jalan kota**, **pusat kontak darurat**, serta **Forum Warga & pelaporan kondisi lapangan** di wilayah **Kota Bandar Lampung**.
-
----
-
-## Identitas & Tautan Acuan
-
-- **Dikembangkan oleh:** **Shandy Tekno**
-- **Prototype UI/UX (Google Stitch):** [Stitch Project — BlastSafe](https://stitch.google.com/projects/1576184048557095763)
-- **Acuan BlastSafe v1:** [Alvin-azrian/blastsafe](https://github.com/Alvin-azrian/blastsafe.git)
-- **Repository BlastSafe 2.0:** [ShandyTekno/blastsafe_app](https://github.com/ShandyTekno/blastsafe_app.git)
-- **Platform:** Android (`arm64-v8a`, Signed Release APK)
 
 ---
 
@@ -185,7 +218,7 @@ flowchart LR
 
 ---
 
-## Ringkasan Fitur Lengkap
+## Fitur Unggulan
 
 ### 1. Untuk Warga & Tamu
 - **Beranda Pemantauan Cerdas:** Status banjir 20 kecamatan (sinkron otomatis dengan BMKG), prakiraan cuaca BMKG + grafik peluang hujan Open-Meteo, ringkasan situasi wilayah, mini map, dan composer cepat laporan.
@@ -228,6 +261,6 @@ flowchart LR
 ---
 
 <p align="center">
-  <strong>BlastSafe 2.0 — By Shandy Tekno</strong><br/>
+  <strong>BlastSafe 2.0 — By Shandy Tekno dengan Tim</strong><br/>
   Dibangun untuk kesiapsiagaan banjir Kota Bandar Lampung.
 </p>
