@@ -3,6 +3,7 @@
 // Memastikan angka shelter, status kecamatan, laporan publik, dan CCTV konsisten di seluruh layar.
 
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -54,6 +55,9 @@ enum MapLayerFilter {
 class PublicDataController extends ChangeNotifier {
   static const String _prefSelectedDistrictKey =
       'blastsafe_selected_district_v1';
+  static const String _prefDistrictBmkgCacheKey =
+      'blastsafe_district_bmkg_cache_v1';
+  static const Duration _districtBmkgCacheMaxAge = Duration(hours: 6);
 
   final PublicDataRepository _repo;
 
@@ -69,6 +73,7 @@ class PublicDataController extends ChangeNotifier {
   PublicReportItem? _focusedReport;
 
   BmkgWeather? _weather;
+  String? _weatherAdm4;
   OpenMeteoForecast? _openMeteo;
   bool _weatherLoading = false;
   bool _weatherFromCache = false;
@@ -96,17 +101,12 @@ class PublicDataController extends ChangeNotifier {
   String get selectedDistrictId => _selectedDistrictId;
 
   DistrictInfo get selectedDistrict {
-    if (_districts.isEmpty) {
-      return const DistrictInfo(
-        id: '18.71.05',
-        name: 'Tanjung Karang Timur',
-        bmkgAdm4Code: '18.71.05.1002',
-        floodLevel: DistrictFloodLevel.unknown,
-      );
-    }
-    return _districts.firstWhere(
+    final source = _districts.isNotEmpty
+        ? _districts
+        : SupabasePublicDataRepository.defaultBandarLampungDistricts;
+    return source.firstWhere(
       (d) => d.id == _selectedDistrictId,
-      orElse: () => _districts.first,
+      orElse: () => source.first,
     );
   }
 
@@ -295,12 +295,47 @@ class PublicDataController extends ChangeNotifier {
     _isLoading = true;
     _loadError = null;
 
-    // Pulihkan kecamatan terakhir yang tersimpan agar cuaca langsung dimuat tanpa menunggu GPS.
+    // Pulihkan kecamatan terakhir & cache status BMKG 20 kecamatan agar Beranda
+    // dan Monitoring Wilayah langsung terisi serta sinkron sejak frame pertama.
+    var cachedDistrictMap = <String, Map<String, dynamic>>{};
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedDistrict = prefs.getString(_prefSelectedDistrictKey);
       if (savedDistrict != null && savedDistrict.trim().isNotEmpty) {
         _selectedDistrictId = savedDistrict.trim();
+      }
+      cachedDistrictMap = _loadDistrictBmkgCacheWithPerAdm4Fallback(prefs);
+      if (_districts.isEmpty && _repo is SupabasePublicDataRepository) {
+        _districts = _mergeCachedBmkgIntoDistricts(
+          SupabasePublicDataRepository.defaultBandarLampungDistricts,
+          cachedDistrictMap,
+        );
+      } else if (_districts.isEmpty && cachedDistrictMap.isNotEmpty) {
+        _districts = _mergeCachedBmkgIntoDistricts(
+          SupabasePublicDataRepository.defaultBandarLampungDistricts,
+          cachedDistrictMap,
+        );
+      }
+
+      // Hydrate cuaca kecamatan terpilih secara instan dari cache lokal jika masih segar (< 6 jam).
+      final selectedAdm4 = selectedDistrict.bmkgAdm4Code;
+      if (_weather == null &&
+          selectedAdm4 != null &&
+          selectedAdm4.isNotEmpty) {
+        final rawWeather = prefs.getString('weather_$selectedAdm4');
+        if (rawWeather != null) {
+          final parsed = BmkgWeather.fromJson(
+            Map<String, dynamic>.from(json.decode(rawWeather) as Map),
+          );
+          if (DateTime.now().difference(parsed.lastUpdated) <
+              _districtBmkgCacheMaxAge) {
+            _weather = parsed;
+            _weatherAdm4 = selectedAdm4;
+            _weatherFromCache = true;
+            _weatherUnavailable = false;
+            _applyWeatherToDistrict(adm4: selectedAdm4, weather: parsed);
+          }
+        }
       }
     } catch (_) {}
 
@@ -322,7 +357,14 @@ class PublicDataController extends ChangeNotifier {
         _repo.fetchAnnouncements(),
       ]).timeout(const Duration(seconds: 12));
 
-      _districts = results[0] as List<DistrictInfo>;
+      _districts = _mergeCachedBmkgIntoDistricts(
+        results[0] as List<DistrictInfo>,
+        cachedDistrictMap,
+        previous: _districts,
+      );
+      if (_weather != null && _weatherAdm4 != null) {
+        _applyWeatherToDistrict(adm4: _weatherAdm4!, weather: _weather!);
+      }
       _shelters = results[1] as List<Shelter>;
       _cctvCameras = results[2] as List<CctvCamera>;
       _publicReports = results[3] as List<PublicReportItem>;
@@ -337,13 +379,17 @@ class PublicDataController extends ChangeNotifier {
     }
 
     await weatherEarlyFuture;
-    if (_weather == null &&
-        selectedDistrict.bmkgAdm4Code != null &&
+    final currentAdm4 = selectedDistrict.bmkgAdm4Code;
+    if ((_weather == null || _weatherAdm4 != currentAdm4) &&
+        currentAdm4 != null &&
         !_weatherLoading) {
       await fetchWeatherForSelectedDistrict().timeout(
         const Duration(seconds: 10),
         onTimeout: () {},
       );
+    } else if (_weather != null && _weatherAdm4 != null) {
+      _applyWeatherToDistrict(adm4: _weatherAdm4!, weather: _weather!);
+      notifyListeners();
     }
     unawaited(refreshGpsAndWeather());
     unawaited(refreshAllDistrictWeatherStatuses());
@@ -352,7 +398,7 @@ class PublicDataController extends ChangeNotifier {
   Future<void> refreshGpsAndWeather() {
     if (_inFlightGpsWeather != null) return _inFlightGpsWeather!;
     final f = _refreshGpsAndWeatherInternal()
-        .timeout(const Duration(seconds: 12), onTimeout: () {})
+        .timeout(const Duration(seconds: 22), onTimeout: () {})
         .whenComplete(() => _inFlightGpsWeather = null);
     _inFlightGpsWeather = f;
     return f;
@@ -372,13 +418,25 @@ class PublicDataController extends ChangeNotifier {
       );
       if (matchedId != null) {
         _selectedDistrictId = matchedId;
+        if (matchedId != previousDistrictId) {
+          notifyListeners();
+          SharedPreferences.getInstance()
+              .then((p) => p.setString(_prefSelectedDistrictKey, matchedId))
+              .catchError((_) => false);
+        }
       }
       _recalculateShelterDistances();
     }
 
-    if (_weather == null || _selectedDistrictId != previousDistrictId) {
+    final targetAdm4 = selectedDistrict.bmkgAdm4Code;
+    if (_weather == null ||
+        _weatherAdm4 != targetAdm4 ||
+        _selectedDistrictId != previousDistrictId) {
       await fetchWeatherForSelectedDistrict();
     } else {
+      if (_weatherAdm4 != null) {
+        _applyWeatherToDistrict(adm4: _weatherAdm4!, weather: _weather!);
+      }
       notifyListeners();
     }
   }
@@ -435,13 +493,13 @@ class PublicDataController extends ChangeNotifier {
       final lat = _gpsPosition?.latitude ?? -5.4292;
       final lng = _gpsPosition?.longitude ?? 105.2615;
 
-      // Jalankan Open-Meteo dan BMKG secara independen agar kegagalan satu API
-      // tidak menghalangi hasil API lainnya.
+      // Jalankan Open-Meteo dan BMKG secara independen agar BMKG langsung
+      // memperbarui cuaca + status kecamatan tanpa menunggu Open-Meteo selesai.
       final Future<OpenMeteoForecast?> openMeteoFuture =
           (_repo is SupabasePublicDataRepository
                   ? OpenMeteoService().fetchForecast(lat: lat, lng: lng)
                   : Future<OpenMeteoForecast?>.value(null))
-              .timeout(const Duration(seconds: 9), onTimeout: () => null)
+              .timeout(const Duration(seconds: 6), onTimeout: () => null)
               .catchError((_) => null);
 
       if (adm4.trim().isEmpty) {
@@ -459,10 +517,10 @@ class PublicDataController extends ChangeNotifier {
         return;
       }
 
-      final Future<WeatherFetchResult> bmkgFuture = _repo
+      final res = await _repo
           .fetchWeatherForAdm4(adm4)
           .timeout(
-            const Duration(seconds: 10),
+            const Duration(seconds: 8),
             onTimeout: () => const WeatherFetchResult(
               isUnavailable: true,
               errorMessage: 'Permintaan prakiraan BMKG melebihi batas waktu.',
@@ -475,17 +533,11 @@ class PublicDataController extends ChangeNotifier {
             ),
           );
 
-      final results = await Future.wait<Object?>([bmkgFuture, openMeteoFuture]);
       if (_weatherRequestSeq != seq) return;
-
-      final res = results[0] as WeatherFetchResult;
-      final nextOpenMeteo = results[1] as OpenMeteoForecast?;
-      if (nextOpenMeteo != null) {
-        _openMeteo = nextOpenMeteo;
-      }
 
       if (res.weather != null) {
         _weather = res.weather;
+        _weatherAdm4 = adm4;
         _weatherFromCache = res.isFromCache;
         _weatherUnavailable = false;
         _weatherError = null;
@@ -499,6 +551,17 @@ class PublicDataController extends ChangeNotifier {
         _weatherFromCache = true;
         _weatherUnavailable = false;
         _weatherError = res.errorMessage;
+      }
+
+      // Lepaskan loading cuaca segera setelah BMKG selesai agar kartu cuaca & status langsung sinkron.
+      _weatherLoading = false;
+      notifyListeners();
+
+      final nextOpenMeteo = await openMeteoFuture;
+      if (_weatherRequestSeq != seq) return;
+      if (nextOpenMeteo != null) {
+        _openMeteo = nextOpenMeteo;
+        notifyListeners();
       }
     } catch (_) {
       if (_weatherRequestSeq != seq) return;
@@ -535,10 +598,11 @@ class PublicDataController extends ChangeNotifier {
       }
       return d;
     }).toList();
+    unawaited(_saveDistrictBmkgCache(_districts));
   }
 
-  /// Pembaruan status otomatis 20 kecamatan dari BMKG dengan batching terbatas (maks 4 paralel)
-  /// dan cache 5 menit agar tidak mengirim request berulang saat widget rebuild.
+  /// Pembaruan status otomatis 20 kecamatan dari BMKG dengan batching terbatas (maks 5 paralel)
+  /// dan cache persisten agar status wilayah tetap tersedia saat aplikasi dibuka ulang.
   Future<void> refreshAllDistrictWeatherStatuses({bool force = false}) {
     if (_inFlightDistrictBatch != null) return _inFlightDistrictBatch!;
     if (!force &&
@@ -547,34 +611,47 @@ class PublicDataController extends ChangeNotifier {
             const Duration(minutes: 5)) {
       return Future.value();
     }
-    final f = _refreshAllDistrictWeatherStatusesInternal()
-        .timeout(const Duration(seconds: 35), onTimeout: () {})
+    final f = _refreshAllDistrictWeatherStatusesInternal(force: force)
+        .timeout(const Duration(seconds: 55), onTimeout: () {})
         .whenComplete(() => _inFlightDistrictBatch = null);
     _inFlightDistrictBatch = f;
     return f;
   }
 
-  Future<void> _refreshAllDistrictWeatherStatusesInternal() async {
+  Future<void> _refreshAllDistrictWeatherStatusesInternal({
+    bool force = false,
+  }) async {
     if (_districts.isEmpty) return;
-    final snapshot = List<DistrictInfo>.from(_districts);
+    // Prioritaskan kecamatan yang sedang dipilih pengguna di urutan pertama.
+    final snapshot = List<DistrictInfo>.from(_districts)
+      ..sort((a, b) {
+        final aSel = a.id == _selectedDistrictId ? 0 : 1;
+        final bSel = b.id == _selectedDistrictId ? 0 : 1;
+        return aSel.compareTo(bSel);
+      });
     final updated = <String, DistrictInfo>{};
 
-    for (var i = 0; i < snapshot.length; i += 4) {
-      final chunk = snapshot.skip(i).take(4).toList();
+    for (var i = 0; i < snapshot.length; i += 5) {
+      final chunk = snapshot.skip(i).take(5).toList();
       await Future.wait(
         chunk.map((d) async {
+          if (!force && _hasFreshBmkgStatus(d, const Duration(minutes: 5))) {
+            return;
+          }
           final adm4 = d.bmkgAdm4Code;
           if (adm4 == null || adm4.trim().isEmpty) {
-            updated[d.id] = BmkgDistrictStatusResolver.applyBmkgWeather(
-              d,
-              bmkgFailed: true,
-            );
+            if (!_hasFreshBmkgStatus(d, _districtBmkgCacheMaxAge)) {
+              updated[d.id] = BmkgDistrictStatusResolver.applyBmkgWeather(
+                d,
+                bmkgFailed: true,
+              );
+            }
             return;
           }
           try {
             final res = await _repo
                 .fetchWeatherForAdm4(adm4)
-                .timeout(const Duration(seconds: 6));
+                .timeout(const Duration(seconds: 7));
             if (res.weather != null) {
               updated[d.id] = BmkgDistrictStatusResolver.applyBmkgWeather(
                 d,
@@ -582,26 +659,146 @@ class PublicDataController extends ChangeNotifier {
                 weatherDesc: res.weather!.description,
                 bmkgUpdatedAt: res.weather!.lastUpdated,
               );
-            } else {
+            } else if (!_hasFreshBmkgStatus(d, _districtBmkgCacheMaxAge)) {
               updated[d.id] = BmkgDistrictStatusResolver.applyBmkgWeather(
                 d,
                 bmkgFailed: true,
               );
             }
           } catch (_) {
-            updated[d.id] = BmkgDistrictStatusResolver.applyBmkgWeather(
-              d,
-              bmkgFailed: true,
-            );
+            if (!_hasFreshBmkgStatus(d, _districtBmkgCacheMaxAge)) {
+              updated[d.id] = BmkgDistrictStatusResolver.applyBmkgWeather(
+                d,
+                bmkgFailed: true,
+              );
+            }
           }
         }),
       );
-      _districts = _districts.map((d) => updated[d.id] ?? d).toList();
-      notifyListeners();
+      if (updated.isNotEmpty) {
+        _districts = _districts.map((d) => updated[d.id] ?? d).toList();
+        notifyListeners();
+      }
     }
 
     _lastDistrictBatchAt = DateTime.now();
+    unawaited(_saveDistrictBmkgCache(_districts));
     notifyListeners();
+  }
+
+  bool _hasFreshBmkgStatus(DistrictInfo d, Duration maxAge) {
+    if (d.statusSource != DistrictStatusSource.bmkgAuto) return false;
+    final updatedAt = d.updatedAt;
+    if (updatedAt == null) return false;
+    return DateTime.now().difference(updatedAt) < maxAge;
+  }
+
+  Map<String, Map<String, dynamic>> _loadDistrictBmkgCacheWithPerAdm4Fallback(
+    SharedPreferences prefs,
+  ) {
+    final map = _decodeDistrictBmkgCache(
+      prefs.getString(_prefDistrictBmkgCacheKey),
+    );
+    for (final d in SupabasePublicDataRepository.defaultBandarLampungDistricts) {
+      if (map.containsKey(d.id)) continue;
+      final adm4 = d.bmkgAdm4Code;
+      if (adm4 == null || adm4.isEmpty) continue;
+      final raw = prefs.getString('weather_$adm4');
+      if (raw == null) continue;
+      try {
+        final parsed = BmkgWeather.fromJson(
+          Map<String, dynamic>.from(json.decode(raw) as Map),
+        );
+        if (DateTime.now().difference(parsed.lastUpdated) <
+            _districtBmkgCacheMaxAge) {
+          map[d.id] = {
+            'code': parsed.weatherCode,
+            'desc': parsed.description.replaceAll(' (Offline)', '').trim(),
+            'updatedAt': parsed.lastUpdated.toIso8601String(),
+          };
+        }
+      } catch (_) {}
+    }
+    return map;
+  }
+
+  Map<String, Map<String, dynamic>> _decodeDistrictBmkgCache(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return {};
+    try {
+      final decoded = json.decode(raw);
+      if (decoded is! Map) return {};
+      final out = <String, Map<String, dynamic>>{};
+      for (final entry in decoded.entries) {
+        if (entry.value is Map) {
+          out[entry.key.toString()] =
+              Map<String, dynamic>.from(entry.value as Map);
+        }
+      }
+      return out;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _saveDistrictBmkgCache(List<DistrictInfo> districts) async {
+    try {
+      final payload = <String, dynamic>{};
+      for (final d in districts) {
+        if (d.statusSource == DistrictStatusSource.bmkgAuto &&
+            d.bmkgWeatherCode != null &&
+            d.updatedAt != null) {
+          payload[d.id] = {
+            'code': d.bmkgWeatherCode,
+            'desc': d.bmkgWeatherDesc,
+            'updatedAt': d.updatedAt!.toIso8601String(),
+          };
+        }
+      }
+      if (payload.isEmpty) return;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefDistrictBmkgCacheKey, json.encode(payload));
+    } catch (_) {}
+  }
+
+  List<DistrictInfo> _mergeCachedBmkgIntoDistricts(
+    List<DistrictInfo> base,
+    Map<String, Map<String, dynamic>> cache, {
+    List<DistrictInfo> previous = const [],
+  }) {
+    final prevById = {for (final d in previous) d.id: d};
+    return base.map((d) {
+      if (d.floodLevel == DistrictFloodLevel.bahaya ||
+          d.floodLevel == DistrictFloodLevel.siaga) {
+        return d.copyWith(statusSource: DistrictStatusSource.adminManual);
+      }
+      final prev = prevById[d.id];
+      if (prev != null && _hasFreshBmkgStatus(prev, _districtBmkgCacheMaxAge)) {
+        return BmkgDistrictStatusResolver.applyBmkgWeather(
+          d,
+          weatherCode: prev.bmkgWeatherCode,
+          weatherDesc: prev.bmkgWeatherDesc,
+          bmkgUpdatedAt: prev.updatedAt,
+        );
+      }
+      final cached = cache[d.id];
+      if (cached != null) {
+        final code = cached['code']?.toString();
+        final desc = cached['desc']?.toString();
+        final updatedAt =
+            DateTime.tryParse(cached['updatedAt']?.toString() ?? '');
+        if (code != null &&
+            updatedAt != null &&
+            DateTime.now().difference(updatedAt) < _districtBmkgCacheMaxAge) {
+          return BmkgDistrictStatusResolver.applyBmkgWeather(
+            d,
+            weatherCode: code,
+            weatherDesc: desc,
+            bmkgUpdatedAt: updatedAt,
+          );
+        }
+      }
+      return d;
+    }).toList();
   }
 
   void setMapLayer(MapLayerFilter layer) {
@@ -623,31 +820,83 @@ class PublicDataController extends ChangeNotifier {
     }
   }
 
+  /// Koordinat pusat 20 kecamatan Kota Bandar Lampung sebagai fallback
+  /// ketika reverse geocoding Nominatim lambat atau tidak mengembalikan nama kecamatan.
+  static const Map<String, (double, double)> _districtCenters = {
+    '18.71.01': (-5.3836, 105.2583), // Kedaton
+    '18.71.02': (-5.3881, 105.2974), // Sukarame
+    '18.71.03': (-5.4105, 105.2371), // Tanjung Karang Barat
+    '18.71.04': (-5.4682, 105.3186), // Panjang
+    '18.71.05': (-5.4150, 105.2764), // Tanjung Karang Timur
+    '18.71.06': (-5.4167, 105.2588), // Tanjung Karang Pusat
+    '18.71.07': (-5.4480, 105.2687), // Teluk Betung Selatan
+    '18.71.08': (-5.4418, 105.2359), // Teluk Betung Barat
+    '18.71.09': (-5.4368, 105.2610), // Teluk Betung Utara
+    '18.71.10': (-5.3676, 105.2422), // Rajabasa
+    '18.71.11': (-5.3663, 105.2804), // Tanjung Senang
+    '18.71.12': (-5.4139, 105.3105), // Sukabumi
+    '18.71.13': (-5.3970, 105.2116), // Kemiling
+    '18.71.14': (-5.3746, 105.2591), // Labuhan Ratu
+    '18.71.15': (-5.3894, 105.2766), // Way Halim
+    '18.71.16': (-5.4071, 105.2179), // Langkapura
+    '18.71.17': (-5.4263, 105.2633), // Enggal
+    '18.71.18': (-5.4063, 105.2886), // Kedamaian
+    '18.71.19': (-5.4622, 105.2557), // Teluk Betung Timur
+    '18.71.20': (-5.4441, 105.2788), // Bumi Waras
+  };
+
   Future<String?> _resolveDistrictIdFromReverseGeocode(
     double lat,
     double lng,
   ) async {
-    final geo = await const ReverseGeocodingService().lookup(lat: lat, lng: lng);
-    if (!geo.success) return null;
+    final districtList = _districts.isNotEmpty
+        ? _districts
+        : SupabasePublicDataRepository.defaultBandarLampungDistricts;
 
-    String normalize(String raw) => raw
-        .toLowerCase()
-        .replaceAll('kecamatan', '')
-        .replaceAll('kec.', '')
-        .replaceAll(RegExp(r'[^a-z0-9]'), '');
+    try {
+      final geo = await const ReverseGeocodingService()
+          .lookup(lat: lat, lng: lng)
+          .timeout(const Duration(seconds: 6));
+      if (geo.success) {
+        String normalize(String raw) => raw
+            .toLowerCase()
+            .replaceAll('kecamatan', '')
+            .replaceAll('kec.', '')
+            .replaceAll(RegExp(r'[^a-z0-9]'), '');
 
-    final candidates = [
-      if (geo.kecamatan.isNotEmpty) normalize(geo.kecamatan),
-      if (geo.formattedAddress.isNotEmpty) normalize(geo.formattedAddress),
-    ].where((s) => s.isNotEmpty).toList();
+        final candidates = [
+          if (geo.kecamatan.isNotEmpty) normalize(geo.kecamatan),
+          if (geo.formattedAddress.isNotEmpty) normalize(geo.formattedAddress),
+        ].where((s) => s.isNotEmpty).toList();
 
-    for (final c in candidates) {
-      for (final d in _districts) {
-        final dn = normalize(d.name);
-        if (dn.isNotEmpty && (c == dn || c.contains(dn))) {
-          return d.id;
+        for (final c in candidates) {
+          for (final d in districtList) {
+            final dn = normalize(d.name);
+            if (dn.isNotEmpty && (c == dn || c.contains(dn))) {
+              return d.id;
+            }
+          }
         }
       }
+    } catch (_) {}
+
+    // Fallback berbasis jarak terdekat ke pusat 20 kecamatan Bandar Lampung (maks 20 km).
+    String? nearestId;
+    var minKm = double.infinity;
+    for (final entry in _districtCenters.entries) {
+      final km = LocationService.distanceInKm(
+        fromLat: lat,
+        fromLng: lng,
+        toLat: entry.value.$1,
+        toLng: entry.value.$2,
+      );
+      if (km < minKm) {
+        minKm = km;
+        nearestId = entry.key;
+      }
+    }
+    if (nearestId != null && minKm <= 20.0) {
+      return nearestId;
     }
     return null;
   }

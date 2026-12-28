@@ -208,17 +208,16 @@ class _CctvListScreenState extends State<CctvListScreen> {
                             const BlastHairlineDivider(indent: 16),
                         itemBuilder: (ctx, i) {
                           final cam = cams[i];
+                          final isPortal =
+                              cam.isActive && hasOfficialPortalUrl(cam);
                           final isOnline =
                               cam.healthStatus == CctvStreamStatus.live ||
-                                  cam.healthStatus == CctvStreamStatus.snapshot;
-                          final isRestricted =
+                                  cam.healthStatus == CctvStreamStatus.snapshot ||
+                                  isPortal;
+                          final isRestricted = !isPortal &&
                               cam.healthStatus == CctvStreamStatus.restricted;
                           return InkWell(
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => CctvDetailScreen(camera: cam),
-                              ),
-                            ),
+                            onTap: () => openCctvCameraScreen(context, cam),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 16,
@@ -285,6 +284,7 @@ class _CctvListScreenState extends State<CctvListScreen> {
                                           children: [
                                             CctvStatusBadge(
                                               status: cam.healthStatus,
+                                              isPortalAvailable: isPortal,
                                             ),
                                             const SizedBox(width: 8),
                                             Expanded(
@@ -320,6 +320,24 @@ class _CctvListScreenState extends State<CctvListScreen> {
       ),
     );
   }
+}
+
+bool hasOfficialPortalUrl(CctvCamera cam) {
+  final portal = cam.officialPortalUrl?.trim() ?? '';
+  if (portal.isNotEmpty) return true;
+  final stream = (cam.streamUrl ?? '').toLowerCase();
+  return stream.contains('seribuwajah');
+}
+
+void openCctvCameraScreen(BuildContext context, CctvCamera cam) {
+  final usePortalWebView = cam.isActive && hasOfficialPortalUrl(cam);
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => usePortalWebView
+          ? CctvPortalWebViewScreen(camera: cam)
+          : CctvDetailScreen(camera: cam),
+    ),
+  );
 }
 
 class CctvDetailScreen extends StatefulWidget {
@@ -426,9 +444,6 @@ class _CctvDetailScreenState extends State<CctvDetailScreen> {
     _controller?.dispose();
     super.dispose();
   }
-
-  static const String _defaultOfficialPortalUrl =
-      'https://seribuwajah.bandarlampungkota.go.id/list';
 
   void _openPortalWebView() {
     Navigator.of(context).push(

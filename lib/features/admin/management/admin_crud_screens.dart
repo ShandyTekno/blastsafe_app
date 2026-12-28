@@ -19,6 +19,7 @@ import '../../../core/widgets/status_badges.dart';
 import '../../../models/app_models.dart';
 import '../../../services/reverse_geocoding_service.dart';
 import '../../auth/auth_controller.dart';
+import '../../cctv/cctv_screens.dart';
 import '../../public_data/public_data_controller.dart';
 import '../moderation/admin_moderation_controller.dart';
 import 'admin_management_controller.dart';
@@ -1731,7 +1732,11 @@ class AdminCctvListScreen extends StatelessWidget {
                               ],
                             ),
                           ),
-                          CctvStatusBadge(status: c.healthStatus),
+                          CctvStatusBadge(
+                            status: c.healthStatus,
+                            isPortalAvailable:
+                                c.isActive && hasOfficialPortalUrl(c),
+                          ),
                         ],
                       ),
                     ),
@@ -1798,6 +1803,9 @@ class _AdminCctvDetailScreenState extends State<AdminCctvDetailScreen> {
                     ),
                     CctvStatusBadge(
                       status: _probeResult?.status ?? current.healthStatus,
+                      isPortalAvailable: _probeResult == null &&
+                          current.isActive &&
+                          hasOfficialPortalUrl(current),
                     ),
                   ],
                 ),
@@ -1839,6 +1847,12 @@ class _AdminCctvDetailScreenState extends State<AdminCctvDetailScreen> {
                 style: AppTypography.bodyS,
               ),
             ),
+          BlastPrimaryButton(
+            label: 'Buka Tayangan CCTV',
+            icon: Icons.videocam_outlined,
+            onPressed: () => openCctvCameraScreen(context, current),
+          ),
+          const SizedBox(height: 10),
           BlastSecondaryButton(
             label: 'Tes Koneksi Aktual',
             icon: Icons.network_check_rounded,
@@ -1915,6 +1929,8 @@ class _AdminCctvFormScreenState extends State<AdminCctvFormScreen> {
   late final TextEditingController _providerCtrl;
   late final TextEditingController _streamUrlCtrl;
   late final TextEditingController _portalUrlCtrl;
+  late final TextEditingController _latCtrl;
+  late final TextEditingController _lngCtrl;
   late String _districtId;
   late String _streamType;
   late bool _isActive;
@@ -1932,12 +1948,17 @@ class _AdminCctvFormScreenState extends State<AdminCctvFormScreen> {
       text: c?.providerName ?? 'Diskominfo Bandar Lampung',
     );
     _streamUrlCtrl = TextEditingController(text: c?.streamUrl ?? '');
-    _portalUrlCtrl = TextEditingController(text: c?.officialPortalUrl ?? '');
+    _portalUrlCtrl = TextEditingController(
+      text: c?.officialPortalUrl ??
+          'https://seribuwajah.bandarlampungkota.go.id/list',
+    );
     _districtId = c?.districtId ?? '18.71.05';
-    _streamType = c?.streamType ?? 'hls';
+    _streamType = c?.streamType ?? 'external';
     _isActive = c?.isActive ?? true;
     _lat = c?.lat ?? -5.4294;
     _lng = c?.lng ?? 105.2619;
+    _latCtrl = TextEditingController(text: _lat.toStringAsFixed(6));
+    _lngCtrl = TextEditingController(text: _lng.toStringAsFixed(6));
   }
 
   @override
@@ -1947,14 +1968,24 @@ class _AdminCctvFormScreenState extends State<AdminCctvFormScreen> {
     _providerCtrl.dispose();
     _streamUrlCtrl.dispose();
     _portalUrlCtrl.dispose();
+    _latCtrl.dispose();
+    _lngCtrl.dispose();
     super.dispose();
   }
 
+  double? _parseCoord(String raw) =>
+      double.tryParse(raw.trim().replaceAll(',', '.'));
+
   Future<void> _pickCoord() async {
+    final initLat = _parseCoord(_latCtrl.text) ?? _lat;
+    final initLng = _parseCoord(_lngCtrl.text) ?? _lng;
+    final safeLat = (initLat >= -90 && initLat <= 90) ? initLat : -5.4294;
+    final safeLng = (initLng >= -180 && initLng <= 180) ? initLng : 105.2619;
+
     final picked = await Navigator.of(context).push<LatLng>(
       MaterialPageRoute<LatLng>(
         builder: (_) => _CoordinatePickerScreen(
-          initial: LatLng(_lat, _lng),
+          initial: LatLng(safeLat, safeLng),
           title: 'Pilih Titik Kamera CCTV',
         ),
       ),
@@ -1963,6 +1994,8 @@ class _AdminCctvFormScreenState extends State<AdminCctvFormScreen> {
       setState(() {
         _lat = picked.latitude;
         _lng = picked.longitude;
+        _latCtrl.text = _lat.toStringAsFixed(6);
+        _lngCtrl.text = _lng.toStringAsFixed(6);
       });
     }
   }
@@ -1971,6 +2004,26 @@ class _AdminCctvFormScreenState extends State<AdminCctvFormScreen> {
     final mgmt = context.read<AdminManagementController>();
     final pub = context.read<PublicDataController>();
     final admin = context.read<AuthController>().session;
+
+    final parsedLat = _parseCoord(_latCtrl.text);
+    final parsedLng = _parseCoord(_lngCtrl.text);
+    if (parsedLat == null ||
+        parsedLng == null ||
+        parsedLat < -90 ||
+        parsedLat > 90 ||
+        parsedLng < -180 ||
+        parsedLng > 180) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Koordinat Latitude/Longitude tidak valid. Gunakan contoh -5.4294 dan 105.2619.',
+          ),
+        ),
+      );
+      return;
+    }
+    _lat = parsedLat;
+    _lng = parsedLng;
 
     final err = mgmt.validateCctvInput(
       name: _nameCtrl.text,
@@ -2051,7 +2104,11 @@ class _AdminCctvFormScreenState extends State<AdminCctvFormScreen> {
         children: [
           TextField(
             controller: _nameCtrl,
-            decoration: const InputDecoration(labelText: 'Nama Kamera CCTV'),
+            decoration: const InputDecoration(
+              labelText: 'Nama Kamera CCTV',
+              helperText:
+                  'Isi persis sesuai nama di portal Seribu Wajah agar WebView mencari otomatis.',
+            ),
           ),
           const SizedBox(height: 12),
           if (districts.isNotEmpty)
@@ -2107,7 +2164,9 @@ class _AdminCctvFormScreenState extends State<AdminCctvFormScreen> {
           TextField(
             controller: _portalUrlCtrl,
             decoration: const InputDecoration(
-              labelText: 'URL Sumber Resmi (Fallback Browser)',
+              labelText: 'URL Sumber Resmi (Portal WebView)',
+              helperText:
+                  'Default portal Seribu Wajah; otomatis dibuka lewat WebView di dalam aplikasi.',
             ),
           ),
           const SizedBox(height: 12),
@@ -2117,12 +2176,58 @@ class _AdminCctvFormScreenState extends State<AdminCctvFormScreen> {
             title: const Text('Kamera Aktif'),
             contentPadding: EdgeInsets.zero,
           ),
+          const SizedBox(height: 8),
+          Text(
+            'Titik Lokasi Kamera (Pilih Peta atau Isi Koordinat)',
+            style: AppTypography.titleS.copyWith(
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: _pickCoord,
-            icon: const Icon(Icons.location_on_outlined),
-            label: Text(
-              'Koordinat Peta: ${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)}',
-            ),
+            icon: const Icon(Icons.map_outlined),
+            label: const Text('Pilih / Geser Titik pada Peta'),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _latCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Latitude',
+                    hintText: '-5.429400',
+                  ),
+                  onChanged: (v) {
+                    final parsed = _parseCoord(v);
+                    if (parsed != null) _lat = parsed;
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _lngCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Longitude',
+                    hintText: '105.261900',
+                  ),
+                  onChanged: (v) {
+                    final parsed = _parseCoord(v);
+                    if (parsed != null) _lng = parsed;
+                  },
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 20),
           BlastPrimaryButton(

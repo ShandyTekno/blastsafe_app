@@ -225,8 +225,16 @@ class SupabasePublicDataRepository implements PublicDataRepository {
         return baseList.map((d) {
           final row = byId[d.id];
           if (row == null) return d;
+          final level =
+              DistrictFloodLevel.fromString(row['level']?.toString());
+          // Hanya status Siaga & Darurat (bahaya) yang merupakan override manual Admin;
+          // status Normal/Waspada disinkronkan otomatis dari BMKG agar tidak menampilkan data lama.
+          final isManualOverride = level == DistrictFloodLevel.bahaya ||
+              level == DistrictFloodLevel.siaga;
+          if (!isManualOverride) return d;
           return d.copyWith(
-            floodLevel: DistrictFloodLevel.fromString(row['level']?.toString()),
+            floodLevel: level,
+            statusSource: DistrictStatusSource.adminManual,
             statusNote: row['note']?.toString(),
             updatedAt: DateTime.tryParse(row['updated_at']?.toString() ?? ''),
           );
@@ -241,18 +249,23 @@ class SupabasePublicDataRepository implements PublicDataRepository {
       if (globalStatus != null) {
         final level =
             DistrictFloodLevel.fromString(globalStatus['status']?.toString());
-        final note = globalStatus['message']?.toString();
-        final updatedAt =
-            DateTime.tryParse(globalStatus['updated_at']?.toString() ?? '');
-        return baseList
-            .map(
-              (d) => d.copyWith(
-                floodLevel: level,
-                statusNote: note,
-                updatedAt: updatedAt,
-              ),
-            )
-            .toList();
+        final isManualOverride = level == DistrictFloodLevel.bahaya ||
+            level == DistrictFloodLevel.siaga;
+        if (isManualOverride) {
+          final note = globalStatus['message']?.toString();
+          final updatedAt =
+              DateTime.tryParse(globalStatus['updated_at']?.toString() ?? '');
+          return baseList
+              .map(
+                (d) => d.copyWith(
+                  floodLevel: level,
+                  statusSource: DistrictStatusSource.adminManual,
+                  statusNote: note,
+                  updatedAt: updatedAt,
+                ),
+              )
+              .toList();
+        }
       }
     } catch (_) {}
 
@@ -551,7 +564,12 @@ class SupabasePublicDataRepository implements PublicDataRepository {
           perm == LocationPermission.deniedForever) {
         return const GpsLocationResult(permissionDenied: true);
       }
-      final pos = await LocationService.getCurrentPosition();
+      Position? pos;
+      try {
+        pos = await LocationService.getCurrentPosition()
+            .timeout(const Duration(seconds: 10));
+      } catch (_) {}
+      pos ??= await Geolocator.getLastKnownPosition();
       return GpsLocationResult(position: pos);
     } catch (_) {
       return const GpsLocationResult(permissionDenied: true);

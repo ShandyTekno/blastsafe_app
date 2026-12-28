@@ -157,16 +157,16 @@ class AuthGuard {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 56,
-              height: 56,
-              decoration: const BoxDecoration(
-                color: AppColors.primaryContainer,
+              width: 64,
+              height: 64,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withOpacity(0.10),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
-                Icons.shield_outlined,
-                color: AppColors.primary,
-                size: 28,
+              child: Image.asset(
+                'assets/images/logo/icon.png',
+                fit: BoxFit.contain,
               ),
             ),
             const SizedBox(height: 14),

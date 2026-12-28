@@ -37,12 +37,16 @@ class DistrictStatusDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final allDistricts = context.watch<PublicDataController>().districts;
+    final liveDistrict = allDistricts.firstWhere(
+      (d) => d.id == district.id,
+      orElse: () => district,
+    );
 
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: BlastAppBar(
         title: 'Status Banjir Wilayah',
-        subtitle: 'Kec. ${district.name}',
+        subtitle: 'Kec. ${liveDistrict.name}',
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -52,25 +56,38 @@ class DistrictStatusDetailScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FloodStatusBadge(level: district.floodLevel, showPrefix: true),
+                FloodStatusBadge(
+                  level: liveDistrict.floodLevel,
+                  showPrefix: true,
+                ),
                 const SizedBox(height: 10),
-                Text('Kec. ${district.name}', style: AppTypography.headlineM),
+                Text(
+                  'Kec. ${liveDistrict.name}',
+                  style: AppTypography.headlineM,
+                ),
                 const SizedBox(height: 8),
                 Text(
-                  (district.statusNote != null &&
-                          district.statusNote!.isNotEmpty)
-                      ? district.statusNote!
-                      : 'Tidak ada catatan tambahan dari petugas admin.',
+                  (liveDistrict.statusNote != null &&
+                          liveDistrict.statusNote!.isNotEmpty)
+                      ? liveDistrict.statusNote!
+                      : (liveDistrict.isManualOverride
+                          ? 'Tidak ada catatan tambahan dari petugas admin.'
+                          : 'Status kewaspadaan wilayah disinkronkan otomatis dari prakiraan cuaca BMKG.'),
                   style: AppTypography.bodyM,
                 ),
                 const SizedBox(height: 12),
                 const Divider(height: 1),
                 const SizedBox(height: 10),
                 SourceLabel(
-                  sourceText: 'Ditetapkan resmi oleh Admin',
-                  timestampText: district.updatedAt != null
+                  sourceText: liveDistrict.isManualOverride
+                      ? 'Ditetapkan resmi oleh Admin'
+                      : (liveDistrict.statusSource ==
+                              DistrictStatusSource.bmkgAuto
+                          ? 'Otomatis · BMKG Resmi'
+                          : 'Menunggu sinkronisasi BMKG'),
+                  timestampText: liveDistrict.updatedAt != null
                       ? DateFormat('dd MMM yyyy, HH:mm', 'id_ID')
-                          .format(district.updatedAt!)
+                          .format(liveDistrict.updatedAt!)
                       : 'Waktu belum tercatat',
                   icon: Icons.verified_user_outlined,
                 ),
@@ -89,7 +106,7 @@ class DistrictStatusDetailScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  _recommendationFor(district.floodLevel),
+                  _recommendationFor(liveDistrict.floodLevel),
                   style: AppTypography.bodyM,
                 ),
               ],

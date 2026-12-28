@@ -215,11 +215,28 @@ class PublicationBadge extends StatelessWidget {
 /// Badge status CCTV yang jujur (LIVE hanya jika stream benar-benar aktif & tervalidasi).
 class CctvStatusBadge extends StatelessWidget {
   final CctvStreamStatus status;
+  final bool isPortalAvailable;
 
-  const CctvStatusBadge({super.key, required this.status});
+  const CctvStatusBadge({
+    super.key,
+    required this.status,
+    this.isPortalAvailable = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    if (isPortalAvailable &&
+        status != CctvStreamStatus.live &&
+        status != CctvStreamStatus.snapshot &&
+        status != CctvStreamStatus.inactive) {
+      return const BlastBadge(
+        label: 'Portal WebView',
+        backgroundColor: AppColors.infoSoft,
+        foregroundColor: AppColors.infoText,
+        icon: Icons.videocam_outlined,
+      );
+    }
+
     final (bg, fg, icon) = switch (status) {
       CctvStreamStatus.live => (
           AppColors.amanSoft,

@@ -221,7 +221,7 @@ void main() {
   group('PublicDataController canonical behavior', () {
     test('unknown status does not default to Aman and stale weather is flagged',
         () async {
-      final repo = MockPublicDataRepository();
+      final repo = MockPublicDataRepository()..simulateWeatherUnavailable = true;
       final pub = PublicDataController(repository: repo);
       await pub.refreshAll();
 
@@ -275,7 +275,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Belum Ada Informasi'), findsOneWidget);
+      expect(find.text('Waspada'), findsOneWidget);
       expect(find.textContaining('Prakiraan BMKG Resmi'), findsOneWidget);
       expect(find.text('Shelter'), findsOneWidget);
       expect(find.text('Lokasi Evakuasi'), findsOneWidget);

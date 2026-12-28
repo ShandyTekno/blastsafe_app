@@ -480,6 +480,81 @@ class PublicUserProfileScreen extends StatelessWidget {
     this.verifiedPublicReports = 0,
   });
 
+  void _openAvatarPreview(BuildContext context) {
+    if (avatarUrl == null || !avatarUrl!.startsWith('http')) return;
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Center(
+                child: InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 4.0,
+                  child: CachedNetworkImage(
+                    imageUrl: avatarUrl!,
+                    fit: BoxFit.contain,
+                    placeholder: (_, __) => const CircularProgressIndicator(
+                      color: Colors.white,
+                    ),
+                    errorWidget: (_, __, ___) => const Icon(
+                      Icons.broken_image_outlined,
+                      color: Colors.white70,
+                      size: 48,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 8,
+                left: 16,
+                right: 8,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.titleM.copyWith(
+                              color: Colors.white,
+                            ),
+                          ),
+                          if (username.isNotEmpty)
+                            Text(
+                              '@$username',
+                              style: AppTypography.bodyS.copyWith(
+                                color: Colors.white70,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Tutup',
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white,
+                        size: 28,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final feed = context.watch<ForumController>().allPublicPosts;
@@ -515,24 +590,30 @@ class PublicUserProfileScreen extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    CircleAvatar(
-                      radius: 28,
-                      backgroundColor: AppColors.primaryContainer,
-                      backgroundImage: (avatarUrl != null &&
+                    GestureDetector(
+                      onTap: (avatarUrl != null &&
                               avatarUrl!.startsWith('http'))
-                          ? CachedNetworkImageProvider(avatarUrl!)
+                          ? () => _openAvatarPreview(context)
                           : null,
-                      child: (avatarUrl == null ||
-                              !avatarUrl!.startsWith('http'))
-                          ? Text(
-                              displayName.isNotEmpty
-                                  ? displayName[0].toUpperCase()
-                                  : 'W',
-                              style: AppTypography.headlineM.copyWith(
-                                color: AppColors.primary,
-                              ),
-                            )
-                          : null,
+                      child: CircleAvatar(
+                        radius: 28,
+                        backgroundColor: AppColors.primaryContainer,
+                        backgroundImage: (avatarUrl != null &&
+                                avatarUrl!.startsWith('http'))
+                            ? CachedNetworkImageProvider(avatarUrl!)
+                            : null,
+                        child: (avatarUrl == null ||
+                                !avatarUrl!.startsWith('http'))
+                            ? Text(
+                                displayName.isNotEmpty
+                                    ? displayName[0].toUpperCase()
+                                    : 'W',
+                                style: AppTypography.headlineM.copyWith(
+                                  color: AppColors.primary,
+                                ),
+                              )
+                            : null,
+                      ),
                     ),
                     const SizedBox(width: 14),
                     Expanded(

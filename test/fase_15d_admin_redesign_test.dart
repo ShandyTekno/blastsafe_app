@@ -15,6 +15,8 @@ import 'package:blastsafe/app/theme/theme_controller.dart';
 import 'package:blastsafe/core/models/blast_models.dart';
 import 'package:blastsafe/core/widgets/blast_design_widgets.dart';
 import 'package:blastsafe/features/admin/management/admin_management_models.dart';
+import 'package:blastsafe/features/auth/auth_controller.dart';
+import 'package:blastsafe/features/auth/auth_repository.dart';
 import 'package:blastsafe/features/public_data/public_data_controller.dart';
 import 'package:blastsafe/features/public_data/public_data_repository.dart';
 import 'package:blastsafe/models/app_models.dart';
@@ -26,7 +28,7 @@ void main() {
 
   group('Fase 15D — BMKG Semi-Automatic District Status & Priority', () {
     test('Maps ALL official BMKG weather codes to Normal / Waspada / Belum Ada Info', () {
-      for (final code in ['0', '1', '2', '3', '4', '10', '45']) {
+      for (final code in ['0', '1', '2', '3', '4', '5', '10', '45']) {
         expect(
           BmkgDistrictStatusResolver.levelFromBmkgCode(code),
           DistrictFloodLevel.aman,
@@ -47,7 +49,7 @@ void main() {
         DistrictFloodLevel.waspada,
       );
 
-      for (final code in ['5', '80', '97', '999', '', null]) {
+      for (final code in ['80', '97', '999', '', null]) {
         expect(
           BmkgDistrictStatusResolver.levelFromBmkgCode(code),
           DistrictFloodLevel.unknown,
@@ -115,11 +117,16 @@ void main() {
   group('Fase 15D — AdminShell Floating Navbar & User Avatar', () {
     testWidgets('AdminShell renders 5 tabs with frosted BackdropFilter overlay',
         (tester) async {
+      final auth = AuthController(repository: _StubAdminAuthRepo());
       await tester.pumpWidget(
-        MaterialApp(
-          theme: BlastSafeTheme.lightTheme,
-          home: AdminShell(
-            pages: List.generate(5, (i) => Center(child: Text('Admin Tab $i'))),
+        ChangeNotifierProvider<AuthController>.value(
+          value: auth,
+          child: MaterialApp(
+            theme: BlastSafeTheme.lightTheme,
+            home: AdminShell(
+              pages:
+                  List.generate(5, (i) => Center(child: Text('Admin Tab $i'))),
+            ),
           ),
         ),
       );
@@ -181,6 +188,14 @@ void main() {
       expect(find.text('Admin Compact UI'), findsOneWidget);
     });
   });
+}
+
+class _StubAdminAuthRepo implements AuthRepository {
+  @override
+  Future<UserSession> restoreSession() async => const UserSession.guest();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Batch20Repo implements PublicDataRepository {

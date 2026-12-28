@@ -76,7 +76,19 @@ class _GuestProfileView extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
               child: Column(
                 children: [
-                  const BlastAvatar(name: 'Tamu', radius: 36),
+                  Container(
+                    width: 72,
+                    height: 72,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withOpacity(0.10),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Image.asset(
+                      'assets/images/logo/icon.png',
+                      fit: BoxFit.contain,
+                    ),
+                  ),
                   const SizedBox(height: 14),
                   Text(
                     'Masuk ke Akun BlastSafe',

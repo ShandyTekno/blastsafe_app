@@ -1,6 +1,7 @@
 // lib/features/admin/monitoring/admin_monitoring_screen.dart
 // Monitoring Wilayah Admin: Peta Monitoring, Daftar Status Kecamatan, Detail Kecamatan, & Ubah Status Banjir.
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
@@ -12,10 +13,14 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../../core/models/blast_models.dart';
 import '../../../core/widgets/app_buttons.dart';
+import '../../../core/widgets/blast_bottom_sheet.dart';
 import '../../../core/widgets/blast_design_widgets.dart';
 import '../../../core/widgets/status_badges.dart';
+import '../../../models/app_models.dart';
 import '../../auth/auth_controller.dart';
+import '../../cctv/cctv_screens.dart';
 import '../../public_data/public_data_controller.dart';
+import '../../shelters/shelter_list_screen.dart';
 import '../management/admin_management_controller.dart';
 
 class AdminMonitoringScreen extends StatefulWidget {
@@ -192,34 +197,229 @@ class _AdminMonitoringMap extends StatelessWidget {
   final PublicDataController pub;
   const _AdminMonitoringMap({required this.pub});
 
+  Widget _shelterFallbackIcon() {
+    return Container(
+      color: AppColors.amanSoft,
+      child: const Icon(
+        Icons.home_work_outlined,
+        size: 20,
+        color: AppColors.statusAman,
+      ),
+    );
+  }
+
+  void _openShelterSheet(BuildContext context, Shelter shelter) {
+    showBlastBottomSheet<void>(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: (shelter.imageUrl != null &&
+                            shelter.imageUrl!.startsWith('http'))
+                        ? CachedNetworkImage(
+                            imageUrl: shelter.imageUrl!,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => _shelterFallbackIcon(),
+                          )
+                        : _shelterFallbackIcon(),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        shelter.name,
+                        style: AppTypography.titleL.copyWith(
+                          color: AppColors.textPrimaryOf(ctx),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      BlastBadge(
+                        label: shelter.isOperational
+                            ? 'Operasional'
+                            : (shelter.isUnconfirmed
+                                ? 'Belum terkonfirmasi'
+                                : 'Nonaktif'),
+                        backgroundColor: shelter.isOperational
+                            ? AppColors.amanSoft
+                            : (shelter.isUnconfirmed
+                                ? AppColors.waspadaSoft
+                                : AppColors.surfaceSubtleOf(ctx)),
+                        foregroundColor: shelter.isOperational
+                            ? AppColors.statusAman
+                            : (shelter.isUnconfirmed
+                                ? AppColors.statusWaspada
+                                : AppColors.textSecondaryOf(ctx)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              shelter.address,
+              style: AppTypography.bodyS.copyWith(
+                color: AppColors.textSecondaryOf(ctx),
+              ),
+            ),
+            const SizedBox(height: 16),
+            BlastPrimaryButton(
+              label: 'Buka Detail Lokasi Evakuasi',
+              icon: Icons.home_work_outlined,
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ShelterDetailScreen(shelter: shelter),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openCctvSheet(BuildContext context, CctvCamera cam) {
+    showBlastBottomSheet<void>(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    cam.name,
+                    style: AppTypography.titleL.copyWith(
+                      color: AppColors.textPrimaryOf(ctx),
+                    ),
+                  ),
+                ),
+                CctvStatusBadge(
+                  status: cam.healthStatus,
+                  isPortalAvailable: cam.isActive && hasOfficialPortalUrl(cam),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              cam.address,
+              style: AppTypography.bodyS.copyWith(
+                color: AppColors.textSecondaryOf(ctx),
+              ),
+            ),
+            const SizedBox(height: 6),
+            SourceLabel(sourceText: 'Penyedia: ${cam.providerName}'),
+            const SizedBox(height: 16),
+            BlastPrimaryButton(
+              label: 'Buka Tayangan CCTV',
+              icon: Icons.videocam_outlined,
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                openCctvCameraScreen(context, cam);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final center = const LatLng(-5.4294, 105.2619);
     final markers = <Marker>[
       ...pub.shelters.map(
-        (s) => Marker(
-          point: LatLng(s.lat, s.lng),
-          width: 36,
-          height: 36,
-          child: Tooltip(
-            message: 'Shelter: ${s.name}',
-            child: const CircleAvatar(
-              backgroundColor: AppColors.statusAman,
-              child: Icon(Icons.home_work, size: 18, color: Colors.white),
+        (s) {
+          final shelterColor = s.isOperational
+              ? AppColors.statusAman
+              : (s.isUnconfirmed
+                  ? AppColors.statusWaspada
+                  : AppColors.textMutedOf(context));
+          return Marker(
+            point: LatLng(s.lat, s.lng),
+            width: 44,
+            height: 44,
+            child: GestureDetector(
+              onTap: () => _openShelterSheet(context, s),
+              child: Tooltip(
+                message: 'Lokasi Evakuasi: ${s.name}',
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: shelterColor,
+                      width: 2.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.18),
+                        blurRadius: 6,
+                      ),
+                    ],
+                  ),
+                  child: ClipOval(
+                    child: (s.imageUrl != null &&
+                            s.imageUrl!.startsWith('http'))
+                        ? CachedNetworkImage(
+                            imageUrl: s.imageUrl!,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => _shelterFallbackIcon(),
+                          )
+                        : _shelterFallbackIcon(),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
       ...pub.cctvCameras.map(
         (c) => Marker(
           point: LatLng(c.lat, c.lng),
-          width: 36,
-          height: 36,
-          child: Tooltip(
-            message: 'CCTV: ${c.name}',
-            child: const CircleAvatar(
-              backgroundColor: AppColors.cctv,
-              child: Icon(Icons.videocam, size: 18, color: Colors.white),
+          width: 40,
+          height: 40,
+          child: GestureDetector(
+            onTap: () => _openCctvSheet(context, c),
+            child: Tooltip(
+              message: 'CCTV: ${c.name}',
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.cctv,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.18),
+                      blurRadius: 6,
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.videocam,
+                  size: 18,
+                  color: Colors.white,
+                ),
+              ),
             ),
           ),
         ),
@@ -266,20 +466,20 @@ class _AdminMonitoringMap extends StatelessWidget {
         Positioned(
           left: 16,
           right: 16,
-          bottom: 16,
+          bottom: MediaQuery.paddingOf(context).bottom + 84,
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.surfaceCard,
+              color: AppColors.canvasOf(context),
               borderRadius: BorderRadius.circular(BlastSafeTheme.radiusMd),
-              border: Border.all(color: AppColors.outline),
+              border: Border.all(color: AppColors.hairlineOf(context)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _LegendDot(
                   color: AppColors.statusAman,
-                  label: 'Shelter (${pub.shelters.length})',
+                  label: 'Evakuasi (${pub.shelters.length})',
                 ),
                 _LegendDot(
                   color: AppColors.cctv,

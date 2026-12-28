@@ -589,7 +589,10 @@ class _MapScreenV2State extends State<MapScreenV2>
             Row(
               children: [
                 Expanded(child: Text(cam.name, style: AppTypography.titleM)),
-                CctvStatusBadge(status: cam.healthStatus),
+                CctvStatusBadge(
+                  status: cam.healthStatus,
+                  isPortalAvailable: cam.isActive && hasOfficialPortalUrl(cam),
+                ),
               ],
             ),
             const SizedBox(height: 4),
@@ -602,11 +605,7 @@ class _MapScreenV2State extends State<MapScreenV2>
               icon: Icons.videocam_outlined,
               onPressed: () {
                 Navigator.of(ctx).pop();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => CctvDetailScreen(camera: cam),
-                  ),
-                );
+                openCctvCameraScreen(context, cam);
               },
             ),
           ],

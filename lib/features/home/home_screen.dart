@@ -337,7 +337,9 @@ class _HomeScreenV2State extends State<HomeScreenV2> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Status banjir ditentukan Admin · Cuaca dari BMKG Resmi',
+                          district.isManualOverride
+                              ? 'Status wilayah ditetapkan Admin · Cuaca dari BMKG Resmi'
+                              : 'Status wilayah & cuaca disinkronkan otomatis dari BMKG Resmi',
                           style: AppTypography.bodyS.copyWith(
                             fontSize: 11,
                             color: AppColors.textMutedOf(context),
