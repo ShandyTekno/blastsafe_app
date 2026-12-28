@@ -76,7 +76,7 @@ Untuk langsung memasang BlastSafe 2.0 di perangkat Android (64-bit `arm64-v8a`):
 
 - **Unduh APK:** [`blastsafe-v2.0.0-arm64-v8a.apk`](releases/v2.0.0/blastsafe-v2.0.0-arm64-v8a.apk) (`30.8 MB`)
 - **Versi:** `2.0.0+3` (`arm64-v8a`)
-- **SHA-256 Checksum:** `be4cb38413e14a2ed3161df4e1a7ac91991e1b8d434e645b7fe0eaad42f28e63`
+- **SHA-256 Checksum:** `65512183ae26de25c0e3362693dd639cc63c6a97a2d0bdd9197ae659b9c90e8b`
 - **Fitur Aktif pada Build:** Google OAuth Sign-In, Firebase Cloud Messaging (FCM), BMKG + Open-Meteo Weather, 16 CCTV WebView Seribu Wajah, Forum Video & Aduan Konten, Admin TOTP MFA. *(Moderasi AI produksi tetap nonaktif/terkontrol secara default.)*
 
 ### Cara Instal di HP Android
