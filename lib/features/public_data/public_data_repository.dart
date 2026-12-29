@@ -522,6 +522,33 @@ class SupabasePublicDataRepository implements PublicDataRepository {
 
   @override
   Future<List<AdminNotification>> fetchAnnouncements() async {
+    try {
+      final rows = await _client
+          .from('notifications')
+          .select('id, title, body, priority, created_at')
+          .eq('is_public_broadcast', true)
+          .order('created_at', ascending: false)
+          .limit(20);
+      final broadcasts = (rows as List)
+          .whereType<Map<String, dynamic>>()
+          .map(
+            (m) => AdminNotification(
+              id: m['id']?.toString() ?? '',
+              title: m['title']?.toString() ?? '',
+              message: m['body']?.toString() ?? '',
+              time: DateTime.tryParse(m['created_at']?.toString() ?? '') ??
+                  DateTime.now(),
+              priority: m['priority']?.toString() ?? 'normal',
+            ),
+          )
+          .where((n) => n.title.isNotEmpty)
+          .toList();
+      if (broadcasts.isNotEmpty) {
+        return broadcasts;
+      }
+    } catch (_) {
+      // Fallback ke tabel notifikasi legacy jika query notifications gagal
+    }
     return _db.getNotifications();
   }
 

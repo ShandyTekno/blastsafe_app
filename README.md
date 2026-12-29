@@ -74,17 +74,17 @@
 
 Untuk langsung memasang BlastSafe 2.0 di perangkat Android (64-bit `arm64-v8a`):
 
-- **Unduh APK:** [`blastsafe-v2.0.0-arm64-v8a.apk`](releases/v2.0.0/blastsafe-v2.0.0-arm64-v8a.apk) (`30.8 MB`)
+- **Unduh APK:** [`blastsafe-v2.0.0-hybrid-ai-fcm-arm64.apk`](releases/v2.0.0/blastsafe-v2.0.0-hybrid-ai-fcm-arm64.apk) (`31.2 MB`)
 - **Versi:** `2.0.0+3` (`arm64-v8a`)
-- **SHA-256 Checksum:** `65512183ae26de25c0e3362693dd639cc63c6a97a2d0bdd9197ae659b9c90e8b`
-- **Fitur Aktif pada Build:** Google OAuth Sign-In, Firebase Cloud Messaging (FCM), BMKG + Open-Meteo Weather, 16 CCTV WebView Seribu Wajah, Forum Video & Aduan Konten, Admin TOTP MFA. *(Moderasi AI produksi tetap nonaktif/terkontrol secara default.)*
+- **SHA-256 Checksum:** `3ed1dea1f00da127b94c17f5fe9ed13f6f5514164501a8104a07f24e9fe4c49a`
+- **Fitur Aktif pada Build:** BlastSafe Hybrid AI V1.0 (Advisory Moderation UI & 7 Kriteria), Google OAuth Sign-In, Firebase Cloud Messaging (FCM Client), Pengumuman Broadcast Sinkron Beranda, BMKG + Open-Meteo Weather, 41 CCTV WebView Seribu Wajah, Forum Video & Aduan Konten, Admin TOTP MFA. *(Auto-publish AI tetap nonaktif; moderasi AI & push FCM server dikendalikan via flag Cloud.)*
 
 ### Cara Instal di HP Android
-1. Unduh file `blastsafe-v2.0.0-arm64-v8a.apk` dari tautan di atas.
+1. Unduh file `blastsafe-v2.0.0-hybrid-ai-fcm-arm64.apk` dari tautan di atas.
 2. Buka file APK di perangkat Android, lalu izinkan **Instal dari sumber ini** jika diminta.
 3. Atau pasang melalui ADB dari komputer:
    ```powershell
-   adb install -r releases/v2.0.0/blastsafe-v2.0.0-arm64-v8a.apk
+   adb install -r releases/v2.0.0/blastsafe-v2.0.0-hybrid-ai-fcm-arm64.apk
    ```
 
 ---
