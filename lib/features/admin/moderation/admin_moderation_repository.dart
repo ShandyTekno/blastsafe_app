@@ -313,27 +313,29 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
   Future<ModerationQueueItem> runAiEvaluation({
     required ModerationQueueItem item,
   }) async {
-    // Fail-closed: jika AI belum dikonfigurasi, JANGAN auto-pass!
+    // Fail-closed: jika AI belum dikonfigurasi, JANGAN auto-pass dan jangan hardcode compliant!
     if (!AppConfig.aiModerationEnabled) {
       return item.copyWith(
         post: item.post.copyWith(
           publicationState: PublicationState.pendingValidation,
           publicationSource: PublicationSource.none,
+          officialVerification: OfficialVerification.unverified,
         ),
         aiAssessment: AiAssessmentSummary(
           idempotencyKey: item.post.id,
           outcome: AiAssessmentOutcome.error,
-          mediaRelevance: 'uncertain',
-          descriptionConsistency: 'uncertain',
-          categoryConsistency: 'uncertain',
-          policyCompliance: 'compliant',
-          spamOrDuplicate: 'clean',
-          metadataConsistency: 'consistent',
+          mediaRelevance: 'not_assessed',
+          descriptionConsistency: 'not_assessed',
+          categoryConsistency: 'not_assessed',
+          policyCompliance: 'not_assessed',
+          spamOrDuplicate: 'not_assessed',
+          metadataConsistency: 'not_assessed',
           uncertaintyFlag: true,
           reasonCodes: const ['AI_PROVIDER_NOT_CONFIGURED'],
           modelVersion: 'none',
           policyVersion: 'v1.0',
           evaluatedAt: DateTime.now(),
+          status: 'fallback_manual',
         ),
       );
     }
@@ -387,61 +389,79 @@ class SupabaseAdminModerationRepository implements AdminModerationRepository {
         throw Exception('Pemeriksaan AI dilewati server ($reason).');
       }
       if (data['in_progress'] == true) {
-        throw Exception('Pemeriksaan AI sedang berjalan; muat ulang sebentar lagi.');
+        throw Exception(
+          'Pemeriksaan AI sedang berjalan; muat ulang sebentar lagi.',
+        );
       }
 
-      final rawAssessment = data['assessment'];
-      if (rawAssessment is! Map) {
-        throw Exception('Data assessment belum tersedia dari server.');
+      // Muat baris ai_assessments aktual yang tersimpan melalui RLS agar
+      // token_usage.hybrid_assessment terbaca lengkap dan jujur.
+      AiAssessmentSummary? summary;
+      try {
+        final savedRow = await _client
+            .from('ai_assessments')
+            .select(
+              'report_id, idempotency_key, outcome, reason_codes, model_version, policy_version, created_at, decision, detected_category, confidence, analysis_reason, status, token_usage',
+            )
+            .eq('report_id', item.post.id)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle()
+            .timeout(const Duration(seconds: 6));
+        if (savedRow != null) {
+          summary = AiAssessmentSummary.fromRow(
+            Map<String, dynamic>.from(savedRow),
+          );
+        }
+      } catch (_) {
+        // Fallback ke payload respons Edge Function jika read-back sementara gagal.
       }
-      final assessmentMap = Map<String, dynamic>.from(rawAssessment);
-      final decision = assessmentMap['decision']?.toString();
-      if (decision == null || decision.isEmpty) {
-        throw Exception('Keputusan AI kosong dari server.');
+
+      if (summary == null) {
+        final rawAssessment = data['assessment'];
+        if (rawAssessment is! Map) {
+          throw Exception('Data assessment belum tersedia dari server.');
+        }
+        final assessmentMap = Map<String, dynamic>.from(rawAssessment);
+        final decision = assessmentMap['decision']?.toString();
+        if (decision == null || decision.isEmpty) {
+          throw Exception('Keputusan AI kosong dari server.');
+        }
+        final isFallback = data['fallback_manual'] == true;
+        final tokenUsage = assessmentMap['token_usage'] ?? data['token_usage'];
+        summary = AiAssessmentSummary.fromRow({
+          ...assessmentMap,
+          'idempotency_key': 'idem_${item.post.id}',
+          'outcome': isFallback
+              ? 'error'
+              : (decision == 'RELEVANT' ? 'pass' : 'review_required'),
+          'reason_codes': [
+            if (data['reason_code'] != null) data['reason_code'].toString(),
+            decision,
+          ],
+          'status': assessmentMap['status']?.toString() ??
+              (isFallback ? 'fallback_manual' : 'completed'),
+          if (tokenUsage != null) 'token_usage': tokenUsage,
+        });
       }
-      final isFallback = data['fallback_manual'] == true;
-      final summary = AiAssessmentSummary(
-        idempotencyKey: 'idem_${item.post.id}',
-        outcome: isFallback
-            ? AiAssessmentOutcome.error
-            : (decision == 'RELEVANT'
-                ? AiAssessmentOutcome.pass
-                : AiAssessmentOutcome.reviewRequired),
-        mediaRelevance: decision == 'RELEVANT'
-            ? 'relevant'
-            : (decision == 'IRRELEVANT' ? 'unrelated' : 'uncertain'),
-        descriptionConsistency: decision == 'RELEVANT' ? 'consistent' : 'uncertain',
-        categoryConsistency: decision == 'RELEVANT' ? 'consistent' : 'uncertain',
-        policyCompliance: 'compliant',
-        spamOrDuplicate: decision == 'IRRELEVANT' ? 'suspected' : 'clean',
-        metadataConsistency: 'consistent',
-        uncertaintyFlag: decision != 'RELEVANT',
-        reasonCodes: [
-          data['reason_code']?.toString() ?? decision,
-        ],
-        modelVersion:
-            assessmentMap['model_version']?.toString() ?? 'gemini-3.5-flash-lite',
-        policyVersion: assessmentMap['policy_version']?.toString() ?? 'v1.1',
-        evaluatedAt: DateTime.now(),
-        decision: decision,
-        detectedCategory: assessmentMap['detected_category']?.toString(),
-        confidence: (assessmentMap['confidence'] as num?)?.toDouble(),
-        analysisReason: assessmentMap['analysis_reason']?.toString(),
-        status: assessmentMap['status']?.toString() ??
-            (isFallback ? 'fallback_manual' : 'completed'),
-      );
 
       final committedState = data['publication_state']?.toString();
-      final isAutoPublished =
-          data['auto_published'] == true || committedState == 'published';
+      // Safety gate: provider hybrid_v1 TIDAK PERNAH auto-publish.
+      final allowAutoPublish = !summary.isHybridProvider &&
+          committedState == 'published' &&
+          data['auto_published'] == true;
+
+      final nextState = allowAutoPublish
+          ? PublicationState.published
+          : (committedState == 'pending_admin'
+              ? PublicationState.pendingAdmin
+              : PublicationState.pendingValidation);
 
       return item.copyWith(
         post: item.post.copyWith(
-          publicationState: isAutoPublished
-              ? PublicationState.published
-              : PublicationState.pendingAdmin,
+          publicationState: nextState,
           publicationSource:
-              isAutoPublished ? PublicationSource.ai : PublicationSource.none,
+              allowAutoPublish ? PublicationSource.ai : PublicationSource.none,
           officialVerification: OfficialVerification.unverified,
         ),
         aiAssessment: summary,

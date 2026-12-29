@@ -66,10 +66,12 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
         final ai = item.aiAssessment;
         final decision = ai?.decision?.toUpperCase();
         final matchesAi = switch (_aiFilterIdx) {
-          1 => decision == 'RELEVANT',
-          2 => decision == 'NEEDS_REVIEW',
+          1 => !((ai?.isHybridProvider) ?? false) && decision == 'RELEVANT',
+          2 => decision == 'NEEDS_REVIEW' ||
+              (ai?.hybridAssessment != null &&
+                  ai?.hybridAssessment?.reviewRoute != 'engine_error_review'),
           3 => decision == 'IRRELEVANT',
-          _ => ai == null || ai.status != 'completed',
+          _ => ai == null || ai.status != 'completed' || ai.isAiUnavailable,
         };
         if (!matchesAi) return false;
       }
@@ -331,6 +333,35 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
               ),
             ],
             const SizedBox(height: 14),
+            if (mod.errorMessage != null) ...[
+              BlastCard(
+                color: AppColors.bahayaSoft.withValues(alpha: 0.65),
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      color: AppColors.bahayaText,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        mod.errorMessage!,
+                        style: AppTypography.bodyS.copyWith(
+                          color: AppColors.bahayaText,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: mod.loadAll,
+                      child: const Text('Coba Lagi'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             if (mod.isLoading && items.isEmpty)
               const BlastLoadingSkeleton(itemCount: 3, itemHeight: 110)
             else if (items.isEmpty)
@@ -492,6 +523,26 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                               _buildAiDecisionBadge(item.aiAssessment!),
                           ],
                         ),
+                        if (item.aiAssessment?.hybridAssessment != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Perlu pemeriksaan admin · ${item.aiAssessment!.hybridAssessment!.criteriaNotAssessed}/${item.aiAssessment!.hybridAssessment!.criteriaTotal} kriteria belum dinilai',
+                            style: AppTypography.bodyS.copyWith(
+                              fontSize: 11.5,
+                              color: AppColors.textSecondaryOf(context),
+                            ),
+                          ),
+                        ] else if (item.aiAssessment?.isAiUnavailable ==
+                            true) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Analisis AI belum tersedia · tetap siap ditinjau admin',
+                            style: AppTypography.bodyS.copyWith(
+                              fontSize: 11.5,
+                              color: AppColors.textSecondaryOf(context),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -503,26 +554,94 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
     );
   }
 
-  Widget _buildAiDecisionBadge(dynamic ai) {
-    final decision = (ai.decision?.toString() ?? '').toUpperCase();
-    final (label, bg, fg) = switch (decision) {
-      'RELEVANT' => ('AI: Relevan', AppColors.amanSoft, AppColors.amanText),
+  Widget _buildAiDecisionBadge(AiAssessmentSummary ai) {
+    final hybrid = ai.hybridAssessment;
+    if (hybrid != null) {
+      if (hybrid.safetyPolicyViolated) {
+        return const BlastBadge(
+          label: 'AI: Peringatan Kebijakan',
+          backgroundColor: AppColors.bahayaSoft,
+          foregroundColor: AppColors.bahayaText,
+          icon: Icons.gpp_bad_outlined,
+        );
+      }
+      final route = hybrid.reviewRoute?.trim().toLowerCase();
+      final (bg, fg, icon) = switch (route) {
+        'standard_review' => (
+            AppColors.infoSoft,
+            AppColors.infoText,
+            Icons.fact_check_outlined,
+          ),
+        'discrepancy_review' => (
+            AppColors.waspadaSoft,
+            AppColors.waspadaText,
+            Icons.warning_amber_rounded,
+          ),
+        'evidence_review' || 'context_review' || 'input_review' => (
+            AppColors.siagaSoft,
+            AppColors.siagaText,
+            Icons.manage_search_rounded,
+          ),
+        'engine_error_review' => (
+            AppColors.outdatedSoft,
+            AppColors.outdatedText,
+            Icons.cloud_off_outlined,
+          ),
+        _ => (
+            AppColors.waspadaSoft,
+            AppColors.waspadaText,
+            Icons.rate_review_outlined,
+          ),
+      };
+      return BlastBadge(
+        label: 'AI: ${hybrid.reviewRouteLabel}',
+        backgroundColor: bg,
+        foregroundColor: fg,
+        icon: icon,
+      );
+    }
+
+    if (ai.isAiUnavailable) {
+      return const BlastBadge(
+        label: 'AI: Belum Tersedia',
+        backgroundColor: AppColors.outdatedSoft,
+        foregroundColor: AppColors.outdatedText,
+        icon: Icons.cloud_off_outlined,
+      );
+    }
+
+    final decision = (ai.decision ?? '').toUpperCase();
+    final (label, bg, fg, icon) = switch (decision) {
+      'RELEVANT' => (
+          'AI: Relevan',
+          AppColors.amanSoft,
+          AppColors.amanText,
+          Icons.check_circle_outline_rounded,
+        ),
       'NEEDS_REVIEW' => (
           'AI: Perlu Ditinjau',
           AppColors.waspadaSoft,
           AppColors.waspadaText,
+          Icons.rate_review_outlined,
         ),
       'IRRELEVANT' => (
           'AI: Tidak Relevan',
           AppColors.bahayaSoft,
           AppColors.bahayaText,
+          Icons.cancel_outlined,
         ),
-      _ => ('AI: Fallback Manual', AppColors.infoSoft, AppColors.infoText),
+      _ => (
+          'AI: Fallback Manual',
+          AppColors.infoSoft,
+          AppColors.infoText,
+          Icons.info_outline_rounded,
+        ),
     };
     return BlastBadge(
       label: label,
       backgroundColor: bg,
       foregroundColor: fg,
+      icon: icon,
     );
   }
 }

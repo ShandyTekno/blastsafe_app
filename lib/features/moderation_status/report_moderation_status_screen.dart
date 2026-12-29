@@ -36,7 +36,7 @@ class ReportModerationStatusScreen extends StatelessWidget {
     final canViewPublicPost = state == PublicationState.published;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.canvasOf(context),
       appBar: const BlastAppBar(title: 'Status Pemeriksaan Laporan'),
       body: SafeArea(
         child: ListView(
@@ -145,9 +145,12 @@ class ReportModerationStatusScreen extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      state == PublicationState.published
+                      state == PublicationState.published &&
+                              post.publicationSource == PublicationSource.ai
                           ? 'Catatan Transparansi: Status Lolos Pemeriksaan AI menandakan laporan memenuhi kelayakan konten otomatis, bukan konfirmasi resmi kejadian di lapangan. Admin tetap dapat meninjau dan memverifikasi laporan ini.'
-                          : 'Laporan yang berstatus Menunggu Validasi, Menunggu Peninjauan, atau Ditolak bersifat privat dan tidak tampil di Forum Warga maupun Peta publik.',
+                          : (state == PublicationState.published
+                              ? 'Catatan Transparansi: Laporan ini dipublikasikan setelah pemeriksaan administrator. Status verifikasi resmi kejadian di lapangan dicatat secara terpisah.'
+                              : 'Laporan yang belum dipublikasikan bersifat privat dan tidak tampil di Forum Warga maupun Peta publik. Apabila layanan analisis AI tidak tersedia, laporan tetap tersimpan dan dapat diperiksa oleh admin.'),
                       style: AppTypography.bodyS.copyWith(
                         color: AppColors.infoText,
                       ),
@@ -259,17 +262,15 @@ class ReportModerationStatusScreen extends StatelessWidget {
     switch (state) {
       case PublicationState.draft:
       case PublicationState.uploading:
-        return 'Mengunggah Dokumentasi';
+        return 'Media Sedang Diunggah';
       case PublicationState.reviewingAi:
-        return 'AI Sedang Memeriksa Laporan';
+        return 'Menunggu Analisis Laporan';
       case PublicationState.published:
         return 'Laporan Berhasil Dipublikasikan';
       case PublicationState.pendingAdmin:
-        return 'Menunggu Peninjauan Admin';
+        return 'Menunggu Pemeriksaan Admin';
       case PublicationState.pendingValidation:
-        return AppConfig.aiModerationEnabled
-            ? 'Menunggu Pemeriksaan Awal'
-            : 'Pemeriksaan AI Belum Tersedia';
+        return 'Menunggu Pemeriksaan';
       case PublicationState.rejected:
         return 'Laporan Ditolak';
       case PublicationState.removed:
@@ -281,17 +282,19 @@ class ReportModerationStatusScreen extends StatelessWidget {
     switch (state) {
       case PublicationState.draft:
       case PublicationState.uploading:
-        return 'Dokumentasi kamera langsung Anda sedang diunggah ke penyimpanan privat.';
+        return 'Media sedang diunggah.';
       case PublicationState.reviewingAi:
-        return 'Sistem sedang mengevaluasi kesesuaian foto/video, deskripsi, kategori, dan metadata laporan Anda.';
+        return 'Laporan menunggu analisis atau pemeriksaan sebelum ditinjau lebih lanjut.';
       case PublicationState.published:
-        return 'Laporan Anda kini tampil di Forum Warga dan Peta Interaktif untuk membantu warga sekitar.';
+        return post.publicationSource == PublicationSource.admin
+            ? 'Laporan Anda telah diperiksa oleh admin dan kini tampil di Forum Warga serta Peta Interaktif.'
+            : 'Laporan Anda kini tampil di Forum Warga dan Peta Interaktif untuk membantu warga sekitar.';
       case PublicationState.pendingAdmin:
-        return 'Laporan Anda tersimpan secara privat dan menunggu peninjauan administrator sebelum dapat ditampilkan ke publik.';
+        return 'Laporan sedang menunggu pemeriksaan admin.';
       case PublicationState.pendingValidation:
         return AppConfig.aiModerationEnabled
-            ? 'Laporan Anda tersimpan aman secara privat dan sedang diperiksa secara asinkron. Jika pemeriksaan otomatis tertunda, laporan tetap masuk ke antrean admin.'
-            : 'Pemeriksaan AI otomatis belum diaktifkan. Laporan Anda aman tersimpan secara privat dan masuk ke antrean peninjauan administrator.';
+            ? 'Laporan menunggu analisis atau pemeriksaan. Jika layanan analisis AI belum tersedia, laporan tetap tersimpan dan dapat diperiksa oleh admin.'
+            : 'Laporan menunggu analisis atau pemeriksaan. Laporan tetap tersimpan dan dapat diperiksa oleh admin.';
       case PublicationState.rejected:
         return (post.rejectionReason != null &&
                 post.rejectionReason!.isNotEmpty)

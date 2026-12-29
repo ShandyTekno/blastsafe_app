@@ -133,12 +133,12 @@ class AdminModerationController extends ChangeNotifier {
           outcome: overQuota
               ? AiAssessmentOutcome.error
               : (prev?.outcome ?? AiAssessmentOutcome.reviewRequired),
-          mediaRelevance: prev?.mediaRelevance ?? 'uncertain',
-          descriptionConsistency: prev?.descriptionConsistency ?? 'consistent',
-          categoryConsistency: prev?.categoryConsistency ?? 'consistent',
-          policyCompliance: 'compliant',
-          spamOrDuplicate: prev?.spamOrDuplicate ?? 'clean',
-          metadataConsistency: 'consistent',
+          mediaRelevance: prev?.mediaRelevance ?? 'not_assessed',
+          descriptionConsistency: prev?.descriptionConsistency ?? 'not_assessed',
+          categoryConsistency: prev?.categoryConsistency ?? 'not_assessed',
+          policyCompliance: 'not_assessed',
+          spamOrDuplicate: prev?.spamOrDuplicate ?? 'not_assessed',
+          metadataConsistency: 'not_assessed',
           uncertaintyFlag: overQuota || (prev?.uncertaintyFlag ?? true),
           reasonCodes: overQuota
               ? const ['USER_QUOTA_EXCEEDED']
@@ -437,14 +437,14 @@ class AdminModerationController extends ChangeNotifier {
           outcome: decision == 'RELEVANT'
               ? AiAssessmentOutcome.pass
               : AiAssessmentOutcome.reviewRequired,
-          mediaRelevance: decision == 'RELEVANT' ? 'relevant' : 'uncertain',
+          mediaRelevance: decision == 'RELEVANT' ? 'relevant' : 'not_assessed',
           descriptionConsistency:
-              decision == 'RELEVANT' ? 'consistent' : 'uncertain',
+              decision == 'RELEVANT' ? 'consistent' : 'not_assessed',
           categoryConsistency:
-              decision == 'RELEVANT' ? 'consistent' : 'uncertain',
-          policyCompliance: 'compliant',
-          spamOrDuplicate: decision == 'IRRELEVANT' ? 'suspected' : 'clean',
-          metadataConsistency: 'consistent',
+              decision == 'RELEVANT' ? 'consistent' : 'not_assessed',
+          policyCompliance: 'not_assessed',
+          spamOrDuplicate: decision == 'IRRELEVANT' ? 'suspected' : 'not_assessed',
+          metadataConsistency: 'not_assessed',
           uncertaintyFlag: decision != 'RELEVANT',
           reasonCodes: [decision],
           modelVersion: 'gemini-3.5-flash-lite',

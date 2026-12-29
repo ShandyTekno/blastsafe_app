@@ -12,6 +12,37 @@
 
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import {
+  BlastSafeHybridAiAdapter,
+  buildRawMultipartFormData,
+  hexToBytes,
+  HYBRID_MAX_IMAGE_BYTES,
+  HYBRID_MAX_MULTIPART_BYTES,
+  HYBRID_MAX_VIDEO_BYTES,
+  HYBRID_MAX_VIDEO_SECONDS,
+  HYBRID_MODEL_VERSION,
+  HYBRID_POLICY_VERSION,
+  mapFlutterCategoryToHybridInternal,
+  normalizeHybridServerUrl,
+  signHybridAiRequest,
+  validateHybridAssessmentResponse,
+} from "./hybrid_ai_adapter.ts";
+
+export {
+  BlastSafeHybridAiAdapter,
+  buildRawMultipartFormData,
+  hexToBytes,
+  HYBRID_MAX_IMAGE_BYTES,
+  HYBRID_MAX_MULTIPART_BYTES,
+  HYBRID_MAX_VIDEO_BYTES,
+  HYBRID_MAX_VIDEO_SECONDS,
+  HYBRID_MODEL_VERSION,
+  HYBRID_POLICY_VERSION,
+  mapFlutterCategoryToHybridInternal,
+  normalizeHybridServerUrl,
+  signHybridAiRequest,
+  validateHybridAssessmentResponse,
+};
 
 export const GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const PROMPT_POLICY_VERSION = "v1.1";
@@ -20,6 +51,8 @@ const MAX_VIDEO_BYTES = 8 * 1024 * 1024; // 8 MB
 const MAX_VIDEO_SECONDS = 15;
 const IMAGE_TIMEOUT_MS = 12_000;
 const VIDEO_TIMEOUT_MS = 20_000;
+const HYBRID_IMAGE_TIMEOUT_MS = 15_000;
+const HYBRID_VIDEO_TIMEOUT_MS = 35_000;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -580,7 +613,20 @@ export interface ModerationHandlerDeps {
   ) => SupabaseLikeClient;
   fetchFn?: typeof fetch;
   providerAdapter?: AiProviderAdapter;
+  hybridAdapter?: BlastSafeHybridAiAdapter;
 }
+
+const TRANSIENT_OUTBOX_REASON_CODES = new Set<string>([
+  "GEMINI_TIMEOUT",
+  "GEMINI_HTTP_500",
+  "GEMINI_NETWORK_ERROR",
+  "HYBRID_AI_TIMEOUT",
+  "HYBRID_AI_BUSY_429",
+  "HYBRID_AI_HTTP_503",
+  "HYBRID_AI_SERVER_OFFLINE",
+  "HYBRID_AI_REPLAY_409",
+  "HYBRID_ENGINE_ASSESSMENT_FAILED",
+]);
 
 export async function handleModerationRequest(
   req: Request,
@@ -627,6 +673,10 @@ export async function handleModerationRequest(
     "true";
   const aiMode =
     envGet("AI_MODERATION_MODE")?.trim().toLowerCase() ?? "fixture_only";
+  const rawProvider = envGet("AI_PROVIDER")?.trim().toLowerCase();
+  const aiProvider = rawProvider === undefined || rawProvider === ""
+    ? "gemini"
+    : rawProvider;
 
   if (!aiEnabled) {
     return jsonResponse({
@@ -637,7 +687,10 @@ export async function handleModerationRequest(
     }, 200);
   }
 
-  if (aiMode !== "fixture_only") {
+  const isModeValid = aiProvider === "gemini"
+    ? aiMode === "fixture_only"
+    : (aiMode === "fixture_only" || aiMode === "advisory_only");
+  if (!isModeValid) {
     return jsonResponse({
       ok: false,
       code: "INVALID_AI_MODERATION_MODE",
@@ -648,6 +701,8 @@ export async function handleModerationRequest(
   const supabaseAnonKey = envGet("SUPABASE_ANON_KEY")?.trim();
   const supabaseServiceRoleKey = envGet("SUPABASE_SERVICE_ROLE_KEY")?.trim();
   const geminiApiKey = envGet("GEMINI_API_KEY")?.trim();
+  const hybridServerUrl = envGet("BLASTSAFE_AI_SERVER_URL")?.trim();
+  const hybridApiSecret = envGet("BLASTSAFE_AI_API_SECRET")?.trim();
 
   if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceRoleKey) {
     return jsonResponse({ ok: false, code: "SERVER_NOT_CONFIGURED" }, 503);
@@ -692,21 +747,30 @@ export async function handleModerationRequest(
       for (const item of items) {
         const rid = item?.report_id?.toString() ?? "";
         const wToken = item?.worker_token?.toString() ?? "";
+        const attempts = Number(item?.attempts ?? 1);
         if (!rid || !wToken) continue;
         const singleResp = await moderateSingleReport({
           reportId: rid,
           quotaUserId: null,
           isAdminCaller: true,
+          aiProvider,
+          aiMode,
           aiAutoPublishEnabled,
           geminiApiKey,
+          hybridServerUrl,
+          hybridApiSecret,
+          fromOutbox: true,
+          outboxAttempt: Number.isFinite(attempts) ? attempts : 1,
           serviceClient,
           fetchFn: deps.fetchFn,
           providerAdapter: deps.providerAdapter,
+          hybridAdapter: deps.hybridAdapter,
         });
         const singleBody = await singleResp.json();
-        const isTransient = singleBody?.reason_code === "GEMINI_TIMEOUT" ||
-          singleBody?.reason_code === "GEMINI_HTTP_500" ||
-          singleBody?.reason_code === "GEMINI_NETWORK_ERROR";
+        const reasonCode = singleBody?.reason_code?.toString() ??
+          singleBody?.code?.toString() ?? "";
+        const isTransient = singleBody?.transient === true ||
+          TRANSIENT_OUTBOX_REASON_CODES.has(reasonCode);
         const outStatus = singleResp.status >= 500 || isTransient
           ? "retry_scheduled"
           : "completed";
@@ -714,7 +778,7 @@ export async function handleModerationRequest(
           p_report_id: rid,
           p_worker_token: wToken,
           p_status: outStatus,
-          p_error: singleBody?.code?.toString() ?? null,
+          p_error: reasonCode || null,
           p_retry_delay_seconds: 60,
         });
         processed.push({
@@ -789,11 +853,18 @@ export async function handleModerationRequest(
     reportId,
     quotaUserId: user.id,
     isAdminCaller: true,
+    aiProvider,
+    aiMode,
     aiAutoPublishEnabled,
     geminiApiKey,
+    hybridServerUrl,
+    hybridApiSecret,
+    fromOutbox: false,
+    outboxAttempt: 1,
     serviceClient,
     fetchFn: deps.fetchFn,
     providerAdapter: deps.providerAdapter,
+    hybridAdapter: deps.hybridAdapter,
   });
 }
 
@@ -801,18 +872,42 @@ async function moderateSingleReport(ctx: {
   reportId: string;
   quotaUserId: string | null;
   isAdminCaller: boolean;
+  aiProvider: string;
+  aiMode: string;
   aiAutoPublishEnabled: boolean;
   geminiApiKey?: string;
+  hybridServerUrl?: string;
+  hybridApiSecret?: string;
+  fromOutbox: boolean;
+  outboxAttempt: number;
   serviceClient: SupabaseLikeClient;
   fetchFn?: typeof fetch;
   providerAdapter?: AiProviderAdapter;
+  hybridAdapter?: BlastSafeHybridAiAdapter;
 }): Promise<Response> {
   const {
     reportId,
+    aiProvider,
+    aiMode,
     aiAutoPublishEnabled,
     geminiApiKey,
+    hybridServerUrl,
+    hybridApiSecret,
+    fromOutbox,
+    outboxAttempt,
     serviceClient,
   } = ctx;
+
+  const isHybridProvider = aiProvider === "hybrid_v1";
+  const isGeminiProvider = aiProvider === "gemini";
+  const activeModelVersion = isHybridProvider
+    ? (ctx.hybridAdapter?.modelVersion ?? HYBRID_MODEL_VERSION)
+    : (isGeminiProvider
+      ? (ctx.providerAdapter?.modelVersion ?? GEMINI_MODEL)
+      : `invalid_provider:${aiProvider.slice(0, 32)}`);
+  const activePolicyVersion = isHybridProvider
+    ? (ctx.hybridAdapter?.policyVersion ?? HYBRID_POLICY_VERSION)
+    : PROMPT_POLICY_VERSION;
 
   // 4. Ambil metadata laporan kanonik dari DB
   const { data: reportRow, error: reportErr } = await serviceClient
@@ -883,13 +978,15 @@ async function moderateSingleReport(ctx: {
         p_confidence: params.confidence,
         p_analysis_reason: params.analysisReason,
         p_reason_codes: params.reasonCodes,
-        p_model_version: GEMINI_MODEL,
-        p_policy_version: PROMPT_POLICY_VERSION,
+        p_model_version: activeModelVersion,
+        p_policy_version: activePolicyVersion,
         p_status: params.status,
         p_token_usage: params.tokenUsage ?? {},
         p_content_hash: params.contentHash,
         p_claim_token: params.claimToken ?? null,
-        p_auto_publish_eligible: params.autoPublishEligible ?? false,
+        p_auto_publish_eligible: isHybridProvider
+          ? false
+          : (params.autoPublishEligible ?? false),
       },
     );
 
@@ -949,11 +1046,26 @@ async function moderateSingleReport(ctx: {
     }, 200);
   }
 
+  // Provider tidak dikenal harus fallback manual (tidak pernah auto-publish)
+  if (!isHybridProvider && !isGeminiProvider) {
+    return await recordRecommendationStrict({
+      idempotencyKey: `${reportId}:${activeModelVersion}:invalid_provider`,
+      contentHash: null,
+      decision: "NEEDS_REVIEW",
+      detectedCategory: null,
+      confidence: null,
+      analysisReason:
+        "Provider AI tidak valid; laporan dialihkan ke pemeriksaan manual admin.",
+      reasonCodes: ["INVALID_AI_PROVIDER"],
+      status: "fallback_manual",
+    });
+  }
+
   const isVideo = reportRow.is_video === true;
   const mimeType = detectMimeType(objectKey, isVideo);
   if (!mimeType) {
     return await recordRecommendationStrict({
-      idempotencyKey: `${reportId}:${GEMINI_MODEL}:unsupported_mime`,
+      idempotencyKey: `${reportId}:${activeModelVersion}:unsupported_mime`,
       contentHash: null,
       decision: "NEEDS_REVIEW",
       detectedCategory: null,
@@ -971,7 +1083,7 @@ async function moderateSingleReport(ctx: {
 
   if (downloadErr || !mediaBlob) {
     return await recordRecommendationStrict({
-      idempotencyKey: `${reportId}:${GEMINI_MODEL}:media_download_failed`,
+      idempotencyKey: `${reportId}:${activeModelVersion}:media_download_failed`,
       contentHash: null,
       decision: "NEEDS_REVIEW",
       detectedCategory: null,
@@ -983,10 +1095,12 @@ async function moderateSingleReport(ctx: {
     });
   }
 
-  const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+  const maxBytes = isHybridProvider
+    ? (isVideo ? HYBRID_MAX_VIDEO_BYTES : HYBRID_MAX_IMAGE_BYTES)
+    : (isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES);
   if (mediaBlob.size > maxBytes) {
     return await recordRecommendationStrict({
-      idempotencyKey: `${reportId}:${GEMINI_MODEL}:media_too_large`,
+      idempotencyKey: `${reportId}:${activeModelVersion}:media_too_large`,
       contentHash: null,
       decision: "NEEDS_REVIEW",
       detectedCategory: null,
@@ -995,30 +1109,42 @@ async function moderateSingleReport(ctx: {
         "Ukuran media melebihi batas analisis otomatis; diteruskan ke admin.",
       reasonCodes: ["MEDIA_TOO_LARGE_FOR_AI"],
       status: "fallback_manual",
+      tokenUsage: isHybridProvider
+        ? { provider: "hybrid_v1", error_code: "MEDIA_TOO_LARGE_FOR_AI" }
+        : {},
     });
   }
 
   const mediaBytes = new Uint8Array(await mediaBlob.arrayBuffer());
   let videoDurationSec: number | null = null;
+  const maxVideoSeconds = isHybridProvider
+    ? HYBRID_MAX_VIDEO_SECONDS
+    : MAX_VIDEO_SECONDS;
   if (isVideo) {
     const mp4Check = validateMp4Container(mediaBytes);
-    if (!mp4Check.valid || mp4Check.durationSeconds === null || mp4Check.durationSeconds > MAX_VIDEO_SECONDS) {
+    if (!mp4Check.valid || mp4Check.durationSeconds === null || mp4Check.durationSeconds > maxVideoSeconds) {
       return await recordRecommendationStrict({
-        idempotencyKey: `${reportId}:${GEMINI_MODEL}:video_container_or_duration_guard`,
+        idempotencyKey: `${reportId}:${activeModelVersion}:video_container_or_duration_guard`,
         contentHash: null,
         decision: "NEEDS_REVIEW",
         detectedCategory: null,
         confidence: null,
         analysisReason:
-          "Video tidak valid atau durasi melebihi batas 15 detik; diteruskan ke admin.",
+          `Video tidak valid atau durasi melebihi batas ${maxVideoSeconds} detik; diteruskan ke admin.`,
         reasonCodes: [mp4Check.reason ?? "VIDEO_DURATION_EXCEEDED"],
         status: "fallback_manual",
+        tokenUsage: isHybridProvider
+          ? {
+            provider: "hybrid_v1",
+            error_code: mp4Check.reason ?? "VIDEO_DURATION_EXCEEDED",
+          }
+          : {},
       });
     }
     videoDurationSec = mp4Check.durationSeconds;
   } else if (!validateImageMagicBytes(mediaBytes, mimeType)) {
     return await recordRecommendationStrict({
-      idempotencyKey: `${reportId}:${GEMINI_MODEL}:invalid_image_magic`,
+      idempotencyKey: `${reportId}:${activeModelVersion}:invalid_image_magic`,
       contentHash: null,
       decision: "NEEDS_REVIEW",
       detectedCategory: null,
@@ -1027,10 +1153,13 @@ async function moderateSingleReport(ctx: {
         "Header file gambar tidak sesuai format yang diizinkan; diteruskan ke admin.",
       reasonCodes: ["INVALID_MEDIA_MAGIC_BYTES"],
       status: "fallback_manual",
+      tokenUsage: isHybridProvider
+        ? { provider: "hybrid_v1", error_code: "INVALID_MEDIA_MAGIC_BYTES" }
+        : {},
     });
   }
 
-  // 5. Hitung hash konten kanonik di server (mengikat idempotency ke report_id + model + konten)
+  // 5. Hitung hash konten kanonik di server (mengikat idempotency ke report_id + model aktif + konten)
   const rawDescription = reportRow.description?.toString() ?? "";
   const categoryStr = reportRow.category?.toString() ?? "";
   const mediaHash = await sha256Hex(mediaBytes);
@@ -1038,33 +1167,62 @@ async function moderateSingleReport(ctx: {
   const contentHash = await sha256Hex(
     new TextEncoder().encode(`${categoryStr}:${descHash}:${mediaHash}`),
   );
-  const serverJobKey = `${reportId}:${GEMINI_MODEL}:${contentHash}`;
+  const serverJobKey = `${reportId}:${activeModelVersion}:${contentHash}`;
 
   // 6. Privacy guard mode fixture_only: wajib lolos allowlist server-side
-  const { data: allowOk, error: allowErr } = await serviceClient.rpc(
-    "ai_verify_fixture_allowlist",
-    {
-      p_report_id: reportId,
-      p_category: categoryStr,
-      p_media_hash: mediaHash,
-      p_description_hash: descHash,
-    },
-  );
-  if (allowErr || allowOk !== true) {
-    return await recordRecommendationStrict({
-      idempotencyKey: serverJobKey,
-      contentHash,
-      decision: "NEEDS_REVIEW",
-      detectedCategory: null,
-      confidence: null,
-      analysisReason:
-        "Laporan tidak termasuk fixture teraudit (kebijakan privasi Free Tier); diteruskan ke admin.",
-      reasonCodes: ["FIXTURE_ALLOWLIST_REQUIRED"],
-      status: "fallback_manual",
-    });
+  if (aiMode === "fixture_only") {
+    const { data: allowOk, error: allowErr } = await serviceClient.rpc(
+      "ai_verify_fixture_allowlist",
+      {
+        p_report_id: reportId,
+        p_category: categoryStr,
+        p_media_hash: mediaHash,
+        p_description_hash: descHash,
+      },
+    );
+    if (allowErr || allowOk !== true) {
+      return await recordRecommendationStrict({
+        idempotencyKey: serverJobKey,
+        contentHash,
+        decision: "NEEDS_REVIEW",
+        detectedCategory: null,
+        confidence: null,
+        analysisReason:
+          "Laporan tidak termasuk fixture teraudit (kebijakan privasi); diteruskan ke admin.",
+        reasonCodes: ["FIXTURE_ALLOWLIST_REQUIRED"],
+        status: "fallback_manual",
+      });
+    }
   }
 
-  if (!geminiApiKey) {
+  // Validasi konfigurasi spesifik provider sebelum klaim job
+  let resolvedHybridAdapter: BlastSafeHybridAiAdapter | null = null;
+  if (isHybridProvider) {
+    if (ctx.hybridAdapter) {
+      resolvedHybridAdapter = ctx.hybridAdapter;
+    } else {
+      const validUrl = normalizeHybridServerUrl(hybridServerUrl ?? "");
+      const validSecret = hexToBytes(hybridApiSecret ?? "");
+      if (!validUrl || !validSecret) {
+        return await recordRecommendationStrict({
+          idempotencyKey: serverJobKey,
+          contentHash,
+          decision: "NEEDS_REVIEW",
+          detectedCategory: null,
+          confidence: null,
+          analysisReason:
+            "Server BlastSafe Hybrid AI belum dikonfigurasi lengkap; laporan diteruskan ke admin.",
+          reasonCodes: ["HYBRID_AI_NOT_CONFIGURED"],
+          status: "fallback_manual",
+        });
+      }
+      resolvedHybridAdapter = new BlastSafeHybridAiAdapter({
+        serverUrl: validUrl,
+        apiSecretHex: hybridApiSecret!,
+        fetchFn: ctx.fetchFn,
+      });
+    }
+  } else if (!geminiApiKey && !ctx.providerAdapter) {
     return await recordRecommendationStrict({
       idempotencyKey: serverJobKey,
       contentHash,
@@ -1078,14 +1236,14 @@ async function moderateSingleReport(ctx: {
     });
   }
 
-  // 7. Atomic job claim + fencing token sebelum pemanggilan Gemini
+  // 7. Atomic job claim + fencing token sebelum pemanggilan provider AI
   const { data: claimData, error: claimErr } = await serviceClient.rpc(
     "ai_claim_moderation_job",
     {
       p_report_id: reportId,
-      p_model_version: GEMINI_MODEL,
+      p_model_version: activeModelVersion,
       p_content_hash: contentHash,
-      p_lease_seconds: 60,
+      p_lease_seconds: isHybridProvider ? 90 : 60,
     },
   );
 
@@ -1101,7 +1259,7 @@ async function moderateSingleReport(ctx: {
   if (claimStatus === "already_completed") {
     const { data: existing } = await serviceClient
       .from("ai_assessments")
-      .select("decision, detected_category, confidence, analysis_reason, status")
+      .select("decision, detected_category, confidence, analysis_reason, status, token_usage")
       .eq("idempotency_key", serverJobKey)
       .maybeSingle();
     return jsonResponse({
@@ -1130,7 +1288,7 @@ async function moderateSingleReport(ctx: {
     }, 200);
   }
 
-  // 8. Estimasi konservatif token + reservasi kuota atomik (12 RPM, 450 RPD, 200k TPM, 5/jam user)
+  // 8. Sanitasi deskripsi & pembatasan laju/kuota atomik
   const sanitizedDesc = sanitizeDescriptionForAi(rawDescription);
   const estimatedInputTokens = estimateInputTokens({
     descriptionLength: sanitizedDesc.length,
@@ -1144,7 +1302,7 @@ async function moderateSingleReport(ctx: {
     "consume_ai_moderation_quota",
     {
       p_user_id: quotaOwnerId,
-      p_estimated_input_tokens: estimatedInputTokens,
+      p_estimated_input_tokens: isHybridProvider ? 512 : estimatedInputTokens,
       p_max_per_user_hour: 5,
       p_max_rpm: 12,
       p_max_rpd: 450,
@@ -1169,11 +1327,107 @@ async function moderateSingleReport(ctx: {
     });
   }
 
-  // 9. Panggil Provider Adapter (Gemini Free Tier atau provider lokal pengganti)
+  // 9A. Jalur BlastSafe Hybrid AI Engine V1.0 (multipart/form-data + HMAC-SHA256)
+  if (isHybridProvider && resolvedHybridAdapter) {
+    const hybridTimeoutMs = isVideo
+      ? HYBRID_VIDEO_TIMEOUT_MS
+      : HYBRID_IMAGE_TIMEOUT_MS;
+    let hybridResult = await resolvedHybridAdapter.evaluate({
+      category: categoryStr,
+      sanitizedDescription: sanitizedDesc,
+      isVideo,
+      mimeType,
+      objectKey,
+      mediaBytes,
+      timeoutMs: hybridTimeoutMs,
+    });
+
+    // Retry 1x khusus untuk 409 replay dengan nonce segar
+    if (!hybridResult.ok && hybridResult.errorCode === "HYBRID_AI_REPLAY_409") {
+      hybridResult = await resolvedHybridAdapter.evaluate({
+        category: categoryStr,
+        sanitizedDescription: sanitizedDesc,
+        isVideo,
+        mimeType,
+        objectKey,
+        mediaBytes,
+        timeoutMs: hybridTimeoutMs,
+      });
+    }
+
+    if (!hybridResult.ok || !hybridResult.assessment) {
+      const errCode = hybridResult.errorCode ?? "HYBRID_AI_FAILED";
+      // Untuk outbox worker yang masih punya jatah retry (<3), kembalikan 503 transient
+      // agar outbox dapat menjadwalkan retry tanpa memindahkan state ke pending_admin lebih dini.
+      if (fromOutbox && hybridResult.transient && outboxAttempt < 3) {
+        return jsonResponse({
+          ok: false,
+          transient: true,
+          reason_code: errCode,
+          report_id: reportId,
+          publication_state: reportRow.publication_state,
+        }, 503);
+      }
+
+      const persistStatus = errCode === "HYBRID_AI_TIMEOUT"
+        ? "timeout"
+        : (
+          errCode === "HYBRID_AI_HTTP_422" ||
+            errCode === "HYBRID_EMPTY_REPORT_TEXT" ||
+            errCode === "HYBRID_REQUEST_TOO_LARGE" ||
+            errCode === "MEDIA_TOO_LARGE_FOR_AI"
+            ? "fallback_manual"
+            : "error"
+        );
+      return await recordRecommendationStrict({
+        idempotencyKey: serverJobKey,
+        contentHash,
+        decision: "NEEDS_REVIEW",
+        detectedCategory: null,
+        confidence: null,
+        analysisReason: errCode === "UNSAFE_AI_RESPONSE"
+          ? "Respons AI ditolak karena melanggar batas keselamatan moderasi; dialihkan ke admin."
+          : (
+            errCode === "HYBRID_REQUEST_TOO_LARGE" ||
+              errCode === "MEDIA_TOO_LARGE_FOR_AI"
+              ? "Ukuran media atau permintaan melebihi batas analisis otomatis; laporan diteruskan ke admin."
+              : "Pemeriksaan BlastSafe Hybrid AI belum tersedia; laporan diteruskan ke antrean admin."
+          ),
+        reasonCodes: [errCode],
+        status: persistStatus,
+        tokenUsage: hybridResult.storageMetadata ?? {
+          provider: "hybrid_v1",
+          error_code: errCode,
+        },
+        claimToken,
+        autoPublishEligible: false,
+      });
+    }
+
+    // Kebijakan keselamatan keras Hybrid V1.0:
+    // automatic_publication=false, automatic_rejection=false, officially_verified=false,
+    // requires_manual_review=true, confidence=null (tanpa skor buatan), autoPublishEligible=false.
+    return await recordRecommendationStrict({
+      idempotencyKey: serverJobKey,
+      contentHash,
+      decision: "NEEDS_REVIEW",
+      detectedCategory: hybridResult.assessment.context_candidate,
+      confidence: null,
+      analysisReason: hybridResult.analysisReason ??
+        "Hasil analisis awal BlastSafe Hybrid AI siap ditinjau administrator.",
+      reasonCodes: hybridResult.reasonCodes ?? [hybridResult.assessment.review_route],
+      status: hybridResult.inputReviewFallback ? "fallback_manual" : "completed",
+      tokenUsage: hybridResult.storageMetadata,
+      claimToken,
+      autoPublishEligible: false,
+    });
+  }
+
+  // 9B. Jalur Gemini Free Tier (existing)
   const mediaBase64 = uint8ArrayToBase64(mediaBytes);
   const timeoutMs = isVideo ? VIDEO_TIMEOUT_MS : IMAGE_TIMEOUT_MS;
   const adapter = ctx.providerAdapter ??
-    new GeminiFlashLiteAdapter(geminiApiKey, ctx.fetchFn);
+    new GeminiFlashLiteAdapter(geminiApiKey!, ctx.fetchFn);
   let result = await adapter.evaluate({
     category: categoryStr,
     sanitizedDescription: sanitizedDesc,

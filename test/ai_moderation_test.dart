@@ -269,7 +269,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Pemeriksaan AI Belum Tersedia'), findsOneWidget);
+      expect(find.text('Menunggu Pemeriksaan'), findsOneWidget);
       expect(find.text('Lihat Postingan Dipublikasikan'), findsNothing);
 
       final publishedPost = pendingPost.copyWith(

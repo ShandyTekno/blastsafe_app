@@ -149,9 +149,9 @@ void main() {
         ),
       );
 
-      expect(find.text('Pemeriksaan AI Belum Tersedia'), findsOneWidget);
+      expect(find.text('Menunggu Pemeriksaan'), findsOneWidget);
       expect(
-        find.textContaining('Pemeriksaan AI otomatis belum diaktifkan'),
+        find.textContaining('Laporan menunggu analisis atau pemeriksaan'),
         findsOneWidget,
       );
       expect(find.text('Lihat Postingan Dipublikasikan'), findsNothing);
@@ -248,7 +248,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Hasil Analisis Pemeriksaan AI'), findsOneWidget);
+      expect(find.text('Analisis AI BlastSafe'), findsOneWidget);
       expect(
         find.text('Setujui & Publikasikan (Sumber Admin)'),
         findsOneWidget,
