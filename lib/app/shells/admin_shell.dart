@@ -85,9 +85,13 @@ class AdminShellState extends State<AdminShell> {
     _currentIndex = widget.initialIndex.clamp(0, 4);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final session = context.read<AuthController>().session;
-      if (!session.isGuest && session.userId != null) {
-        context.read<NotificationController>().initializeForSession(session);
+      try {
+        final session = context.read<AuthController>().session;
+        if (!session.isGuest && session.userId != null) {
+          context.read<NotificationController>().initializeForSession(session);
+        }
+      } on ProviderNotFoundException {
+        // Standalone mount without AuthController/NotificationController ancestor.
       }
     });
   }

@@ -557,7 +557,13 @@ class PublicUserProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final feed = context.watch<ForumController>().allPublicPosts;
+    ForumController? forumCtrl;
+    try {
+      forumCtrl = context.watch<ForumController>();
+    } on ProviderNotFoundException {
+      forumCtrl = null;
+    }
+    final feed = forumCtrl?.allPublicPosts ?? const [];
     final userPosts = feed
         .where(
           (p) =>

@@ -303,11 +303,11 @@ void main() {
 
       expect(find.text('AI Moderation Center'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Komentar (1)'),
+        find.text('Aduan (1)'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Komentar (1)'), findsOneWidget);
+      expect(find.text('Aduan (1)'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Semua Laporan'),
         200,
