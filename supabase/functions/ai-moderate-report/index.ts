@@ -1046,6 +1046,56 @@ async function moderateSingleReport(ctx: {
     }, 200);
   }
 
+  const rawDescription = reportRow.description?.toString() ?? "";
+  const categoryStr = reportRow.category?.toString() ?? "";
+  const descHash = await sha256Hex(new TextEncoder().encode(rawDescription));
+  let downloadedMediaBlob: Blob | null = null;
+  let preReadMediaBytes: Uint8Array | null = null;
+  let preComputedMediaHash: string | null = null;
+
+  // 4b. Fail-closed privacy guard mode fixture_only: WAJIB diverifikasi SEBELUM
+  //     guard provider/format/ukuran/download agar laporan non-allowlist tidak
+  //     pernah menyebabkan mutasi assessment, publication_state, job, maupun kuota.
+  if (aiMode === "fixture_only") {
+    const FIXTURE_HASH_MAX_BYTES = 10 * 1024 * 1024;
+    const { data: fixtureBlob, error: fixtureDlErr } = await serviceClient.storage
+      .from("report_media_private")
+      .download(objectKey);
+
+    if (
+      fixtureDlErr || !fixtureBlob || fixtureBlob.size > FIXTURE_HASH_MAX_BYTES
+    ) {
+      return jsonResponse({
+        ok: false,
+        code: "FIXTURE_ALLOWLIST_REQUIRED",
+        report_id: reportId,
+      }, 403);
+    }
+
+    const fixtureBytes = new Uint8Array(await fixtureBlob.arrayBuffer());
+    const fixtureMediaHash = await sha256Hex(fixtureBytes);
+    const { data: allowOk, error: allowErr } = await serviceClient.rpc(
+      "ai_verify_fixture_allowlist",
+      {
+        p_report_id: reportId,
+        p_category: categoryStr,
+        p_media_hash: fixtureMediaHash,
+        p_description_hash: descHash,
+      },
+    );
+    if (allowErr || allowOk !== true) {
+      return jsonResponse({
+        ok: false,
+        code: "FIXTURE_ALLOWLIST_REQUIRED",
+        report_id: reportId,
+      }, 403);
+    }
+
+    downloadedMediaBlob = fixtureBlob;
+    preReadMediaBytes = fixtureBytes;
+    preComputedMediaHash = fixtureMediaHash;
+  }
+
   // Provider tidak dikenal harus fallback manual (tidak pernah auto-publish)
   if (!isHybridProvider && !isGeminiProvider) {
     return await recordRecommendationStrict({
@@ -1077,23 +1127,28 @@ async function moderateSingleReport(ctx: {
     });
   }
 
-  const { data: mediaBlob, error: downloadErr } = await serviceClient.storage
-    .from("report_media_private")
-    .download(objectKey);
+  let resolvedBlob = downloadedMediaBlob;
+  if (!resolvedBlob) {
+    const { data: dlBlob, error: downloadErr } = await serviceClient.storage
+      .from("report_media_private")
+      .download(objectKey);
 
-  if (downloadErr || !mediaBlob) {
-    return await recordRecommendationStrict({
-      idempotencyKey: `${reportId}:${activeModelVersion}:media_download_failed`,
-      contentHash: null,
-      decision: "NEEDS_REVIEW",
-      detectedCategory: null,
-      confidence: null,
-      analysisReason:
-        "Media laporan tidak dapat dibaca worker AI; diteruskan ke admin.",
-      reasonCodes: ["MEDIA_DOWNLOAD_FAILED"],
-      status: "error",
-    });
+    if (downloadErr || !dlBlob) {
+      return await recordRecommendationStrict({
+        idempotencyKey: `${reportId}:${activeModelVersion}:media_download_failed`,
+        contentHash: null,
+        decision: "NEEDS_REVIEW",
+        detectedCategory: null,
+        confidence: null,
+        analysisReason:
+          "Media laporan tidak dapat dibaca worker AI; diteruskan ke admin.",
+        reasonCodes: ["MEDIA_DOWNLOAD_FAILED"],
+        status: "error",
+      });
+    }
+    resolvedBlob = dlBlob;
   }
+  const mediaBlob: Blob = resolvedBlob!;
 
   const maxBytes = isHybridProvider
     ? (isVideo ? HYBRID_MAX_VIDEO_BYTES : HYBRID_MAX_IMAGE_BYTES)
@@ -1115,7 +1170,8 @@ async function moderateSingleReport(ctx: {
     });
   }
 
-  const mediaBytes = new Uint8Array(await mediaBlob.arrayBuffer());
+  const mediaBytes = preReadMediaBytes ??
+    new Uint8Array(await mediaBlob.arrayBuffer());
   let videoDurationSec: number | null = null;
   const maxVideoSeconds = isHybridProvider
     ? HYBRID_MAX_VIDEO_SECONDS
@@ -1160,40 +1216,11 @@ async function moderateSingleReport(ctx: {
   }
 
   // 5. Hitung hash konten kanonik di server (mengikat idempotency ke report_id + model aktif + konten)
-  const rawDescription = reportRow.description?.toString() ?? "";
-  const categoryStr = reportRow.category?.toString() ?? "";
-  const mediaHash = await sha256Hex(mediaBytes);
-  const descHash = await sha256Hex(new TextEncoder().encode(rawDescription));
+  const mediaHash = preComputedMediaHash ?? await sha256Hex(mediaBytes);
   const contentHash = await sha256Hex(
     new TextEncoder().encode(`${categoryStr}:${descHash}:${mediaHash}`),
   );
   const serverJobKey = `${reportId}:${activeModelVersion}:${contentHash}`;
-
-  // 6. Privacy guard mode fixture_only: wajib lolos allowlist server-side
-  if (aiMode === "fixture_only") {
-    const { data: allowOk, error: allowErr } = await serviceClient.rpc(
-      "ai_verify_fixture_allowlist",
-      {
-        p_report_id: reportId,
-        p_category: categoryStr,
-        p_media_hash: mediaHash,
-        p_description_hash: descHash,
-      },
-    );
-    if (allowErr || allowOk !== true) {
-      return await recordRecommendationStrict({
-        idempotencyKey: serverJobKey,
-        contentHash,
-        decision: "NEEDS_REVIEW",
-        detectedCategory: null,
-        confidence: null,
-        analysisReason:
-          "Laporan tidak termasuk fixture teraudit (kebijakan privasi); diteruskan ke admin.",
-        reasonCodes: ["FIXTURE_ALLOWLIST_REQUIRED"],
-        status: "fallback_manual",
-      });
-    }
-  }
 
   // Validasi konfigurasi spesifik provider sebelum klaim job
   let resolvedHybridAdapter: BlastSafeHybridAiAdapter | null = null;

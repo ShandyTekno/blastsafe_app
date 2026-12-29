@@ -862,3 +862,152 @@ Deno.test("Fase 6 Vercel Hobby limits: HTTPS URL, 4 MiB video/image cap, 4.4MB m
   });
   assertEquals(mp.contentLength <= HYBRID_MAX_MULTIPART_BYTES, true);
 });
+
+Deno.test("Fase 8D Opsi A: fixture_only fail-closed isolation (zero DB/job/quota mutation for non-allowlisted reports)", async () => {
+  // 1. Non-allowlist valid media (manual admin) -> HTTP 403 FIXTURE_ALLOWLIST_REQUIRED, zero DB/job/fetch
+  const hNonAllow = createHybridHarness({
+    aiMode: "fixture_only",
+    fixtureAllow: false,
+  });
+  const r1 = await handleModerationRequest(hNonAllow.makeReq(), hNonAllow.deps);
+  const b1 = await r1.json();
+  assertEquals(r1.status, 403);
+  assertEquals(b1.ok, false);
+  assertEquals(b1.code, "FIXTURE_ALLOWLIST_REQUIRED");
+  assertEquals(hNonAllow.getLastRecordedArgs(), null);
+  assertEquals(hNonAllow.getLastClaimArgs(), null);
+  assertEquals(hNonAllow.getFetchCalls(), 0);
+
+  // 2. Non-allowlist oversized media (> 4 MiB) in fixture_only -> HTTP 403 FIXTURE_ALLOWLIST_REQUIRED (NOT MEDIA_TOO_LARGE_FOR_AI, zero mutation)
+  const bigBytes = new Uint8Array(HYBRID_MAX_IMAGE_BYTES + 1024);
+  bigBytes.set(makeValidJpegBytes(), 0);
+  const hBigNonAllow = createHybridHarness({
+    aiMode: "fixture_only",
+    fixtureAllow: false,
+    mediaBytes: bigBytes,
+  });
+  const r2 = await handleModerationRequest(hBigNonAllow.makeReq(), hBigNonAllow.deps);
+  const b2 = await r2.json();
+  assertEquals(r2.status, 403);
+  assertEquals(b2.code, "FIXTURE_ALLOWLIST_REQUIRED");
+  assertEquals(hBigNonAllow.getLastRecordedArgs(), null);
+  assertEquals(hBigNonAllow.getFetchCalls(), 0);
+
+  // 3. Allowlisted oversized synthetic media (> 4 MiB) in fixture_only -> records MEDIA_TOO_LARGE_FOR_AI without loosening 4 MiB limit
+  const hBigAllow = createHybridHarness({
+    aiMode: "fixture_only",
+    fixtureAllow: true,
+    mediaBytes: bigBytes,
+  });
+  const r3 = await handleModerationRequest(hBigAllow.makeReq(), hBigAllow.deps);
+  const b3 = await r3.json();
+  assertEquals(r3.status, 200);
+  assertEquals(b3.reason_code, "MEDIA_TOO_LARGE_FOR_AI");
+  assertEquals(b3.fallback_manual, true);
+  assertEquals(hBigAllow.getFetchCalls(), 0);
+
+  // 4. Non-allowlist invalid media magic bytes & unsupported extension in fixture_only -> HTTP 403, zero DB mutation
+  const hInvalidMedia = createHybridHarness({
+    aiMode: "fixture_only",
+    fixtureAllow: false,
+    reportRow: {
+      report_id: "rep_invalid_non_allow",
+      author_id: "user-1",
+      category: "banjir",
+      description: "Laporan warga asli dengan ekstensi tidak didukung",
+      media_object_key: "user-1/rep_invalid_non_allow.bmp",
+      is_video: false,
+      publication_state: "pending_validation",
+    },
+    mediaBytes: new Uint8Array([0x42, 0x4D, 0x00, 0x00]),
+  });
+  const r4 = await handleModerationRequest(
+    hInvalidMedia.makeReq({ report_id: "rep_invalid_non_allow" }),
+    hInvalidMedia.deps,
+  );
+  const b4 = await r4.json();
+  assertEquals(r4.status, 403);
+  assertEquals(b4.code, "FIXTURE_ALLOWLIST_REQUIRED");
+  assertEquals(hInvalidMedia.getLastRecordedArgs(), null);
+  assertEquals(hInvalidMedia.getFetchCalls(), 0);
+
+  // 5. Allowlist RPC error -> fail-closed HTTP 403, zero DB mutation
+  const hRpcErr = createHybridHarness({ aiMode: "fixture_only" });
+  const origServiceClient = hRpcErr.deps.createServiceClient!;
+  hRpcErr.deps.createServiceClient = () => {
+    const sc = origServiceClient();
+    const origRpc = sc.rpc;
+    sc.rpc = (async (fn: string, args: Record<string, unknown>) => {
+      if (fn === "ai_verify_fixture_allowlist") {
+        return { data: null, error: { message: "rpc_unavailable" } };
+      }
+      return await origRpc(fn, args);
+    }) as unknown as typeof sc.rpc;
+    return sc;
+  };
+  const r5 = await handleModerationRequest(hRpcErr.makeReq(), hRpcErr.deps);
+  const b5 = await r5.json();
+  assertEquals(r5.status, 403);
+  assertEquals(b5.code, "FIXTURE_ALLOWLIST_REQUIRED");
+  assertEquals(hRpcErr.getLastRecordedArgs(), null);
+  assertEquals(hRpcErr.getFetchCalls(), 0);
+
+  // 6. Worker process_outbox path with non-allowlisted report -> HTTP 403 per-item, zero assessment/job/fetch mutation
+  const hWorker = createHybridHarness({
+    aiMode: "fixture_only",
+    fixtureAllow: false,
+  });
+  const origScWorker = hWorker.deps.createServiceClient!;
+  hWorker.deps.createServiceClient = () => {
+    const sc = origScWorker();
+    const origRpc = sc.rpc;
+    sc.rpc = (async (fn: string, args: Record<string, unknown>) => {
+      if (fn === "ai_claim_outbox_batch") {
+        return {
+          data: [{ report_id: "rep_hybrid_01", worker_token: "tok-w1", attempts: 1 }],
+          error: null,
+        };
+      }
+      if (fn === "ai_complete_outbox_job") {
+        return { data: true, error: null };
+      }
+      return await origRpc(fn, args);
+    }) as unknown as typeof sc.rpc;
+    return sc;
+  };
+  const workerBody = JSON.stringify({ action: "process_outbox" });
+  const ts = String(Math.floor(Date.now() / 1000));
+  const hmacKey = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode("mock-worker-secret"),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sigBuf = await crypto.subtle.sign(
+    "HMAC",
+    hmacKey,
+    new TextEncoder().encode(`${ts}.${workerBody}`),
+  );
+  const sigHex = Array.from(new Uint8Array(sigBuf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  const workerReq = new Request("https://mock.supabase.co/functions/v1/ai-moderate-report", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer mock-anon",
+      "x-worker-timestamp": ts,
+      "x-worker-signature": sigHex,
+    },
+    body: workerBody,
+  });
+  const r6 = await handleModerationRequest(workerReq, hWorker.deps);
+  const b6 = await r6.json();
+  assertEquals(r6.status, 200);
+  assertEquals(b6.claimed, 1);
+  assertEquals(b6.processed[0].http_status, 403);
+  assertEquals(hWorker.getLastRecordedArgs(), null);
+  assertEquals(hWorker.getLastClaimArgs(), null);
+  assertEquals(hWorker.getFetchCalls(), 0);
+});

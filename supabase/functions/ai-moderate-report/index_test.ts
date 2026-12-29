@@ -352,14 +352,15 @@ Deno.test("Rejects missing/invalid JWT and non-admin / blocked accounts with zer
   assertEquals(nonAdmin.getGeminiCalls(), 0);
 });
 
-Deno.test("Rejects non-allowlisted fixture with fallback_manual and zero Gemini calls", async () => {
+Deno.test("Rejects non-allowlisted fixture with HTTP 403 and zero DB/Gemini mutations", async () => {
   const h = createHarness({ fixtureAllow: false });
   const resp = await handleModerationRequest(h.makeReq(), h.deps);
   const body = await resp.json();
-  assertEquals(resp.status, 200);
-  assertEquals(body.fallback_manual, true);
-  assertEquals(body.reason_code, "FIXTURE_ALLOWLIST_REQUIRED");
+  assertEquals(resp.status, 403);
+  assertEquals(body.ok, false);
+  assertEquals(body.code, "FIXTURE_ALLOWLIST_REQUIRED");
   assertEquals(h.getGeminiCalls(), 0);
+  assertEquals(h.getLastRecordedArgs(), null);
 });
 
 Deno.test("Valid fixture calls Gemini once and stays pending_admin (recommendation_only)", async () => {
